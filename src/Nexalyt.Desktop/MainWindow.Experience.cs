@@ -125,8 +125,7 @@ public partial class MainWindow
         RefreshActivity();
         try
         {
-            await guardStop;
-            await liveStop;
+            await Task.WhenAll(guardStop, liveStop);
             wait.Token.ThrowIfCancellationRequested();
             if (_maintenance.EmbeddedWinUtilOpen && !await _maintenance.CloseEmbeddedWinUtilAsync(stopTasks, wait.Token))
             {

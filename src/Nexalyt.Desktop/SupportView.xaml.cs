@@ -14,6 +14,11 @@ public partial class SupportView : UserControl
     private SupportIncident? _incident;
     private Action? _cancelSend;
     private SupportAttachment? _selectedAttachment;
+    private SupportAttachment? _generatedLog;
+    private void RemoveGeneratedLog()
+    {
+        if (_generatedLog is not null) { _files.Remove(_generatedLog); _generatedLog = null; }
+    }
     private string? _preparedLog;
     private bool _refreshingIncidents;
     internal bool IncidentReportMode { get; set; }
@@ -43,6 +48,7 @@ public partial class SupportView : UserControl
     }
     private void Changed(object sender, RoutedEventArgs args)
     {
+        if (IncludeDiagnostics?.IsChecked != true) { RemoveGeneratedLog(); }
         _preview = null; _accepted = false;
         if (ExportButton is null) { return; }
         ReportPreview.Text = ""; Status.Text = ""; RenderPhase();
@@ -85,23 +91,25 @@ public partial class SupportView : UserControl
     { if (!_refreshingIncidents && IncidentChoice.SelectedItem is SupportIncident incident) { PrepareIncident(incident); } }
     internal void PrepareIncident(SupportIncident incident, bool readyToSend = false)
     {
+        RemoveGeneratedLog();
+        var autoDescription = _incident is not null && Description.Text.Trim() == _incident.Summary;
         _incident = incident;
         _preparedLog = null;
         Kind.SelectedValue = "problem";
-        if (string.IsNullOrWhiteSpace(Description.Text)) { Description.Text = incident.Summary + ". "; }
+        if (autoDescription || string.IsNullOrWhiteSpace(Description.Text)) { Description.Text = incident.Summary; }
         IncludeDiagnostics.IsChecked = true;
         IncidentPanel.Visibility = Visibility.Visible; ClearIncidentButton.Visibility = Visibility.Visible;
         Changed(this, new RoutedEventArgs());
-        PreviousState.Text = incident.Summary; PreviousState.Visibility = Visibility.Visible;
+        PreviousState.Text = incident.SavedLabel; PreviousState.Visibility = Visibility.Visible;
         if (readyToSend)
         {
-            _files.Clear(); _files.Add(SupportReport.IncidentLog(incident, 1));
+            _files.Clear(); _generatedLog = SupportReport.IncidentLog(incident, 1); _files.Add(_generatedLog);
             Description.Text = incident.Summary;
             Preview(this, new RoutedEventArgs());
         }
     }
     private void ClearIncident(object sender, RoutedEventArgs args)
-    { _incident = null; _preparedLog = null; IncidentChoice.SelectedIndex = -1; ClearIncidentButton.Visibility = Visibility.Collapsed; PreviousState.Visibility = Visibility.Collapsed; Changed(sender, args); }
+    { RemoveGeneratedLog(); _incident = null; _preparedLog = null; IncidentChoice.SelectedIndex = -1; ClearIncidentButton.Visibility = Visibility.Collapsed; PreviousState.Visibility = Visibility.Collapsed; Changed(sender, args); }
     private void EditReport(object sender, RoutedEventArgs args) { Changed(sender, args); SupportScroll.ScrollToTop(); Description.Focus(); }
     private void AddAttachment(object sender, RoutedEventArgs args)
     {
@@ -168,6 +176,10 @@ public partial class SupportView : UserControl
             ReviewDescription.Text = document.RootElement.GetProperty("Description").GetString();
             var detail = UiText.Translate(IncludeDiagnostics.IsChecked == true ? "Thông tin kỹ thuật bổ sung: Bật" : "Thông tin kỹ thuật bổ sung: Tắt");
             ReviewSummary.Text = UiText.Translate($"{_preview.Attachments.Count} tệp đính kèm · {detail}");
+            if (IncludeDiagnostics.IsChecked == true && _incident is { } saved)
+            {
+                ReviewSummary.Text = UiText.Translate("Sự cố đã lưu") + " · " + saved.Origin + Environment.NewLine + ReviewSummary.Text;
+            }
             ReviewCard.Visibility = Visibility.Visible;
             ReportPreview.Text = SupportReport.Describe(_preview); PackagePreviewPanel.IsExpanded = false;
             Status.Text = ""; RenderPhase(); SupportScroll.ScrollToTop();

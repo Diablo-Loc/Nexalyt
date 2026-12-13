@@ -58,7 +58,7 @@ internal static class StartupUpdate
     }
 
     internal static async Task<UpdateTicket> FetchAsync(HttpClient client, string version, string path,
-        IProgress<int> progress, CancellationToken token)
+        Action<string> onCreated, IProgress<int> progress, CancellationToken token)
     {
         if (ReleaseDistribution.ParseVersion(version) is not { Rc: null } stable || stable.Core.ToString() != version ||
             !ReleaseDistribution.IsNewer(version, ReleaseDistribution.CurrentVersion)) { throw new InvalidDataException(); }
@@ -71,13 +71,17 @@ internal static class StartupUpdate
         if (response.Content.Headers.ContentLength is long size && size != ticket.Length) { throw new InvalidDataException(); }
         using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous);
+        onCreated(path);
         await CopyVerifiedAsync(input, file, ticket.Length, ticket.Digest, progress, token).ConfigureAwait(false);
         file.Flush(true);
         return ticket;
     }
 
+    internal static bool WaitForHandoff(WaitHandle ready, CancellationToken token) =>
+        WaitHandle.WaitAny([token.WaitHandle, ready], TimeSpan.FromSeconds(10)) == 1;
+
     internal static bool CanAttempt(string version, string receipt, DateTimeOffset? last, DateTimeOffset now) =>
-        receipt != version + "|10" && ReleaseDistribution.ShouldCheckAutomatically(
+        receipt != version + "|10" && receipt != version + "|12" && ReleaseDistribution.ShouldCheckAutomatically(
             new ProductPreferences { LastUpdateAttemptUtc = last }, now);
 
     internal static async Task<bool> TryStartAsync()
@@ -99,6 +103,7 @@ internal static class StartupUpdate
                 {
                     "10" => Local("Đã khôi phục bản trước", "Previous version restored"),
                     "11" => Local("Đã hoãn cập nhật", "Update deferred"),
+                    "12" => Local("Cần kiểm tra lại bản cài trước khi cập nhật", "Check the installation before updating"),
                     _ => null
                 };
             }
@@ -147,8 +152,7 @@ internal static class StartupUpdate
             client.DefaultRequestHeaders.UserAgent.ParseAdd("Nexalyt/" + ReleaseDistribution.CurrentVersion);
             cancel.CancelAfter(TimeSpan.FromMinutes(5));
             var progress = new Progress<int>(value => { bar.IsIndeterminate = false; bar.Value = value; });
-            stage = path;
-            var ticket = await FetchAsync(client, release.Version, path, progress, cancel.Token);
+            var ticket = await FetchAsync(client, release.Version, path, created => stage = created, progress, cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             var start = new ProcessStartInfo(host) { UseShellExecute = false, WorkingDirectory = directory };
             start.ArgumentList.Add("handoff");
@@ -158,7 +162,7 @@ internal static class StartupUpdate
             using var ready = new EventWaitHandle(false, EventResetMode.AutoReset, "Nexalyt.Ready." + id);
             using var go = new EventWaitHandle(false, EventResetMode.AutoReset, "Nexalyt.Go." + id);
             using var child = Process.Start(start) ?? throw new IOException();
-            if (!await Task.Run(() => ready.WaitOne(TimeSpan.FromSeconds(10)), cancel.Token)) { return false; }
+            if (!await Task.Run(() => WaitForHandoff(ready, cancel.Token), cancel.Token)) { return false; }
             cancel.Token.ThrowIfCancellationRequested();
             go.Set();
             stage = null;
@@ -181,8 +185,8 @@ internal static class StartupUpdate
             }
             if (stage is not null)
             {
-                try { File.Delete(stage); }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                try { LiveChartPreferences.RejectRedirectedPath(stage); File.Delete(stage); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException) { }
             }
         }
     }

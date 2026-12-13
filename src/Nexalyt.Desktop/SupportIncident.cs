@@ -11,6 +11,9 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
 {
     // Frozen safe source state belongs to the failure, not the next launch's sensors.
     public SupportSources? SourcesAtFailure { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string SavedLabel => $"{Summary} · {Origin}";
+    internal string Origin => $"Nexalyt {Version} · {LastUtc.ToLocalTime():dd/MM/yyyy HH:mm:ss}";
     public string Summary => UiText.Translate(Category switch
     {
         "app-crash" => "Nexalyt gặp lỗi không thể tiếp tục",
@@ -47,8 +50,18 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '+' or '<' or '>' or '`');
     // Preserve legacy reports for manual review. Do not interrupt a deliberately inactive UI
     // preview with an old unclassified startup reminder; classified real failures remain eligible.
-    internal bool CanPrompt(SupportSources current) => !(Category == "startup-error" && current.DeploymentFailure == "PreviewNotActivated" &&
-        SourcesAtFailure?.DeploymentFailure is null or "PreviewNotActivated");
+    internal bool CanPrompt(SupportSources current)
+    {
+        if (Category == "startup-error" && current.DeploymentFailure == "PreviewNotActivated" &&
+            SourcesAtFailure?.DeploymentFailure is null or "PreviewNotActivated") { return false; }
+
+        // Pre-1.0.1 builds could propagate a missing icon group through the WPF Loaded event.
+        // Keep that historical report in Support. Any recurrence on a fixed build still prompts.
+        return !(Category == "app-crash" && ExceptionType == "System.IO.InvalidDataException" &&
+            Frames.Contains("Nexalyt.Desktop.ApplicationIcons.FromResources", StringComparer.Ordinal) &&
+            Frames.Any(frame => frame.StartsWith("Nexalyt.Desktop.MaintenanceView+<AppIconLoaded>", StringComparison.Ordinal)) &&
+            ReleaseDistribution.ParseVersion(Version) is { } recorded && recorded.Core < new System.Version(1, 0, 1));
+    }
     internal static SupportIncident Create(string category, Exception? error, DateTimeOffset now)
     {
         for (var depth = 0; depth < 3 && error?.InnerException is { } inner; depth++) { error = inner; }

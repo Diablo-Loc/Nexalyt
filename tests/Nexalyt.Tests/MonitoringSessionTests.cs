@@ -15,6 +15,20 @@ namespace Nexalyt.Tests;
 public sealed class MonitoringSessionTests
 {
     [TestMethod]
+    public async Task FailedCloseStillWaitsForEveryOwnerAndUnexpectedFaultsEscape()
+    {
+        var late = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closing = MainWindow.DrainForCloseAsync(Task.FromException(new System.IO.IOException()), late.Task);
+        Assert.IsFalse(closing.IsCompleted);
+        late.SetResult();
+        Assert.IsFalse(await closing);
+        Assert.IsFalse(await MainWindow.DrainForCloseAsync(Task.FromCanceled(new CancellationToken(true))));
+        Assert.IsTrue(await MainWindow.DrainForCloseAsync(Task.CompletedTask));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            MainWindow.DrainForCloseAsync(Task.FromException(new InvalidOperationException())));
+    }
+
+    [TestMethod]
     public void ReportedRc6PilotStopsOnMeasuredUiCpuNotMissingHelperOrMemory()
     {
         // Numeric guard evidence supplied by the owner; no machine identity, PID or paths.

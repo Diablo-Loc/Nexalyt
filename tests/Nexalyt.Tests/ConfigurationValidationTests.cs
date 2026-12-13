@@ -387,9 +387,9 @@ public sealed partial class ConfigurationValidationTests
         var lifecycle = File.ReadAllText(Path.Combine(root, "src/Nexalyt.Desktop/MainWindow.xaml.cs"));
         var closing = lifecycle[lifecycle.IndexOf("private async void OnClosing", StringComparison.Ordinal)..];
         StringAssert.Contains(closing, "var stop = _viewModel.StopAsync();");
-        StringAssert.Contains(closing, "await stop;");
+        StringAssert.Contains(closing, "await DrainForCloseAsync(stop, trialCancel, maintenanceStop, cpuStop,");
         StringAssert.Contains(closing, "_cancelDevelopmentTrial?.Invoke()");
-        StringAssert.Contains(closing, "await trialCancel;");
+        StringAssert.Contains(closing, "gamingStop, diagnosticsStop, StopOptionalGpuAsync(), acerStop,");
         Assert.IsTrue(closing.IndexOf("var stop = _viewModel.StopAsync();", StringComparison.Ordinal) <
             closing.IndexOf("_cancelDevelopmentTrial?.Invoke()", StringComparison.Ordinal), "Close must fence Live before invoking guard cancellation.");
         Assert.IsTrue(closing.IndexOf("var stop = _viewModel.StopAsync();", StringComparison.Ordinal) <
