@@ -57,7 +57,7 @@ internal static class WindowsRefreshPlan
     // Save pending before each effect and final before returning. A running tool always drains normally.
     internal static async Task<RefreshResult> RunPhaseAsync(RefreshResult initial, bool helper,
         Func<WindowsRepairTask, Task<RepairResult>> run, Action<RefreshResult> save, IProgress<RefreshProgress> progress,
-        Func<bool> canContinue, Func<WindowsServicingState> servicing, CancellationToken token)
+        Func<bool> canContinue, Func<WindowsServicingState> servicing, CancellationToken token, bool independentUserTools = false)
     {
         Validate(initial);
         var current = initial;
@@ -92,7 +92,7 @@ internal static class WindowsRefreshPlan
         {
             var tool = tools[index];
             if (tool.State != "Pending" || helper != (tool.Task == WindowsRepairTask.FlushDns)) { continue; }
-            if (tools.Take(index).Any(previous => previous.State is not ("Completed" or "Read" or "NeedsCheck"))) { return Finish(true); }
+            if (!independentUserTools && tools.Take(index).Any(previous => previous.State is not ("Completed" or "Read" or "NeedsCheck"))) { return Finish(true); }
             if (StopForConditions()) { return Finish(true); }
             tools[index] = tool with { State = "Running" }; Persist("Running");
             progress.Report(new(3, "Running", "Running selected troubleshooting tool.", tool.Task));
@@ -117,7 +117,9 @@ internal static class WindowsRefreshPlan
                 {
                     follow = follow with { Reason = result.Restart ? "RestartRequired" : state == "Failed" ? "ToolFailed" : "ToolUnverified" };
                     if (result.Restart) { current = current with { RestartRequired = true }; }
-                    return Finish(true);
+                    // Only the explicitly selected, standard-account Store/report phase
+                    // may continue after a conclusive tool exit. Never replay a failed task.
+                    if (!independentUserTools || result.Restart || token.IsCancellationRequested || !canContinue()) { return Finish(true); }
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)

@@ -1,5 +1,114 @@
 # Nexalyt — current progress
 
+## Nexalyt 1.0.3 · Windows 11 x64 · 2026-12-13
+
+Stable packaging uses file revision 59 on top of the installed rc.6
+qualification. See [maintenance verification and limitations](docs/plans/maintenance-in-app-20261203.md).
+The download pages pin the public installer and its checksum separately
+from the payload source commit.
+
+## Refresh Windows · private 1.0.3-rc.6 · 2026-12-13
+
+Full Temp on installed rc.5 removed 197 entries. It retained an owned empty
+directory tree under Windows Temp. The fix checks the exact inherited
+child-creation rule only for owned directories under that fixed source.
+Installed rc.6 cleared both new test trees and the four previously
+retained directories. Locked and protected entries were kept. The
+[qualification record](docs/plans/maintenance-in-app-20261203.md)
+distinguishes confirmed removals from partial coverage. No public release.
+
+## Refresh Windows · private 1.0.3-rc.5 · 2026-12-13
+
+The verified same-account helper now handles the fixed Windows Temp root.
+User Temp remains under the user's own token. Details separate policy,
+access, locks and measured bytes from confirmed removals. The report-only
+component analysis can follow clean integrity checks before the worker
+exits. All cleanup still requires its own admission checks.
+[Scope and verification](docs/plans/maintenance-in-app-20261203.md). No public release.
+
+## Refresh Windows · private 1.0.3-rc.4 · 2026-12-13
+
+Refresh now waits for the servicing worker to exit between Windows checks
+and before handing off to the selected tools. Explicit full Temp cleanup
+is available beside Run for one invocation. New receipts show exclusions
+separately from retained items. [Maintenance evidence and remaining checks](docs/plans/maintenance-in-app-20261203.md).
+No public release.
+
+## Maintenance cleanup · private 1.0.3-rc.3 · 2026-12-13
+
+The cleanup queue now retires reviewed Windows groups and shows the
+validated Recycle Bin remainder, including partial and cancelled outcomes.
+A successful Windows step and reclaimed disk space have separate evidence.
+The [maintenance plan](docs/plans/maintenance-in-app-20261203.md) records
+the local checks and outstanding live qualification. No public release.
+
+## Refresh Windows · private 1.0.3-rc.2 · 2026-12-13
+
+The maintenance view now presents a layered vector scan and a per-tool
+progress bar. The fifth presentation row separates extra tasks from the
+four integrity steps. Estimates identify the current step or an approximate
+full run based on comparable local history. The app stores no new telemetry.
+No automatic Windows actions, installer launch or publication. See
+[the maintenance plan](docs/plans/maintenance-in-app-20261203.md) for the
+evidence and remaining machine checks. Release review passed 1,848 regular
+and 3 recovery tests, with 27 packaging regressions. The explicit real
+power plan mutation was excluded. Offscreen captures used fixture input.
+
+## Refresh Windows · private 1.0.3-rc.1 · 2026-12-13
+
+This entry supersedes the 12 December scope table below. One explicit run
+uses the protected DISM, SFC and component workflow, DNS flush and aged Temp
+in the verified account and Windows locations. Additional scope stays off by
+default. Elevated tools can require individual Windows approvals. A blocked
+preflight does not silently convert the next repair to verification only.
+
+Added before/after checks, optional cache and report cleanup, conditional
+Update recovery, online NTFS scan, explicit dirty-volume scheduling and
+additional fixed-drive bins. The activity view distinguishes the current
+tool, delayed output, omitted tasks, partial results and restart requests.
+The stop request is cooperative between tools. See
+[the maintenance plan](docs/plans/maintenance-in-app-20261203.md) for the
+exact prerequisites. Private package only. No live Windows servicing, real
+cleanup, restart, interactive UAC, installation or publication in this review.
+
+Safe Release review passed 1,845 regular and 3 recovery cases plus 27
+packaging checks. After gating agent creation on Update event evidence
+and service status, Release rebuilt cleanly and all 142 targeted tests
+passed. The fixed scripts were parsed without executing them.
+
+## Windows Refresh integration · 2026-12-12 · local development only
+
+One explicit run starts the existing authenticated Windows integrity workflow.
+The UI does not require a separate administrator button. Windows confirmation
+can still appear. A restart required at preflight keeps the next explicit run
+in maintenance mode. A restart after an attempted repair retains verification
+only. Neither case schedules a reboot or an automatic retry.
+
+| Requested script action | Nexalyt behavior |
+| --- | --- |
+| SFC, DISM restore, component store analysis and cleanup | Check with DISM and SFC. Repair on evidence, recheck, clean replaced components when recommended and verify again. No duplicate component cleanup. |
+| DNS | Selected by default. Flush through the existing authenticated helper. |
+| Account TEMP and Windows Temp | Default selects .tmp, .temp and .cache at least seven days old. All Temp includes recent files, other types and empty descendants in verified locations. Held identity checks and journal limits still apply. No elevated file deletion. |
+| Recent | Separate opt-in for direct .lnk files only. No traversal of shortcut targets or removal of Jump Lists. Start recommendations can remain. |
+| Recycle Bin | Separate opt-in on the Windows volume, Windows confirmation and requery. |
+| Store | Optional WSReset for the current user. No install flag. |
+| Windows Update downloads and services | Optional supported Delivery Optimization cache cleanup. No direct removal of SoftwareDistribution Download or DataStore, no stop/start of Windows Update, BITS, CryptSvc or Windows Installer. |
+| Windows Installer patch cache | Preserved. No recursive deletion of installer data. |
+| Disk status and CHKDSK | Reuse available Hardware Monitor snapshot. Optional read-only CHKDSK on the Windows volume. No automatic scheduling of /f. |
+| Group Policy | Separate opt-in for the applied-policy report and for gpupdate /force. No forced logoff or reboot. |
+| Winsock and TCP/IP | Independent opt-ins, after other tasks. Review connectivity and IP settings after restart. |
+
+The UI shows the active tool and elapsed time, and reports tool progress only
+when the captured output includes a percentage. Stop does not terminate an
+active Windows servicing process. The local phase requires verified integrity
+and a resolved component check. It uses separate encrypted pending and result
+records. Reopening a record never grants permission to run its actions.
+
+Qualification uses isolated files, fixed command assertions, supplied tool
+results and offscreen WPF layouts. Real system repair, policy, network,
+Store, disk, service, update and Recycle Bin effects remain unqualified.
+No installer, release tag or installed application change in this branch.
+
 ## 1.0.2 stable build · 2026-12-12
 
 Manual Temp now resolves the TEMP variable ahead of the Windows process

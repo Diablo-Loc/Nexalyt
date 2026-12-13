@@ -15,11 +15,13 @@ public partial class MaintenanceView : UserControl
     internal MaintenanceView(MaintenanceViewModel model)
     {
         InitializeComponent(); _model = model; DataContext = model;
-        RefreshHost.Content = new WindowsRefreshView(RefreshBlockReason, _model.RunWindowsRefreshAsync, loadHistory: true,
+        RefreshHost.Content = new WindowsRefreshView(() => _model.HasJournalProblem ? _model.JournalStatus : RefreshBlockReason(), _model.RunWindowsRefreshAsync, loadHistory: true,
             verificationRunner: _model.VerifyWindowsRefreshAsync, recoveryOpen: _model.OpenWindowsRecoveryAsync,
             contextDetails: () => _model.RefreshContextReport, sourceRunner: _model.RepairWindowsFromSourceAsync,
             followup: () => { if (RefreshBlockReason() is not null) { return; } if (_model.RefreshSuggestsCleanup) { Sections.SelectedIndex = 0; } else if (Window.GetWindow(this) is MainWindow main) { main.OpenSystemDiagnostics(); } },
             toolsOpen: () => ShowManualWindows(this, new RoutedEventArgs()), plannedRunner: _model.RunWindowsRefreshPlanAsync);
+        ((WindowsRefreshView)RefreshHost.Content).Model.ConfigureBundle((plan, options, progress, token) =>
+            _model.RunBundleAsync(plan, options, new System.Windows.Interop.WindowInteropHelper(Window.GetWindow(this)).Handle, progress, token));
         Loaded += LoadAutoScope; Loaded += (_, _) => QueueAppsRead(); ConfigureFrame();
     }
     private bool _appsReadQueued;

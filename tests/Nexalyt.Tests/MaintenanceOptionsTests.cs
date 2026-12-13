@@ -31,9 +31,48 @@ public sealed class MaintenanceOptionsTests
                 });
             Assert.AreEqual(1, calls); Assert.AreEqual(2, reads); Assert.AreEqual(expected, result.State);
             Assert.AreEqual(expected, MaintenanceJournal.Read(ledger).Single().State);
+            var row = BinAfter(result);
+            Assert.AreEqual(bytes, row.Bytes);
+            Assert.AreEqual(expected switch
+            {
+                "Completed" => "Không có mục", "Cancelled" => "Đã hủy",
+                "Partial" => "Kết quả một phần", _ => "Có lỗi"
+            }, row.State);
             StringAssert.Contains(result.Evidence, "không phải số byte toàn ổ chắc chắn thu hồi");
         }
         finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+    private static CleanupGroup BinAfter(RecycleOutcome outcome)
+    {
+        var row = new CleanupGroup(CleanupKind.Recycle, "Thùng rác", "", "", () => true)
+            { Ready = true, Bytes = 16384, Selected = true };
+        Assert.IsTrue(row.Selected);
+        var report = new CleanupRunReport([new(CleanupKind.UserTemp, "Temp", 0), new(row.Kind, row.Name)]);
+        report.NoEligibleFiles(0, "");
+        report.Start(1);
+        report.RecycleFinished(1, outcome);
+        report.ApplyExternalResults([row], Drive);
+        Assert.IsFalse(row.Ready || row.Selected || row.CanChoose);
+        Assert.AreEqual(outcome.State == "Completed", report.Brief.Contains("Windows báo hoàn tất", StringComparison.Ordinal));
+        return row;
+    }
+    [TestMethod]
+    public void ConsumedSystemAnalysisAndPendingStepsCannotRetainOldSelections()
+    {
+        var rows = new[] { CleanupKind.Components, CleanupKind.Delivery, CleanupKind.Recycle }
+            .Select(kind => new CleanupGroup(kind, kind.ToString(), "", "", () => true)
+                { Ready = true, Selected = true, Bytes = 8192 }).ToArray();
+        var report = new CleanupRunReport(rows.Select(row => new CleanupReportStep(row.Kind, row.Name)));
+        report.Start(0);
+        report.ExternalFinished(0, "Completed", "done");
+        report.Start(1);
+        report.Interrupted("interrupted");
+        report.ApplyExternalResults(rows, Drive);
+        Assert.IsTrue(rows.All(row => !row.Ready && !row.Selected && row.Bytes is null));
+        Assert.IsTrue(rows[0].NeedsAnalysis && rows[1].NeedsAnalysis);
+        Assert.AreEqual("Windows báo hoàn tất", rows[0].State);
+        Assert.AreEqual("Chưa xác minh", rows[1].State);
+        Assert.AreEqual("Chưa thực hiện", rows[2].State);
     }
     [TestMethod]
     public void IsolatedBinRejectsChangedExpiredAndEmptyPreviewsBeforeEffect()
@@ -74,6 +113,9 @@ public sealed class MaintenanceOptionsTests
             }, (_, _) => 0);
             Assert.AreEqual("RecoveryRequired", result.State);
             StringAssert.Contains(result.Evidence, "Không suy ra thùng rác rỗng");
+            var row = BinAfter(result);
+            Assert.IsNull(row.Bytes);
+            Assert.AreEqual("Chưa xác minh", row.State);
             Assert.AreEqual("Cần kiểm tra · chưa xác nhận hoàn tất", MaintenanceJournal.Read(Path.Combine(root, "ledger")).Single().State);
         }
         finally { SafeCleanerTests.RemoveFixture(root); }

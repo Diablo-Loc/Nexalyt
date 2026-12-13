@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Nexalyt.Desktop;
 
-// Fixed-source maintenance only. No pathname Delete/recursive deletion, elevation or control-register access.
+// Fixed-source maintenance only. No pathname Delete/recursive deletion or control-register access.
 internal sealed class CleanerFileAccess : IDisposable
 {
     internal const int MaximumManualComponents = 65;
@@ -21,12 +21,14 @@ internal sealed class CleanerFileAccess : IDisposable
     private readonly List<SafeFileHandle> _parents = [];
     private readonly SecurityIdentifier _user;
     private readonly bool _journalOnly;
+    private readonly bool _administrative;
     internal string Path { get; }
     internal string Identity { get; }
     internal SafeFileHandle Root => _parents[^1];
     internal CleanerFileAccess(string path, bool journalOnly = false, bool administrative = false)
     {
         _journalOnly = journalOnly;
+        _administrative = administrative;
         using var identity = WindowsIdentity.GetCurrent();
         _user = identity.User ?? throw new IOException("AccountUnavailable");
         var elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
@@ -139,13 +141,25 @@ internal sealed class CleanerFileAccess : IDisposable
         if (GetKernelObjectSecurity(handle, 5, bytes, needed, out var actual) == 0 || actual != needed) { throw new IOException("SecurityUnavailable"); }
         return new RawSecurityDescriptor(bytes, 0).GetSddlForm(AccessControlSections.Owner | AccessControlSections.Access);
     }
-    internal LeafLease EmptyDirectory(string name, bool delete, bool accountTemp = false)
+    internal LeafLease EmptyDirectory(string name, bool delete, bool accountTemp = false, bool systemTemp = false)
     {
         if (_journalOnly || !Component(name)) { throw new IOException("DirectoryTargetRejected"); }
         var file = Open(Root, name, delete ? 0x130081u : 0x120081u, delete ? 0u : 7u, 1, true);
         try
         {
-            ValidateTarget(file, accountTemp); var facts = Query(file);
+            if (systemTemp)
+            {
+                // Only the Windows Temp directory branch of the installed helper.
+                // Never inherit this rule for files, journals or uninstall recovery.
+                var root = SafeCleaner.Root(SafeCleaner.WindowsTempGroup);
+                var index = root.Count(c => c == '\\');
+                if (!_administrative || accountTemp || index >= _parents.Count ||
+                    !(Path.Equals(root, StringComparison.OrdinalIgnoreCase) || Path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase)))
+                { throw new IOException("SystemTempScopeRequired"); }
+                ValidateSecurityDescriptor(Descriptor(file), _user, SecurityPurpose.CleanupTarget, systemTempDirectory: Descriptor(_parents[index]));
+            }
+            else { ValidateTarget(file, accountTemp); }
+            var facts = Query(file);
             if (!facts.Directory || facts.Pending || (facts.Attributes & ~(accountTemp ? 0x2832u : 0x2030u)) != 0) { throw new IOException("DirectoryTargetRejected"); }
             var streams = new byte[65536];
             if (GetFileInformationByHandleEx(file, 7, streams, (uint)streams.Length) == 0)
@@ -220,7 +234,7 @@ internal sealed class CleanerFileAccess : IDisposable
     }
     // Pure fixture seam; production always supplies the descriptor of the held
     // handle and the SID from its verified normal account token.
-    internal static void ValidateSecurityDescriptor(RawSecurityDescriptor sd, SecurityIdentifier user, SecurityPurpose purpose, RawSecurityDescriptor? accountTemp = null)
+    internal static void ValidateSecurityDescriptor(RawSecurityDescriptor sd, SecurityIdentifier user, SecurityPurpose purpose, RawSecurityDescriptor? accountTemp = null, RawSecurityDescriptor? systemTempDirectory = null)
     {
         if (purpose is not (SecurityPurpose.CleanupTarget or SecurityPurpose.PrivateData)) { throw new IOException("UntrustedSecurity"); }
         bool Trusted(SecurityIdentifier sid) => sid.Equals(user) || sid.Value is "S-1-5-18" or "S-1-5-32-544";
@@ -234,10 +248,32 @@ internal sealed class CleanerFileAccess : IDisposable
             {
                 if (purpose == SecurityPurpose.CleanupTarget && sd.Owner.Equals(user) &&
                     accountTemp?.Owner is { } owner && Trusted(owner) && InheritedTempModify(ace, accountTemp)) { continue; }
+                if (purpose == SecurityPurpose.CleanupTarget && sd.Owner.Equals(user) && accountTemp is null &&
+                    systemTempDirectory is not null && InheritedTempCreate(ace, systemTempDirectory)) { continue; }
                 throw new IOException("UntrustedWriter");
             }
         }
     }
+    // On a directory these two bits grant creation of children. They grant
+    // neither DELETE_CHILD nor writes to existing contents. The kernel still
+    // rejects nonempty directories at disposition, including racing creators.
+    private static bool InheritedTempCreate(CommonAce ace, RawSecurityDescriptor root)
+    {
+        const int create = (int)(FileSystemRights.CreateFiles | FileSystemRights.CreateDirectories |
+            FileSystemRights.Traverse | FileSystemRights.Synchronize);
+        if (root.Owner?.Value is not ("S-1-5-18" or "S-1-5-32-544") ||
+            root.DiscretionaryAcl is not { } acl || ace.SecurityIdentifier.Value != "S-1-5-32-545" ||
+            ace.AceFlags != (AceFlags.ContainerInherit | AceFlags.Inherited) || ace.AccessMask != create)
+        { return false; }
+        foreach (var entry in acl)
+        {
+            if (entry is CommonAce { IsCallback: false, AceQualifier: AceQualifier.AccessAllowed,
+                AceFlags: AceFlags.ContainerInherit, AccessMask: create } grant &&
+                grant.SecurityIdentifier.Equals(ace.SecurityIdentifier)) { return true; }
+        }
+        return false;
+    }
+
     // Some desktop tools grant a specific local account Modify on Temp. Accept only
     // that inherited grant on the caller's own reviewed entry. Explicit grants,
     // broad groups, ownership/ACL rights and all private stores remain blocked.
@@ -284,6 +320,7 @@ internal sealed class CleanerFileAccess : IDisposable
         return true;
     }
     private sealed class CleanerOpenException(uint status) : IOException("TargetUnavailable") { internal uint Status => status; }
+    internal static bool IsSharingConflict(Exception error) => error is CleanerOpenException { Status: 0xC0000043 or 0xC0000054 or 0xC0000055 };
     internal static bool IsAccessDenied(Exception error) => error is UnauthorizedAccessException or CleanerOpenException { Status: 0xC0000022 };
     internal static bool IsMissing(Exception error) => error is CleanerOpenException { Status: 0xC0000034 or 0xC000003A };
     private static SafeFileHandle Open(SafeFileHandle root, string name, uint access, uint share, uint disposition, bool directory, uint objectFlags = 0x1040, byte[]? security = null)

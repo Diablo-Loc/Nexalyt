@@ -10,7 +10,9 @@ internal sealed partial class MaintenanceViewModel
     private WindowsRefreshContext? _refreshBefore, _refreshAfter;
     private bool _refreshContextUnavailable;
     internal bool RefreshSuggestsCleanup => _refreshAfter?.Findings.Any(finding => finding.Rule == "SYS-SPACE-01") == true;
-    internal string RefreshContextReport => WindowsRefreshContext.Describe(_refreshBefore, _refreshAfter, UiText.Instance.Language == "en") +
+    private string _refreshEvidence = "";
+    internal string RefreshContextReport => _refreshEvidence + (string.IsNullOrWhiteSpace(_storageReading) ? "" :
+        WindowsRefreshViewModel.Text("Ổ đĩa · mẫu Hardware Monitor đã có · ", "Disk · existing Hardware Monitor sample · ") + _storageReading + "\n") + WindowsRefreshContext.Describe(_refreshBefore, _refreshAfter, UiText.Instance.Language == "en") +
         (_refreshContextUnavailable ? UiText.Instance.Language == "en" ? "\nPerformance context could not be read. The Windows repair result is separate." :
             "\nChưa đọc được bối cảnh hiệu năng. Kết quả sửa Windows được ghi riêng." : "");
     internal Task<RefreshResult> RunWindowsRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) =>
@@ -44,7 +46,7 @@ internal sealed partial class MaintenanceViewModel
         Changed(nameof(ActiveMaintenanceSummary));
         try
         {
-            _refreshContextUnavailable = false; _refreshBefore = TryReadRefreshContext(); _refreshAfter = null;
+            _refreshEvidence = ""; _refreshContextUnavailable = false; _refreshBefore = TryReadRefreshContext(); _refreshAfter = null;
             var work = Task.Run(() => run(progress, stop.Token));
             _active = work;
             var result = await work;

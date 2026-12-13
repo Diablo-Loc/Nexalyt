@@ -10,6 +10,63 @@ namespace Nexalyt.Tests;
 [DoNotParallelize] // WPF resource packages and the UI language singleton are shared across fixture dispatchers.
 public sealed class WindowsRefreshViewTests
 {
+    [STATestMethod]
+    public void BundleScopeFitsBothLanguagesAndKeepsDestructiveChoicesOff()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var before = UiText.Instance.Language;
+        try
+        {
+            foreach (var language in Languages)
+            {
+                UiText.SetLanguage(language);
+                var view = new WindowsRefreshView(() => null, (_, _) => throw new AssertFailedException());
+                view.Model.ConfigureBundle((_, _, _, _) => throw new AssertFailedException());
+                view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                foreach (var size in RefreshViewports)
+                {
+                    view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+                    Assert.IsFalse(view.QuickAllTemp.IsChecked == true);
+                    Assert.AreEqual(Visibility.Visible, view.QuickAllTemp.Visibility);
+                    view.QuickAllTemp.SetCurrentValue(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty, true);
+                    view.UpdateLayout();
+                    Assert.IsTrue(view.Model.AllTemp && view.Model.Temp && view.AllTempChoice.IsChecked == true);
+                    var runBounds = view.RunButton.TransformToAncestor(view).TransformBounds(new Rect(view.RunButton.RenderSize));
+                    Assert.IsTrue(runBounds.Bottom <= size.Height + 1, $"{size}: {runBounds}");
+                    view.Model.AllTemp = false;
+                    view.UpdateLayout();
+                    view.DetailsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.DetailsPlanButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.UpdateLayout();
+                    Assert.IsTrue(view.TempChoice.IsChecked == true && view.NetworkChoice.IsChecked == true);
+                    Assert.IsTrue(view.AllTempChoice.IsChecked == false && view.BinChoice.IsChecked == false && view.RecentChoice.IsChecked == false);
+                    Assert.IsTrue(view.IpChoice.IsChecked == false && view.WinsockChoice.IsChecked == false && view.GroupPolicyChoice.IsChecked == false);
+                    Assert.IsTrue(view.IpChoice.ActualHeight > 0);
+                    Assert.IsTrue(view.ScheduleChoice.IsChecked == false && view.UpdateRepairChoice.IsChecked == false &&
+                        view.OtherBinsChoice.IsChecked == false && view.ReportsChoice.IsChecked == false && view.OnlineScanChoice.IsChecked == false);
+                    view.Model.Schedule = true;
+                    Assert.IsTrue(view.Model.OnlineScan && !view.Model.Volume);
+                    view.Model.Volume = true;
+                    Assert.IsFalse(view.Model.OnlineScan || view.Model.Schedule);
+                    view.Model.Volume = false;
+                    view.PlanBack.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.CloseDetailsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    view.UpdateLayout();
+                    foreach (var name in MaintenanceControlNames)
+                    {
+                        var element = (FrameworkElement)view.FindName(name);
+                        var bounds = element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+                        Assert.IsTrue(bounds.Left >= -.5 && bounds.Top >= -.5 && bounds.Right <= size.Width + .5 && bounds.Bottom <= size.Height + .5,
+                            $"{language} bundle {name} at {size}: {bounds}");
+                    }
+                }
+                view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+                view.Model.Dispose();
+            }
+        }
+        finally { UiText.SetLanguage(before); }
+    }
+
     [TestMethod]
     public async Task RefreshFailureClearsPendingAdministratorMessage()
     {
@@ -183,6 +240,192 @@ public sealed class WindowsRefreshViewTests
             view.Model.Dispose();
         }
     }
+    [STATestMethod]
+    public void LayerMotionAndFifthRowFollowTheRealToolWithoutReplacingVerification()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var before = UiText.Instance.Language;
+        IProgress<RefreshProgress>? updates = null;
+        var done = new TaskCompletionSource<RefreshResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var view = new WindowsRefreshView(() => null, (_, _) => throw new AssertFailedException());
+        view.Model.ConfigureBundle((_, _, progress, _) => { updates = progress; return done.Task; });
+        view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        var size = new Size(1250, 625);
+        void Layout()
+        {
+            view.Measure(size); view.Arrange(new Rect(size)); view.UpdateLayout();
+            view.Dispatcher.Invoke(static () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        }
+        void Capture(string stage)
+        {
+            Layout();
+            var folder = Environment.GetEnvironmentVariable("NEXALYT_REFRESH_PREVIEW_DIR");
+            if (string.IsNullOrWhiteSpace(folder)) { return; }
+            Directory.CreateDirectory(folder);
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)size.Width, (int)size.Height, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            bitmap.Render(view);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var output = File.Create(Path.Combine(folder, "layers-" + stage + ".png"));
+            encoder.Save(output);
+        }
+        try
+        {
+            UiText.SetLanguage("vi");
+            Capture("start");
+            Assert.HasCount(5, view.StepList.Items);
+            Assert.IsFalse(view.MotionEnabled);
+            view.Model.AcceptLatest(Healthy() with
+            {
+                Maintenance = new("NotNeeded", "", false),
+                Followthrough = new(new(Network: true), Guid.NewGuid(), "Completed", [new(WindowsRepairTask.FlushDns, "Completed", 0)]),
+                Batch = new([new(RefreshAction.Account, "Completed"), new(RefreshAction.SystemTemp, "Completed")])
+            }, duration: TimeSpan.FromMinutes(4));
+            var run = view.Model.RunAsync();
+            updates!.Report(Healthy().Steps[0]);
+            updates.Report(new(1, "Running", "", WindowsRepairTask.ScanHealth) { ToolPercent = 39.4 });
+            view.SetRunningMotion(false);
+            Capture("scan");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(view.EstimateText.Text));
+            Assert.AreEqual(0.394, view.Model.Steps[1].Fraction, .0001);
+            Assert.AreEqual(-65d, view.TopLayer.Y);
+            Assert.IsFalse(view.SweepPosition.HasAnimatedProperties);
+            Assert.AreEqual(Visibility.Visible, view.StopRun.Visibility);
+            Assert.AreEqual(Visibility.Collapsed, view.RunButton.Visibility);
+            view.SetRunningMotion(true);
+            Assert.IsTrue(view.SweepPosition.HasAnimatedProperties);
+            view.Workspace.IsEnabled = false;
+            Assert.IsFalse(view.MotionEnabled || view.SweepPosition.HasAnimatedProperties || view.TopLayer.HasAnimatedProperties);
+            Assert.IsTrue(view.Model.IsBusy);
+            view.Workspace.IsEnabled = true;
+            view.SetRunningMotion(true);
+            updates.Report(Healthy().Steps[1]);
+            updates.Report(new(2, "Running", "", WindowsRepairTask.RepairFiles));
+            Assert.IsTrue(view.Model.Repairing);
+            Assert.AreEqual("", view.Model.Estimate);
+            Assert.AreEqual(1d, view.RepairTile.Opacity);
+            Assert.IsNull(view.Model.ToolPercent);
+            Assert.IsNull(view.Model.Steps[1].Percent);
+            updates.Report(new(2, "Running", "", WindowsRepairTask.RepairFiles) { ToolPercent = double.NaN });
+            Assert.IsNull(view.Model.Steps[2].Percent);
+            updates.Report(new(2, "Running", "", WindowsRepairTask.RepairFiles) { ToolPercent = 61 });
+            view.SetRunningMotion(false);
+            Capture("repair");
+            updates.Report(Healthy().Steps[2]);
+            updates.Report(new(3, "Completed", "Windows integrity passed; component cleanup is not recommended."));
+            updates.Report(new(3, "Running", "", WindowsRepairTask.FlushDns));
+            Assert.AreEqual("ipconfig /flushdns", view.Model.ActiveTool);
+            updates.Report(new(3, "Running", "1/2 · Temp") { LocalPhase = true });
+            Assert.AreEqual("Completed", view.Model.Steps[3].State);
+            Assert.AreEqual(4, view.Model.ActiveStep!.Index);
+            Assert.IsFalse(view.Model.Repairing);
+            Assert.AreEqual(0d, view.RepairTile.Opacity);
+            Capture("cleanup");
+            foreach (var language in Languages)
+            {
+                UiText.SetLanguage(language);
+                foreach (var viewport in RefreshViewports)
+                {
+                    size = viewport;
+                    Layout();
+                    foreach (var element in new FrameworkElement[] { view.HeadlineText, view.ScopeText, view.StopRun, view.StepList, view.DetailsButton })
+                    {
+                        var b = element.TransformToAncestor(view).TransformBounds(new Rect(element.RenderSize));
+                        Assert.IsTrue(b.Left >= -.5 && b.Top >= -.5 && b.Right <= size.Width + .5 && b.Bottom <= size.Height + .5, $"{language} {element.Name} at {size}: {b}");
+                    }
+                    Assert.IsTrue(view.StepList.Items.Contains(view.Model.ActiveStep));
+                }
+            }
+            UiText.SetLanguage("vi");
+            size = new(1250, 625);
+            done.SetResult(Healthy() with { Batch = new([new(RefreshAction.Account, "Completed", 12, 505000)]) });
+            ProductExperienceTests.PumpFixtureTask(run);
+            Capture("done");
+            Assert.IsTrue(view.Model.VerifiedFinish);
+            Assert.AreEqual(Visibility.Visible, view.SuccessMark.Visibility);
+            Assert.IsFalse(view.SweepPosition.HasAnimatedProperties);
+            Assert.AreEqual(0d, view.TopLayer.Y);
+            view.Model.AcceptLatest(Healthy() with { State = "Partial" });
+            Assert.AreEqual(Visibility.Collapsed, view.SuccessMark.Visibility);
+            Assert.AreEqual(Visibility.Visible, view.WarningMark.Visibility);
+            updates.Report(new(2, "Running", "", WindowsRepairTask.RepairFiles));
+            Assert.IsFalse(view.Model.Repairing);
+        }
+        finally
+        {
+            done.TrySetCanceled();
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            Assert.IsFalse(view.SweepPosition.HasAnimatedProperties);
+            Assert.IsFalse(view.TopLayer.HasAnimatedProperties);
+            view.Model.Dispose();
+            UiText.SetLanguage(before);
+        }
+    }
+
+    [STATestMethod]
+    public void StopWaitsForTheRunnerAndNeverShowsVerifiedMotion()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        var completion = new TaskCompletionSource<RefreshResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken stop = default;
+        var view = new WindowsRefreshView(() => null, (progress, token) =>
+        {
+            stop = token;
+            progress.Report(new(2, "Running", "", WindowsRepairTask.RepairFiles) { ToolPercent = 75 });
+            return completion.Task;
+        });
+        view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        try
+        {
+            var task = view.Model.RunAsync();
+            view.SetRunningMotion(true);
+            view.StopRun.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.IsTrue(stop.IsCancellationRequested && view.IsBusy && !task.IsCompleted);
+            Assert.AreEqual("", view.Model.Estimate);
+            Assert.AreEqual(0d, view.RepairTile.Opacity);
+            completion.SetCanceled(stop);
+            ProductExperienceTests.PumpFixtureTask(task);
+            Assert.IsFalse(view.IsBusy || view.MotionEnabled || view.SweepPosition.HasAnimatedProperties);
+            Assert.IsFalse(view.Model.VerifiedFinish);
+            Assert.AreEqual(Visibility.Collapsed, view.SuccessMark.Visibility);
+            Assert.IsNull(view.Model.ToolPercent);
+        }
+        finally
+        {
+            completion.TrySetCanceled();
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            view.Model.Dispose();
+        }
+    }
+
+    [TestMethod]
+    public void EstimatesRequireCompatibleHistoryOrMovingProgressAndExpire()
+    {
+        var eta = new RefreshForecast();
+        var clock = new DateTimeOffset(2026, 12, 13, 23, 59, 0, TimeSpan.Zero);
+        var scan = new RefreshProgress(1, "Running", "", WindowsRepairTask.ScanHealth);
+        var previous = Healthy() with { Maintenance = new("NotNeeded", "", false),
+            Batch = new([new(RefreshAction.Account, "Completed"), new(RefreshAction.SystemTemp, "Completed")]) };
+        eta.Begin(previous, TimeSpan.FromMinutes(3), new(), new(), true);
+        StringAssert.Contains(eta.Label(default, clock, false), "00:02 14/12");
+        eta.Begin(previous, TimeSpan.FromMinutes(3), new(Network: true), new(), true);
+        Assert.AreEqual("", eta.Label(default, clock, false));
+        eta.Observe(scan with { ToolPercent = 10 }, default);
+        eta.Observe(scan with { ToolPercent = 15 }, TimeSpan.FromSeconds(5));
+        Assert.AreEqual("", eta.Label(TimeSpan.FromSeconds(5), clock, false));
+        eta.Observe(scan with { ToolPercent = 20 }, TimeSpan.FromSeconds(10));
+        StringAssert.Contains(eta.Label(TimeSpan.FromSeconds(10), clock, false), "00:00 14/12");
+        eta.Observe(scan with { ToolPercent = 20 }, TimeSpan.FromSeconds(30));
+        Assert.AreEqual("", eta.Label(TimeSpan.FromSeconds(36), clock, false));
+        eta.Observe(scan with { ToolPercent = 2 }, TimeSpan.FromSeconds(37));
+        Assert.AreEqual("", eta.Label(TimeSpan.FromSeconds(37), clock, false));
+        eta.Begin(previous, TimeSpan.FromMinutes(3), new(), new(), true);
+        eta.Observe(scan with { Task = WindowsRepairTask.RestoreHealth }, TimeSpan.FromSeconds(25));
+        Assert.AreEqual("", eta.Label(TimeSpan.FromSeconds(25), clock, false));
+        eta.Begin(previous, TimeSpan.FromMinutes(3), new(), new(AllTemp: true), true);
+        Assert.AreEqual("", eta.Label(default, clock, true));
+    }
+
     private static RefreshResult Healthy() => new(Guid.NewGuid(), "Completed", false, false,
         [new(0, "Completed", "Authorized fixed Windows integrity check and conditional repair."), new(1, "Completed", "Component store passed initial scan."),
          new(2, "Completed", "Protected files passed initial verification."), new(3, "Skipped", "Both integrity checks passed without repair.")]);

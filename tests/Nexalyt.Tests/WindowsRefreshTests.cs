@@ -111,6 +111,7 @@ public sealed class WindowsRefreshTests
         var result = await WindowsRefresh.RunCoreAsync(Guid.NewGuid(), task =>
         { var next = expected.Dequeue(); Assert.AreEqual(next.Task, task); return Task.FromResult(Supplied(task, next.Text)); }, _ => { }, new Updates(), () => true, default);
         Assert.HasCount(0, expected); Assert.AreEqual("Completed", result.State); Assert.IsTrue(result.RepairAttempted);
+        Assert.AreEqual(2, result.AffectedGroups); Assert.AreEqual(2, result.VerifiedRepairs);
         Assert.IsTrue(result.Steps.All(step => step.State == "Completed"));
     }
 
@@ -130,6 +131,7 @@ public sealed class WindowsRefreshTests
             });
         }, _ => { }, new Updates(), () => true, default);
         Assert.AreEqual(4, calls); Assert.AreEqual("Partial", result.State); Assert.AreEqual("Partial", result.Steps[3].State);
+        Assert.AreEqual(1, result.AffectedGroups); Assert.AreEqual(0, result.VerifiedRepairs);
         Assert.IsTrue(result.RecoverySuggested);
     }
 

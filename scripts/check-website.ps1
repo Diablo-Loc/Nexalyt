@@ -50,8 +50,8 @@ foreach ($file in $files) {
 if ($logo.DocumentElement.LocalName -ne 'svg') { throw 'Logo is not SVG.' }
 foreach ($page in @('index.html','en.html')) {
     $html = [IO.File]::ReadAllText((Join-Path $site $page))
-    if ($html -notmatch '21D5384F386C2F2F12DD17A23D70264CF595B999F76C8DCE21E9FF52EFA7AFB5' -or
-        $html -notmatch 'https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.2/Nexalyt-1.0.2-win-x64-setup.exe') { throw 'Reviewed product download/checksum mismatch.' }
+    if ($html -notmatch '6BBFD2A9DBEA8616AA50011FFDD6A9E9199B8042435A101F31B82F56352D8BD8' -or
+        $html -notmatch 'https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.3/Nexalyt-1.0.3-win-x64-setup.exe') { throw 'Reviewed product download/checksum mismatch.' }
 }
 $tutorial = Get-Content -LiteralPath (Join-Path $site 'media/tour-chapters.json') -Raw | ConvertFrom-Json
 $next = 0

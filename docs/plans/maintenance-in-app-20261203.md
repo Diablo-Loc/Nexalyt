@@ -1,5 +1,181 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Full Temp and Windows directory rules · 2026-12-13
+
+- In an owner-initiated full run on installed rc.5, 12 terminal batch
+  receipts confirmed 191 account entries and 6 Windows entries removed,
+  54,816,765 logical bytes in total. All six new fixture files disappeared.
+  The exclusive file was intact before its test handle closed. Two user
+  branches denied access. Four empty Windows fixture directories remained.
+- The directories inherited a built-in Users container-only grant for
+  creating children, traversal and synchronization (0x100026). On rc.6
+  the elevated Windows Temp folder path checks the held root's owner
+  and matching rule, inheritance, caller ownership and exact rights.
+  No exception for files, other owners, ACL changes, delete-child,
+  explicit grants, arbitrary roots, uninstall or journal paths.
+  The kernel must still confirm emptiness. No permissions are changed.
+- Full Temp with only protected files reports partial coverage. The
+  focused Release suite passed 158 tests including the ACL matrix and
+  protected-only scan case.
+
+### Private rc.6 installed verification · 2026-12-13
+
+- Build 1.0.3.58 from 44bc7c1 passed 1,862 safe tests, three recovery
+  scale cases and 27 packaging checks. The test changing a power plan
+  is outside this gate. All 531 installed payload entries matched the
+  manifest both before and after the run.
+- The owner explicitly chose full Temp on both installed builds. On
+  rc.6 Windows logged ScanHealth at 09:49:47, SFC completion and DISM
+  analysis at 09:51:18 and analysis completion at 09:51:29. The servicing
+  worker exited before the DNS handoff. No repair or restart was needed.
+- The final receipt at 09:53:33 recorded 8 account and 11 system
+  removals. Ten batch receipts confirmed 19 removals, 25 skipped
+  after admission and zero unknown dispositions. Other skips occurred
+  before admission. Both new three-file test trees and all four old
+  Windows Temp fixture directories were absent. The exclusively held
+  Windows Temp witness retained its byte until its own handle closed.
+- Both scans reported partial coverage. There were 44 account entries
+  held, two access-denied branches and 10 Windows entries held. A later
+  metadata sample found 121,025,155 bytes locked and 240,351 bytes in
+  eight files with different ownership in account Temp. No forced
+  closure or ACL edits. Files may be recreated during maintenance.
+- The UI responded throughout sampled intervals. Live workers remained
+  present. The servicing child exited. This is one host and one language
+  environment. Stable packaging, CI and public release remain separate.
+
+## Private rc.5 · 2026-12-13
+
+- The installed rc.4 run passed both integrity tools. The two worker
+  shutdown waits dominated wall time. The account inventory excluded
+  127 recent files. Standard permissions could not enumerate Windows Temp.
+- The fixed Windows Temp helper accepts two mode bytes only, after peer
+  verification. No path, command line or account Temp scope crosses this
+  boundary. One run uses the same account's administration session.
+  Keep exclusive handles, root and file identity, ACL, link and journal
+  checks. Do not change permissions. Never silently widen the default.
+- Only report-only component analysis may chain with a single worker
+  observed to have started within the clean integrity interval. Reject
+  other servicing signals. Recheck before changes and wait for handoff.
+- 156 focused Release tests passed. Fixtures cover old and new workers,
+  blocked transitions, both Temp scopes, 128 files with one held open,
+  a mixed-source admin rejection, measured remaining bytes and report
+  replay. Repairs count distinct integrity groups only after rechecking.
+  Separate physical machines, alternate hosts, privileged real deletion
+  and public release remain outside these fixture results.
+
+### Installed qualification of 254019a · 2026-12-13
+
+- Safe ReleaseReview passed 1,860 regular tests, 3 recovery scale tests
+  and 27 packaging checks. Real power plan mutation was excluded.
+  Private setup exited 0 without restart. All 531 manifest entries matched.
+- Owner started one default run. Windows logged scan start at 09:28:09,
+  SFC verification through 09:29:40 and report-only analysis at 09:29:41.
+  Analysis finished at 09:29:51. The worker exited before DNS completed
+  at 09:31:54. All four commands returned 0. Both integrity checks passed
+  and component cleanup was not recommended. No repairs or restart.
+- Receipt chain verified through 09:31:56. Account Temp had 132 recent
+  files and 2 access denials. Windows Temp had 6 recent files and one
+  older file outside the default types, with zero scan skips. Observed
+  sizes before and after were unchanged. Partial coverage, zero deletions.
+  Live processes remained present and the servicing helper exited.
+  No live full Temp deletion, deliberate corruption or multi-host trial.
+
+## Servicing handoff and Temp scope · 2026-12-13
+
+- A user-initiated rc.3 run passed ScanHealth and VerifyFiles. The worker
+  remained for 122 seconds after SFC, beyond the former 60-second wait.
+  A later metadata inventory found only recent files. The original aggregate
+  could not distinguish age from other reasons, so it cannot identify
+  individual historical exclusions.
+- Refresh polls at two-second intervals only during a run. Allow up to
+  five minutes at each TiWorker gate. Other busy signals retain their
+  60-second budget. Restart, disconnect and cancellation preempt waiting.
+  CPU usage, PID and elapsed time never prove readiness. Windows controls
+  the lifetime of its workers. Later phases recheck their own guards.
+- The default filter keeps its seven-day and extension checks. Full Temp
+  includes eligible files of any age and type, then empty child directories.
+  Both controls share the same explicit one-run setting. New summaries
+  separate age, other types and unread entries from retained candidates.
+  Historical reports keep their recorded counts. No filenames are added.
+- Supplied timings cover 122 seconds before analysis, component cleanup
+  and handoff, busy timeouts and restart. Separate account and system
+  Temp fixtures exercise 128 files each, one locked, with receipt replay.
+  Automated ReleaseReview passed 1,857 regular tests, 3 recovery scale
+  tests and 27 packaging checks. The real power plan test is excluded.
+- This build still needs a user-initiated live run. No servicing, real
+  cleanup, service stops, network resets, installer cache removal or
+  reboot was performed to qualify these changes.
+
+## Cleanup queue reconciliation · 2026-12-13
+
+- Return the validated Shell post-read after the terminal journal append.
+  The selected drive, native confirmation and pre-effect checks stay intact.
+  The result is for display only. Unknown space stays unknown. End-of-run
+  processing clears stale bin and system selections even on interruption.
+  Component and delivery analysis must be renewed before another cleanup.
+- Isolated tests cover completed, partial, cancelled, failed and invalid
+  post-reads plus a mixed queue with interrupted and unstarted tasks.
+  ReleaseReview passed 1,849 regular and 3 recovery-scale tests plus
+  27 packaging checks. The safe scope excludes the live power plan test.
+- Still open for separately approved testing on disposable Windows data
+  are real Shell emptying, live servicing and restart, network changes
+  and startup changes. No real user data cleanup or Windows repair in this
+  qualification. Check visual timing and DPI interactively on the test build.
+
+## Refresh Windows · layered progress and estimates · 2026-12-13
+
+- Native WPF vectors use transform clocks with a requested 30 fps ceiling.
+  Hide, unload, minimize and the modal overlays release running clocks.
+  Economy, system reduced motion and high contrast keep static indicators.
+  The progression is bound to the runner, never to the illustration.
+- Four integrity records remain authoritative. Selected tools and cleanup
+  get their own presentation row. Stop remains cooperative, with no new
+  cancellation authority. Only a verified outcome receives a green badge.
+- Per-tool extrapolation requires three advancing observations covering at
+  least five seconds and two percentage points. Suppress stale estimates,
+  reset on regressions or tool changes, and clear when stopping. A full-run
+  forecast can use an earlier successful run of comparable scope. It is
+  withdrawn for new repair or component cleanup. Reopened records identify
+  the action categories but do not describe exact file counts in advance.
+  Full Temp, repair sources and verification-only runs do not use this hint.
+- RefreshBatch gained a read-only timing lookup using existing exact journal
+  readers. It uses only operation times for the estimate and cannot grant
+  privileges, change completion or initiate a retry. Re-reviewed the file
+  digest for this change. All existing command/IPC and write guards remain.
+- Supplied runners and offscreen WPF captures exercise real presentation
+  code without any actual Windows servicing. A physical display, UAC,
+  real command timing and perceived smoothness still require user review.
+
+## Refresh Windows · 2026-12-13 · private trial
+
+- Recheck servicing contention for up to a minute. Keep restart, identity,
+  free-space, held-file, scope, cancellation, IPC and encrypted journal guards.
+  A failed handoff never authorizes independent cleanup. Only the narrow
+  account actions can proceed after specific non-mutating check failures.
+- Keep conditional DISM/SFC repair and verification. Project only selected
+  error markers from bounded recent CBS/DISM tails when readable. Context
+  includes space, gateway/DNS presence, service state and Windows Update
+  events. These observations cannot establish connectivity or root cause.
+- Scope adds aged thumbnail and DirectX caches, archived account WER
+  reports, crash dumps and separate other fixed-volume recycle bins. All
+  Temp still requires explicit selection. Never follow a shortcut or
+  reparse point, or elevate account deletion. Retain inaccessible items.
+- Update recovery requires the latest matching download error within seven
+  days, service and installer checks. Start stopped eligible BITS and
+  wuauserv only, check Delivery Optimization, clear eligible cache and
+  search again. No forced service stop, install or store directory removal.
+- Online scan replaces read-only CHKDSK if selected. A separate scheduling
+  request additionally requires the scan result, fixed NTFS system volume,
+  dirty bit and default BootExecute. Never issue a restart. Network resets,
+  policy changes, Store and history actions remain explicit choices.
+- Show live steps, delayed-output warning and bounded evidence. Request
+  stop after 90 minutes, allowing the current servicing tool to exit safely.
+  This is not a hard termination deadline. Independent tools may ask for UAC.
+  Fixture coverage includes nested owned files, held items, interrupted
+  work, partial results, scope validation, reboot paths and UI state.
+  Real servicing, actual file cleanup outside fixtures, UAC and interactive
+  display remain unverified. No installed or published build changed.
+
 ## Manual Temp review and refresh handoff · 2026-12-12
 
 - Stable 1.0.2 honors TEMP explicitly even when TMP differs. Manual review

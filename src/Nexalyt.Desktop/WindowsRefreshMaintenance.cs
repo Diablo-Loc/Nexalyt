@@ -8,10 +8,36 @@ internal sealed record RefreshMaintenance(string State, string Detail, bool Atte
 internal static class WindowsRefreshMaintenance
 {
     internal const byte Request = 243;
+    internal const int WorkerWaitSeconds = 300;
+    internal const int BusyWaitSeconds = 60;
+
+    // DISM and SFC can outlive their CLI in the servicing worker. Wait for
+    // positive clearance, even if the process is quiet or its PID changes.
+    internal static async Task<WindowsServicingState> WaitForIdleAsync(
+        Func<WindowsServicingState> servicing, Func<bool> connected, CancellationToken token,
+        Func<Task>? notify = null, Func<TimeSpan, CancellationToken, Task>? delay = null)
+    {
+        delay ??= Task.Delay;
+        const int interval = 2;
+        var otherBusySeconds = 0;
+        for (var elapsed = 0; ; elapsed += interval)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!connected()) { throw new OperationCanceledException(); }
+            var status = servicing();
+            if (!status.ActiveTask || status.RestartRequired || elapsed >= WorkerWaitSeconds ||
+                !status.TiWorkerPresent && otherBusySeconds >= BusyWaitSeconds) { return status; }
+            if (!status.TiWorkerPresent) { otherBusySeconds += interval; }
+            if (notify is not null && elapsed % 10 == 0) { await notify(); }
+            token.ThrowIfCancellationRequested();
+            await delay(TimeSpan.FromSeconds(interval), token);
+        }
+    }
     internal const byte VerificationRequest = 244;
     internal static async Task<RefreshResult> RunAsync(Guid operation, Func<WindowsRepairTask, Task<RepairResult>> run,
         Action<RefreshResult> persist, IProgress<RefreshProgress> progress, Func<bool> canContinue,
-        Func<WindowsServicingState> servicing, bool verifyOnly, CancellationToken token)
+        Func<WindowsServicingState> servicing, bool verifyOnly, CancellationToken token, bool waitForWorkers = false, Func<int, Task>? onWaiting = null,
+        Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         RefreshResult? current = null;
         var attempted = false;
@@ -42,28 +68,53 @@ internal static class WindowsRefreshMaintenance
             current = current! with { State = "Running", Steps = current!.Steps.Take(3).Append(step).ToArray(), Maintenance = new("Running", detail, attempted) };
             persist(current); progress.Report(step); return await run(task);
         }
+        Task<WindowsServicingState> Readiness() => waitForWorkers
+            ? WaitForIdleAsync(servicing, canContinue, token, onWaiting is null ? null : () => onWaiting(current is null ? 0 : 3), delay)
+            : Task.FromResult(servicing());
+
+        async Task<RefreshResult> CompleteAsync(string state, string detail)
+        {
+            // The final analysis or integrity recheck can leave TiWorker running
+            // again. Drain it before DNS and the independently gated cleanup.
+            if (waitForWorkers && !verifyOnly)
+            {
+                var handoff = await Readiness();
+                if (handoff.RestartRequired) { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart before further maintenance.", true); }
+                // A busy timeout cannot erase verified integrity or grant follow-up
+                // actions. Each later phase rechecks its own guard before acting.
+            }
+            return Finish("Completed", state, detail);
+        }
         try
         {
             token.ThrowIfCancellationRequested();
             if (!canContinue()) { throw new OperationCanceledException(); }
-            var preflight = servicing();
+            var preflight = await Readiness();
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before maintenance.", true); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Another Windows servicing or installation task is active."); }
+            var scanStarted = DateTime.UtcNow;
             var core = await WindowsRefresh.RunCoreAsync(operation, run, Snapshot, progress, canContinue, verifyOnly, token);
             current = core;
             if (core.State != "Completed")
             { var skipped = core with { Maintenance = new("Skipped", "Windows integrity was not verified; component cleanup was not started.", false) }; persist(skipped); return skipped; }
+            // Only chain DISM's report-only analysis after a clean core. A worker
+            // that appeared during these checks is still busy for every mutation.
+            var scanFinished = DateTime.UtcNow;
             preflight = servicing();
+            var chainAnalysis = waitForWorkers && !core.RepairAttempted &&
+                preflight is { RestartRequired: false, ActiveTask: true, TiWorkerPresent: true, SoleWorkerStartUtc: DateTime appeared } &&
+                appeared >= scanStarted && appeared <= scanFinished;
+            if (!chainAnalysis && waitForWorkers && preflight.ActiveTask && !preflight.RestartRequired) { preflight = await Readiness(); }
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before component maintenance.", true); }
-            if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Windows integrity passed; another servicing task prevents component maintenance."); }
+            if (preflight.ActiveTask && !chainAnalysis) { return Finish("Partial", "Blocked", "Windows integrity passed; another servicing task prevents component maintenance."); }
             var analysis = await Invoke(WindowsRepairTask.AnalyzeComponents, "Analyzing replaced Windows components.");
             if (analysis.Restart) { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart before component verification.", true); }
             if (analysis.ExitCode == 0 && analysis.State == "NotNeeded")
-            { return Finish("Completed", "NotNeeded", "Windows integrity passed; component cleanup is not recommended."); }
+            { return await CompleteAsync("NotNeeded", "Windows integrity passed; component cleanup is not recommended."); }
             if (analysis.ExitCode != 0 || analysis.State != "Ready")
             { return Finish("Partial", "Unverified", "Windows integrity passed; component cleanup eligibility could not be verified."); }
             if (verifyOnly) { return Finish("Partial", "Partial", "Windows integrity passed; component cleanup is still recommended. No cleanup performed in verification mode."); }
-            preflight = servicing();
+            preflight = await Readiness();
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before component cleanup.", true); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Windows became busy; component cleanup was not started."); }
             var clean = await Invoke(WindowsRepairTask.CleanComponents, "Cleaning replaced Windows components.");
@@ -81,7 +132,7 @@ internal static class WindowsRefreshMaintenance
                 if (verified.ExitCode != 0 || verified.State != "Completed" || verified.Evidence != RepairEvidence.Healthy)
                 { return Finish("Partial", "Unverified", "Windows integrity was not verified after component maintenance."); }
             }
-            return Finish("Completed", "Verified", "Component cleanup and subsequent Windows integrity checks passed.");
+            return await CompleteAsync("Verified", "Component cleanup and subsequent Windows integrity checks passed.");
         }
         catch (OperationCanceledException)
         { return Finish(attempted || current?.RepairAttempted == true ? "Partial" : "Cancelled", "Unverified", "Run stopped between tools; completion was not verified."); }

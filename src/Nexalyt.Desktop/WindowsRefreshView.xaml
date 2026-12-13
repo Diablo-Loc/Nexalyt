@@ -2,6 +2,8 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:Nexalyt.Desktop"
  Loaded="OnLoaded" Unloaded="OnUnloaded" IsVisibleChanged="VisibilityChanged" SizeChanged="FrameChanged" PreviewKeyDown="FrameKeyDown">
  <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/Maintenance.xaml"/></ResourceDictionary.MergedDictionaries>
+  <BooleanToVisibilityConverter x:Key="WhenTrue"/>
+  <Thickness x:Key="RefreshRowInset">8,4</Thickness>
   <Thickness x:Key="RefreshStepMargin">0,0,0,16</Thickness>
   <sys:Double x:Key="RefreshStepTitleSize" xmlns:sys="clr-namespace:System;assembly=System.Runtime">14</sys:Double>
   <sys:Double x:Key="RefreshStepDetailSize" xmlns:sys="clr-namespace:System;assembly=System.Runtime">12</sys:Double>
@@ -19,7 +21,7 @@
      </MultiDataTrigger.Conditions>
      <Setter Property="Visibility" Value="Visible"/>
      <MultiDataTrigger.EnterActions>
-      <BeginStoryboard Name="SpinStep"><Storyboard>
+      <BeginStoryboard Name="SpinStep"><Storyboard Timeline.DesiredFrameRate="30">
        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)" From="0" To="360" Duration="0:0:2" RepeatBehavior="Forever"/>
       </Storyboard></BeginStoryboard>
      </MultiDataTrigger.EnterActions>
@@ -31,61 +33,182 @@
  </ResourceDictionary></UserControl.Resources>
  <Border x:Name="Surface" Background="{StaticResource Maintenance.Surface}" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1" CornerRadius="12" Padding="24">
   <Grid>
-   <Grid x:Name="Workspace" IsEnabledChanged="VisibilityChanged" MaxWidth="1080" MaxHeight="510" VerticalAlignment="Center">
+   <Grid x:Name="Workspace" IsEnabledChanged="VisibilityChanged" MaxWidth="1300" MaxHeight="580" VerticalAlignment="Center">
     <Grid.ColumnDefinitions><ColumnDefinition x:Name="StationColumn" Width=".88*"/><ColumnDefinition Width="1.15*"/></Grid.ColumnDefinitions>
     <Border x:Name="Station" Padding="24,12">
-     <Grid><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <StackPanel Grid.Row="1" HorizontalAlignment="Center" MaxWidth="330">
-       <Viewbox x:Name="SymbolArt" Width="172" Height="120" Margin="0,0,0,16" HorizontalAlignment="Center" Stretch="Uniform">
-        <Canvas Width="168" Height="124" IsHitTestVisible="False">
-         <Ellipse Canvas.Left="26" Canvas.Top="112" Width="122" Height="8" Fill="#0A1322"/>
-         <Rectangle Canvas.Left="15" Canvas.Top="23" Width="112" Height="80" RadiusX="12" RadiusY="12" Fill="#365D7A" Stroke="#759DB7" StrokeThickness="1.3"/>
-         <Rectangle Canvas.Left="29" Canvas.Top="9" Width="112" Height="82" RadiusX="12" RadiusY="12" Fill="#CCD5E9" Stroke="#9EABC8" StrokeThickness="1.5"/>
-         <Path Data="M30,30 L140,30" Stroke="#9BA8C3" StrokeThickness="1"/>
-         <Ellipse Canvas.Left="39" Canvas.Top="18" Width="4" Height="4" Fill="#6F7F9D"/>
-         <Ellipse Canvas.Left="48" Canvas.Top="18" Width="4" Height="4" Fill="#8A98B3"/>
-         <Ellipse Canvas.Left="57" Canvas.Top="18" Width="4" Height="4" Fill="#A2AEC6"/>
-         <Rectangle Canvas.Left="57" Canvas.Top="40" Width="24" Height="18" RadiusX="2" RadiusY="2" Fill="#568BB1"/>
-         <Rectangle Canvas.Left="86" Canvas.Top="40" Width="24" Height="18" RadiusX="2" RadiusY="2" Fill="#8C75C9"/>
-         <Rectangle Canvas.Left="57" Canvas.Top="63" Width="24" Height="18" RadiusX="2" RadiusY="2" Fill="#8C75C9"/>
-         <Rectangle Canvas.Left="86" Canvas.Top="63" Width="24" Height="18" RadiusX="2" RadiusY="2" Fill="#568BB1"/>
-         <Canvas x:Name="ScanArt" Visibility="Collapsed" ClipToBounds="True" Width="110" Height="60" Canvas.Left="30" Canvas.Top="30">
-          <Rectangle x:Name="ScanStripe" Width="110" Height="10" ><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#0058D9C0" Offset="0"/><GradientStop Color="#AF58D9C0" Offset="1"/></LinearGradientBrush></Rectangle.Fill><Rectangle.RenderTransform><TranslateTransform x:Name="SweepPosition"/></Rectangle.RenderTransform></Rectangle>
-          <Line X1="0" X2="110" Y1="10" Y2="10" Stroke="#58D9C0" StrokeThickness="2"><Line.RenderTransform><TranslateTransform x:Name="SweepLinePosition"/></Line.RenderTransform></Line>
+     <Grid VerticalAlignment="Center"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <Viewbox x:Name="SymbolArt" MaxHeight="220" Margin="0,0,0,12" HorizontalAlignment="Center" Stretch="Uniform" IsHitTestVisible="False">
+        <Canvas Width="440" Height="322" ClipToBounds="True">
+         <Ellipse Width="440" Height="320"><Ellipse.Fill><RadialGradientBrush><GradientStop Color="#412F9FFF" Offset="0"/><GradientStop Color="#002778FF" Offset="1"/></RadialGradientBrush></Ellipse.Fill></Ellipse>
+         <Path Stroke="#234C89AE" StrokeThickness="1" Data="M10,117 l215,108 M430,117 l-215,108 M32,117 l215,108 M408,117 l-215,108 M54,117 l215,108 M386,117 l-215,108 M76,117 l215,108 M364,117 l-215,108 M98,117 l215,108 M342,117 l-215,108 M120,117 l215,108 M320,117 l-215,108 M142,117 l215,108 M298,117 l-215,108 M164,117 l215,108 M276,117 l-215,108 M186,117 l215,108 M254,117 l-215,108 M208,117 l215,108 M232,117 l-215,108"/>
+         <Ellipse Canvas.Left="22" Canvas.Top="229" Width="396" Height="90"><Ellipse.Fill><RadialGradientBrush><GradientStop Color="#BD061121" Offset="0"/><GradientStop Color="#00061121" Offset="1"/></RadialGradientBrush></Ellipse.Fill></Ellipse>
+         <Path Stroke="#889BEAFF" StrokeThickness="1.8" Data="M40,129 h10 m-5,-5 v10 M352,55 h9 m-4.5,-4.5 v9 M377,225 h8 m-4,-4 v8 M115,72 h5 m-2.5,-2.5 v5"/>
+         <Canvas Canvas.Top="211" Canvas.Left="220">
+         <Canvas RenderTransform=".90,.452,-.90,.452,0,0">
+          <Rectangle Canvas.Left="-92" Canvas.Top="-92" Width="204" Height="204" RadiusX="23" RadiusY="23" Stroke="#7399D7" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#183C6B" Offset="0"/><GradientStop Color="#353882" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-102" Canvas.Top="-102" Width="204" Height="204" RadiusX="23" RadiusY="23" Stroke="#7CABE4" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#22477A" Offset="0"/><GradientStop Color="#15264F" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-96" Canvas.Top="-96" Width="192" Height="192" RadiusX="19" RadiusY="19" Stroke="#44DCF7FF" StrokeThickness="1"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#00FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-83" Canvas.Top="-83" Width="166" Height="166" RadiusX="12" RadiusY="12" Stroke="#91ABDFFF" StrokeThickness="2" StrokeDashArray="5 4"/>
+          <Rectangle Canvas.Left="-63" Canvas.Top="-63" Width="126" Height="126" RadiusX="12" RadiusY="12" Stroke="#7097C8FF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#243C76BE" Offset="0"/><GradientStop Color="#368788FA" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-52" Canvas.Top="-52" Width="47" Height="47" RadiusX="4" RadiusY="4" Stroke="#209DCDFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#604AE6FB" Offset="0"/><GradientStop Color="#5036B6F5" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-52" Canvas.Top="5" Width="47" Height="47" RadiusX="4" RadiusY="4" Stroke="#209DCDFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#604AE6FB" Offset="0"/><GradientStop Color="#5036B6F5" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="5" Canvas.Top="-52" Width="47" Height="47" RadiusX="4" RadiusY="4" Stroke="#209DCDFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#604AE6FB" Offset="0"/><GradientStop Color="#5036B6F5" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="5" Canvas.Top="5" Width="47" Height="47" RadiusX="4" RadiusY="4" Stroke="#209DCDFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#604AE6FB" Offset="0"/><GradientStop Color="#5036B6F5" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
          </Canvas>
-         <Border Canvas.Left="119" Canvas.Top="78" Width="34" Height="34" CornerRadius="17" Background="{StaticResource Maintenance.PrimaryFill}" BorderBrush="#101A2A" BorderThickness="3">
-          <TextBlock Text="{Binding Symbol}" FontFamily="Segoe UI Symbol" FontSize="17" Foreground="#FFFFFF" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-         </Border>
+        </Canvas>
+         <Canvas Canvas.Top="187" Canvas.Left="220">
+         <Canvas.RenderTransform><TranslateTransform x:Name="MiddleLayer"/></Canvas.RenderTransform>
+         <Canvas RenderTransform=".90,.452,-.90,.452,0,0">
+          <Rectangle Canvas.Left="-97" Canvas.Top="-97" Width="204" Height="204" RadiusX="23" RadiusY="23" Stroke="#7399D7" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#183C6B" Offset="0"/><GradientStop Color="#353882" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-102" Canvas.Top="-102" Width="204" Height="204" RadiusX="23" RadiusY="23" Stroke="#7CABE4" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#CD287DAD" Offset="0"/><GradientStop Color="#C0404596" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-96" Canvas.Top="-96" Width="192" Height="192" RadiusX="19" RadiusY="19" Stroke="#44DCF7FF" StrokeThickness="1"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#00FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-83" Canvas.Top="-83" Width="166" Height="166" RadiusX="12" RadiusY="12" Stroke="#91ABDFFF" StrokeThickness="2" StrokeDashArray="5 4"/>
+          <Rectangle Canvas.Left="-63" Canvas.Top="-63" Width="126" Height="126" RadiusX="12" RadiusY="12" Stroke="#7097C8FF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#243C76BE" Offset="0"/><GradientStop Color="#368788FA" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-52" Canvas.Top="-52" Width="47" Height="47" RadiusX="4" RadiusY="4" Stroke="#209DCDFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#604AE6FB" Offset="0"/><GradientStop Color="#5036B6F5" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-52" Canvas.Top="5" Width="47" Height="47" RadiusX="4" RadiusY="4" Stroke="#209DCDFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#604AE6FB" Offset="0"/><GradientStop Color="#5036B6F5" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="5" Canvas.Top="-52" Width="47" Height="47" RadiusX="4" RadiusY="4" Stroke="#209DCDFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#604AE6FB" Offset="0"/><GradientStop Color="#5036B6F5" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="5" Canvas.Top="5" Width="47" Height="47" RadiusX="4" RadiusY="4" Stroke="#209DCDFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#604AE6FB" Offset="0"/><GradientStop Color="#5036B6F5" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+         </Canvas>
+        </Canvas>
+         <Canvas Canvas.Top="162" Canvas.Left="220">
+         <Canvas.RenderTransform><TranslateTransform x:Name="TopLayer"/></Canvas.RenderTransform>
+         <Canvas RenderTransform=".90,.452,-.90,.452,0,0">
+          <Rectangle Canvas.Left="-96" Canvas.Top="-96" Width="204" Height="204" RadiusX="23" RadiusY="23" Stroke="#7399D7" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#183C6B" Offset="0"/><GradientStop Color="#353882" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-102" Canvas.Top="-102" Width="204" Height="204" RadiusX="23" RadiusY="23" Stroke="#B6F4FF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#F53A92CA" Offset="0"/><GradientStop Color="#F14249A1" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Rectangle Canvas.Left="-96" Canvas.Top="-96" Width="192" Height="192" RadiusX="19" RadiusY="19" Stroke="#44DCF7FF" StrokeThickness="1"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#00FFFFFF" Offset="0"/><GradientStop Color="#00FFFFFF" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          <Canvas Canvas.Left="-76" Canvas.Top="-76" Width="152" Height="152">
+           <Rectangle Canvas.Left="0" Canvas.Top="0" Width="71" Height="71" RadiusX="5" RadiusY="5" Stroke="#DAFEFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#92FCFF" Offset="0"/><GradientStop Color="#299AF1" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+           <Canvas Canvas.Left="81">
+            <Canvas.RenderTransform><TranslateTransform x:Name="RepairOffset"/></Canvas.RenderTransform>
+            <Rectangle Canvas.Left="0" Canvas.Top="0" Width="71" Height="71" RadiusX="5" RadiusY="5" Stroke="#E0ECFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#ACBBFF" Offset="0"/><GradientStop Color="#7268F0" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+            <Rectangle x:Name="RepairTile" Width="71" Height="71" RadiusX="5" RadiusY="5" Stroke="#FFECA9" StrokeThickness="2" Opacity="0"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#FFEAAA" Offset="0"/><GradientStop Color="#FFAC61" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+           </Canvas>
+           <Rectangle Canvas.Left="0" Canvas.Top="81" Width="71" Height="71" RadiusX="5" RadiusY="5" Stroke="#DAFEFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#92FCFF" Offset="0"/><GradientStop Color="#299AF1" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+           <Rectangle Canvas.Left="81" Canvas.Top="81" Width="71" Height="71" RadiusX="5" RadiusY="5" Stroke="#E0ECFF" StrokeThickness="1.6"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".45,1"><GradientStop Color="#ACBBFF" Offset="0"/><GradientStop Color="#7268F0" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+          </Canvas>
+          <Canvas x:Name="ScanArt" Visibility="Collapsed" Canvas.Left="-98" Canvas.Top="-98" Width="196" Height="196">
+           <Canvas.Clip><RectangleGeometry Rect="0,0,196,196" RadiusX="19" RadiusY="19"/></Canvas.Clip>
+           <Rectangle Width="196" Height="48"><Rectangle.RenderTransform><TranslateTransform x:Name="SweepPosition"/></Rectangle.RenderTransform>
+            <Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00D9FFFF" Offset="0"/><GradientStop Color="#A1C4FFFF" Offset=".92"/><GradientStop Color="#E0FFFF" Offset=".96"/><GradientStop Color="#FFFFFF" Offset="1"/></LinearGradientBrush></Rectangle.Fill>
+           </Rectangle>
+          </Canvas>
+         </Canvas>
+        </Canvas>
+         <Grid x:Name="OutcomeBadge" Visibility="Collapsed" Width="85" Height="85" Canvas.Left="280" Canvas.Top="130" RenderTransformOrigin=".5,.5">
+          <Grid.RenderTransform><ScaleTransform x:Name="BadgeScale"/></Grid.RenderTransform>
+          <Ellipse Fill="#0C283B" Stroke="#A7DBEE" StrokeThickness="2"/>
+          <Ellipse x:Name="StatusDisc" Margin="8" Fill="#6BE3B6"/>
+          <Path x:Name="SuccessMark" Data="M24,43 L37,55 L62,29" Stroke="#0A2839" StrokeThickness="7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+          <Path x:Name="WarningMark" Data="M43,25 L43,45 M43,58 L43,59" Stroke="#34241F" StrokeThickness="7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+         </Grid>
         </Canvas>
        </Viewbox>
-       <TextBlock x:Name="TitleText" Text="{Binding Title}" FontSize="28" FontWeight="SemiBold" Foreground="#EDF2FA" TextAlignment="Center" Margin="0,0,0,10"/>
-       <TextBlock x:Name="ScopeText" Text="{Binding Scope}" TextAlignment="Center" LineHeight="20" Margin="0,0,0,22"/>
-       <Button x:Name="RunButton" Content="{Binding ButtonLabel}" IsEnabled="{Binding CanRun}" Click="Run" Style="{StaticResource Maintenance.PrimaryButton}" Foreground="#FFFFFF" FontSize="14" FontWeight="SemiBold" MinHeight="44"/>
-       <TextBlock x:Name="CaptionText" Text="{Binding Caption}" TextAlignment="Center" FontSize="12" LineHeight="18" Margin="0,10,0,0"/>
+      <StackPanel Grid.Row="1" HorizontalAlignment="Stretch" MaxWidth="425">
+       <TextBlock x:Name="HeadlineText" FontWeight="SemiBold" TextAlignment="Center" AutomationProperties.LiveSetting="Polite">
+        <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+         <Setter Property="Text" Value="{Binding Headline}"/><Setter Property="Foreground" Value="#F4F8FF"/>
+         <Style.Triggers>
+          <DataTrigger Binding="{Binding Symbol}" Value="↻"><Setter Property="Text" Value="{Binding Title}"/></DataTrigger>
+          <DataTrigger Binding="{Binding Symbol}" Value="✓"><Setter Property="Foreground" Value="#6BE3B6"/></DataTrigger>
+         </Style.Triggers>
+        </Style></TextBlock.Style>
+       </TextBlock>
+       <TextBlock x:Name="ScopeText" TextAlignment="Center">
+        <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+         <Setter Property="Text" Value="{Binding Scope}"/>
+         <Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Text" Value="{Binding Caption}"/></DataTrigger></Style.Triggers>
+        </Style></TextBlock.Style>
+       </TextBlock>
+       <CheckBox x:Name="QuickAllTemp" IsChecked="{Binding AllTemp, Mode=TwoWay}" IsEnabled="{Binding CanChoosePlan}"
+                 Visibility="{Binding ShowTempShortcut, Converter={StaticResource WhenTrue}}" HorizontalAlignment="Center"
+                 Foreground="#FFD08B" ToolTip="{Binding TempShortcutWarning}" AutomationProperties.Name="{Binding TempShortcutLabel}">
+        <TextBlock Text="{Binding TempShortcutLabel}" TextWrapping="Wrap" FontSize="13"/>
+       </CheckBox>
+       <Button x:Name="RunButton" Content="{Binding ButtonLabel}" IsEnabled="{Binding CanRun}" Click="Run" Foreground="#092B3B" FontSize="15" FontWeight="SemiBold" MinHeight="44">
+        <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#71E8CF" Offset="0"/><GradientStop Color="#73CEED" Offset="1"/></LinearGradientBrush></Button.Background>
+        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource Maintenance.PrimaryButton}">
+         <Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+        </Style></Button.Style>
+       </Button>
+       <Button x:Name="StopRun" Content="{Binding StopLabel}" Click="StopRunClick" Visibility="{Binding IsBusy, Converter={StaticResource WhenTrue}}" Style="{StaticResource Action}" FontSize="15" FontWeight="SemiBold" Padding="10,6" MinHeight="42"/>
+       <TextBlock x:Name="CaptionText" Text="{Binding Caption}" TextAlignment="Center">
+        <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+         <Style.Triggers><DataTrigger Binding="{Binding IsBusy}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+        </Style></TextBlock.Style>
+       </TextBlock>
       </StackPanel>
      </Grid>
     </Border>
-    <Border Grid.Column="1" Background="{StaticResource Maintenance.RaisedSurface}" CornerRadius="12" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1">
-     <Grid x:Name="ActivityPanel" Margin="28,24,24,24" VerticalAlignment="Center">
+    <Border Grid.Column="1" Background="{StaticResource Maintenance.RaisedSurface}" CornerRadius="14" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1">
+     <Grid x:Name="ActivityPanel" Margin="24,20" VerticalAlignment="Center">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <DockPanel><TextBlock Text="{Binding Elapsed}" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="12" VerticalAlignment="Center"/><TextBlock Text="{Binding Activity}" FontSize="13" FontWeight="SemiBold" Foreground="#B3C3D9"/></DockPanel>
-      <TextBlock Grid.Row="1" x:Name="HeadlineText" Text="{Binding Headline}" FontSize="23" FontWeight="SemiBold" Foreground="#EDF2FA" Margin="0,20,0,24" AutomationProperties.LiveSetting="Polite"/>
+      <Border x:Name="ActivityHeader" BorderThickness="0,0,0,1" BorderBrush="#334963" Padding="0,0,0,10" Margin="0,0,0,10">
+       <StackPanel>
+        <DockPanel><TextBlock Text="{Binding Elapsed}" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="15" VerticalAlignment="Center"/>
+        <TextBlock x:Name="ActivityTitle" Text="{Binding Activity}" FontSize="20" FontWeight="SemiBold" Foreground="#EDF2FA"/></DockPanel>
+        <TextBlock x:Name="EstimateText" Text="{Binding Estimate}" Foreground="#81E7DE" FontSize="13" Margin="0,3,0,0">
+         <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+          <Style.Triggers><DataTrigger Binding="{Binding Estimate}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+         </Style></TextBlock.Style>
+        </TextBlock>
+       </StackPanel>
+      </Border>
       <ItemsControl Grid.Row="2" x:Name="StepList" ItemsSource="{Binding Steps}" VerticalAlignment="Top"><ItemsControl.ItemTemplate><DataTemplate>
        <Grid Margin="{DynamicResource RefreshStepMargin}">
-        <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
-        <Border CornerRadius="10" Width="20" Height="20" BorderThickness="1" BorderBrush="{Binding Color}" VerticalAlignment="Top" Margin="0,1,0,0">
-         <TextBlock Text="{Binding Glyph}" Foreground="{Binding Color}" FontFamily="Segoe UI Symbol" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Center"/>
-        </Border>
-        <Path x:Name="ActiveArc" Style="{StaticResource RunningStepArc}" Width="20" Height="20" Margin="0,1,0,0" VerticalAlignment="Top"
+        <Rectangle x:Name="RowSurface" RadiusX="9" RadiusY="9" Fill="#1E4056" Stroke="#325B71" Visibility="Collapsed"/>
+        <Grid Margin="{DynamicResource RefreshRowInset}">
+         <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <Grid Margin="0,-14" IsHitTestVisible="False">
+          <Grid.RowDefinitions><RowDefinition/><RowDefinition/></Grid.RowDefinitions>
+          <Rectangle x:Name="UpperTrack" Width="1.5" Fill="#405A75" Margin="0,0,0,10" Visibility="{Binding Above, Converter={StaticResource WhenTrue}}"/>
+          <Rectangle x:Name="LowerTrack" Grid.Row="1" Width="1.5" Fill="#405A75" Margin="0,10,0,0" Visibility="{Binding Below, Converter={StaticResource WhenTrue}}"/>
+         </Grid>
+         <Border x:Name="Node" CornerRadius="10" Width="20" Height="20" BorderThickness="1" BorderBrush="{Binding Color}" VerticalAlignment="Center">
+          <TextBlock x:Name="NodeText" Text="{Binding Glyph}" Foreground="{Binding Color}" FontFamily="Segoe UI Symbol" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+         </Border>
+        <Path x:Name="ActiveArc" Style="{StaticResource RunningStepArc}" Width="20" Height="20" Margin="0,1,0,0" VerticalAlignment="Center"
               Data="M 10,2 A 8,8 0 0 1 18,10" Stroke="#F3E7FF" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
               RenderTransformOrigin=".5,.5" IsHitTestVisible="False">
          <Path.RenderTransform><RotateTransform/></Path.RenderTransform>
         </Path>
-        <StackPanel Grid.Column="1" Margin="10,0,0,0">
-         <TextBlock Text="{Binding Title}" Foreground="#EDF2FA" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="{DynamicResource RefreshStepTitleSize}"/>
-         <TextBlock Text="{Binding Description}" Foreground="#B3C3D9" TextWrapping="Wrap" FontSize="{DynamicResource RefreshStepDetailSize}" Margin="0,3,0,0"/>
-        </StackPanel>
+         <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+          <TextBlock x:Name="RowTitle" Text="{Binding Title}" Foreground="#EDF2FA" FontWeight="SemiBold" FontSize="{DynamicResource RefreshStepTitleSize}"/>
+          <TextBlock x:Name="RowDescription" Text="{Binding Description}" Foreground="#B3C3D9" FontSize="{DynamicResource RefreshStepDetailSize}" Margin="0,2,0,0"/>
+          <DockPanel x:Name="RowBar" Visibility="Collapsed" LastChildFill="True">
+           <TextBlock Text="{Binding PercentLabel}" DockPanel.Dock="Right" Foreground="#77F1E1" FontSize="13" Margin="8,0,0,0"/>
+           <Grid Height="5" Background="#30526A" ClipToBounds="True">
+            <Border CornerRadius="2.5" RenderTransformOrigin="0,0.5">
+             <Border.RenderTransform><ScaleTransform ScaleX="{Binding Fraction}"/></Border.RenderTransform>
+             <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#63A7F9" Offset="0"/><GradientStop Color="#68F3DB" Offset="1"/></LinearGradientBrush></Border.Background>
+            </Border>
+           </Grid>
+          </DockPanel>
+         </StackPanel>
+        </Grid>
        </Grid>
+       <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Glyph}" Value="">
+         <Setter TargetName="NodeText" Property="Text" Value="{Binding Number}"/>
+         <Setter TargetName="RowDescription" Property="Opacity" Value="0"/>
+         <Setter TargetName="RowTitle" Property="RenderTransform"><Setter.Value><TranslateTransform Y="7"/></Setter.Value></Setter>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Glyph}" Value="✓">
+         <Setter TargetName="Node" Property="Background" Value="#6BE3B6"/>
+         <Setter TargetName="UpperTrack" Property="Fill" Value="#6BE3B6"/>
+         <Setter TargetName="LowerTrack" Property="Fill" Value="#6BE3B6"/>
+         <Setter TargetName="NodeText" Property="Foreground" Value="#092839"/>
+         <Setter TargetName="NodeText" Property="FontWeight" Value="Bold"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsRunning}" Value="True">
+         <Setter TargetName="RowSurface" Property="Visibility" Value="Visible"/>
+         <Setter TargetName="RowBar" Property="Visibility" Value="Visible"/>
+         <Setter TargetName="RowDescription" Property="Visibility" Value="Collapsed"/>
+        </DataTrigger>
+        <DataTrigger Binding="{Binding Percent}" Value="{x:Null}">
+         <Setter TargetName="RowBar" Property="Visibility" Value="Collapsed"/>
+         <Setter TargetName="RowDescription" Property="Visibility" Value="Visible"/>
+        </DataTrigger>
+       </DataTemplate.Triggers>
       </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
       <DockPanel Grid.Row="3" Margin="0,8,0,0">
        <StackPanel x:Name="StepPager" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
@@ -94,6 +217,7 @@
         <Button x:Name="NextSteps" Content="→" Tag="1" Click="TurnStepPage" Style="{StaticResource Action}" Padding="8,3" MinHeight="28"/>
        </StackPanel>
        <Button x:Name="DetailsButton" Content="{Binding DetailsLabel}" Click="OpenDetails" Style="{StaticResource Action}" HorizontalAlignment="Left"/>
+
        <Button x:Name="PlanButton" Content="{Binding PlanLabel}" AutomationProperties.Name="{Binding PlanLabel}" Click="OpenPlan" IsEnabled="{Binding CanChoosePlan}" Style="{StaticResource Action}" HorizontalAlignment="Left" DockPanel.Dock="Left" Margin="8,0,0,0"/>
       </DockPanel>
      </Grid>
@@ -117,13 +241,38 @@
     </Grid>
    </Border>
    <Border x:Name="PlanOverlay" Background="{StaticResource Maintenance.RaisedSurface}" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1" CornerRadius="12" Padding="8" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
-    <Grid VerticalAlignment="Center" MaxWidth="680"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <DockPanel Margin="0,0,0,6"><Button x:Name="PlanBack" Content="Quay lại" Click="ClosePlan" DockPanel.Dock="Right" Style="{StaticResource Action}" Padding="8,4" MinHeight="28"/><TextBlock x:Name="PlanTitle" Text="Windows + mục đang gặp lỗi" FontSize="16" Foreground="#EDF2FA" VerticalAlignment="Center"/></DockPanel>
+    <DockPanel VerticalAlignment="Center" MaxWidth="700">
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6"><Button x:Name="PlanBack" Content="Quay lại" Click="ClosePlan" DockPanel.Dock="Right" Style="{StaticResource Action}" Padding="8,4" MinHeight="28"/><TextBlock x:Name="PlanTitle" Text="Windows + mục đang gặp lỗi" FontSize="16" Foreground="#EDF2FA" VerticalAlignment="Center"/></DockPanel>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="4,0,14,0">
      <CheckBox Grid.Row="1" x:Name="NetworkChoice" IsChecked="{Binding Network, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="NetworkLabel" FontSize="12"/></CheckBox>
      <CheckBox Grid.Row="2" x:Name="StoreChoice" IsChecked="{Binding Store, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="StoreLabel" FontSize="12"/></CheckBox>
      <CheckBox Grid.Row="3" x:Name="PolicyChoice" IsChecked="{Binding Policies, Mode=TwoWay}" Foreground="#EDF2FA" Margin="0,3"><TextBlock x:Name="PolicyLabel" FontSize="12"/></CheckBox>
-     <TextBlock Grid.Row="4" x:Name="PlanNote" FontSize="11" LineHeight="15" Margin="0,6,0,0"/>
-    </Grid>
+     <TextBlock x:Name="PlanNote" FontSize="11" LineHeight="15" Margin="0,6,0,0"/>
+     <StackPanel Visibility="{Binding HasBundle, Converter={StaticResource WhenTrue}}">
+      <TextBlock x:Name="TempSection" Foreground="#72DED1" FontWeight="SemiBold" FontSize="13" Margin="0,12,0,3"/>
+      <CheckBox x:Name="TempChoice" IsChecked="{Binding Temp, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="TempLabel" FontSize="13"/></CheckBox>
+      <TextBlock x:Name="AllTempSection" Foreground="#F7BD70" FontWeight="SemiBold" FontSize="13" Margin="0,12,0,3"/>
+      <CheckBox x:Name="AllTempChoice" IsChecked="{Binding AllTemp, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="AllTempLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="ThumbnailsChoice" IsChecked="{Binding Thumbnails, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="ThumbnailsLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="DirectXChoice" IsChecked="{Binding DirectX, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="DirectXLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="ReportsChoice" IsChecked="{Binding Reports, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="ReportsLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="DumpsChoice" IsChecked="{Binding Dumps, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="DumpsLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="RecentChoice" IsChecked="{Binding Recent, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="RecentLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="BinChoice" IsChecked="{Binding Bin, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="BinLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="OtherBinsChoice" IsChecked="{Binding OtherBins, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="OtherBinsLabel" FontSize="13"/></CheckBox>
+      <TextBlock x:Name="UpdateSection" Foreground="#72DED1" FontWeight="SemiBold" Margin="0,12,0,3"/>
+      <CheckBox x:Name="UpdateRepairChoice" IsChecked="{Binding UpdateRepair, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="UpdateRepairLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="DeliveryChoice" IsChecked="{Binding Delivery, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="DeliveryLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="VolumeChoice" IsChecked="{Binding Volume, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="VolumeLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="OnlineScanChoice" IsChecked="{Binding OnlineScan, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="OnlineScanLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="ScheduleChoice" IsChecked="{Binding Schedule, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="ScheduleLabel" FontSize="13"/></CheckBox>
+      <TextBlock x:Name="ConnectionSection" Foreground="#F7BD70" FontWeight="SemiBold" Margin="0,12,0,3"/>
+      <CheckBox x:Name="GroupPolicyChoice" IsChecked="{Binding GroupPolicy, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="GroupPolicyLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="WinsockChoice" IsChecked="{Binding Winsock, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="WinsockLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="IpChoice" IsChecked="{Binding Ip, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="IpLabel" FontSize="13"/></CheckBox>
+     </StackPanel>
+     </StackPanel></ScrollViewer>
+    </DockPanel>
    </Border>
   </Grid>
  </Border>

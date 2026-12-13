@@ -65,7 +65,15 @@ public partial class WindowsRefreshView : UserControl
         if (_historyRead || !_loadHistory || Window.GetWindow(this) is null) { return; }
         _historyRead = true;
         var generation = Model.Generation;
-        try { Model.AcceptLatest(await Task.Run(() => WindowsRefresh.ReadLatest()), generation); }
+        try
+        {
+            var last = await Task.Run(() =>
+            {
+                var result = WindowsRefresh.ReadLatest();
+                return (Result: result, Duration: RefreshBatch.PreviousDuration(MaintenanceJournal.DefaultRoot, result));
+            });
+            Model.AcceptLatest(last.Result, generation, last.Duration);
+        }
         catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException)
         { Model.LatestUnavailable(generation); }
     }
@@ -85,12 +93,29 @@ public partial class WindowsRefreshView : UserControl
         if (Model.RecoverySuggested) { ReviewRecovery(); return; }
         await Model.RunAsync();
     }
+    private void StopRunClick(object sender, RoutedEventArgs args)
+    {
+        Model.RequestStop();
+        StopRun.IsEnabled = false;
+    }
+    private bool _wasRunning;
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(WindowsRefreshViewModel.IsBusy)) { if (Model.IsBusy) { _toolDetails = ""; } UpdateMotion(); }
+        if (args.PropertyName == nameof(WindowsRefreshViewModel.IsBusy))
+        {
+            if (Model.IsBusy) { _toolDetails = ""; StopRun.IsEnabled = !Model.StopPending; }
+            RefreshLayout();
+            UpdateMotion();
+        }
+        if (args.PropertyName == nameof(WindowsRefreshViewModel.Activity) && !Model.IsBusy) { RefreshStepPage(); }
         if (args.PropertyName == nameof(WindowsRefreshViewModel.Headline))
         {
-            var active = Model.Steps.LastOrDefault(row => row.State == "Running");
+            var active = Model.ActiveStep;
+            if (Model.IsBusy)
+            {
+                StopRun.IsEnabled = !Model.StopPending;
+                if (_wasRunning) { SetRepair(Model.Repairing && !Model.StopPending, MotionEnabled); }
+            }
             if (active is not null) { _stepPage = active.Index / 2; }
             RefreshStepPage();
         }
@@ -111,7 +136,7 @@ public partial class WindowsRefreshView : UserControl
     }
     private void SystemMotionChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) { UpdateMotion(); }
+        if (args.PropertyName is nameof(SystemParameters.ClientAreaAnimation) or nameof(SystemParameters.HighContrast)) { UpdateMotion(); }
     }
     private void PreferencesChanged() => UpdateMotion();
     private void HostStateChanged(object? sender, EventArgs args) => UpdateMotion();
@@ -119,37 +144,80 @@ public partial class WindowsRefreshView : UserControl
     private void UpdateMotion()
     {
         if (_clock is null) { return; }
-        if (!IsVisible || !Workspace.IsEnabled || _hostWindow?.WindowState == WindowState.Minimized || !Model.IsBusy)
+        bool visible = IsVisible && Workspace.IsEnabled && _hostWindow?.WindowState != WindowState.Minimized;
+        bool animate = visible && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast &&
+            AppPreferences.Current.Performance != "economy" && SymbolArt.MaxHeight >= 60;
+        if (visible && Model.IsBusy)
         {
-            StopMotion();
-            _clock.Stop();
+            if (!_clock.IsEnabled) { Model.UpdateElapsed(); _clock.Start(); }
+            SetRunningMotion(animate);
             return;
         }
-        _clock.Start();
-        SetRunningMotion(SystemParameters.ClientAreaAnimation && AppPreferences.Current.Performance != "economy");
+        _clock.Stop();
+        StopMotion(animate && _wasRunning && !Model.IsBusy);
+    }
+
+    // Only transforms and opacity have clocks. No frame polling, layout animation or synthetic progress.
+    private static void Transition(Animatable target, DependencyProperty property, double value, bool animate)
+    {
+        var from = (double)target.GetValue(property);
+        target.BeginAnimation(property, null);
+        target.SetValue(property, value);
+        if (!animate || Math.Abs(from - value) < .01) { return; }
+        var motion = new DoubleAnimation(from, value, TimeSpan.FromMilliseconds(420))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
+        };
+        Timeline.SetDesiredFrameRate(motion, 30);
+        target.BeginAnimation(property, motion);
+    }
+    private void SetRepair(bool active, bool animate)
+    {
+        var target = active ? -16d : 0d;
+        if (animate && (double)RepairOffset.GetAnimationBaseValue(TranslateTransform.XProperty) == target) { return; }
+        Transition(RepairOffset, TranslateTransform.XProperty, target, animate);
+        Transition(RepairOffset, TranslateTransform.YProperty, target, animate);
+        RepairTile.Opacity = active ? 1 : 0;
     }
     internal void SetRunningMotion(bool animate)
     {
-        StopMotion();
-        ScanArt.Visibility = Visibility.Visible;
-        if (!animate)
-        {
-            SweepPosition.Y = SweepLinePosition.Y = 34;
-            return;
-        }
-        SetValue(MotionEnabledKey, true);
-        var animation = new DoubleAnimation(0, 62, TimeSpan.FromSeconds(1.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
-        SweepPosition.BeginAnimation(TranslateTransform.YProperty, animation);
-        SweepLinePosition.BeginAnimation(TranslateTransform.YProperty, animation);
+        OutcomeBadge.Visibility = Visibility.Collapsed;
+        if (_wasRunning && animate == MotionEnabled) { SetRepair(Model.Repairing && !Model.StopPending, animate); return; }
+        _wasRunning = true;
+        SetValue(MotionEnabledKey, animate);
+        Transition(TopLayer, TranslateTransform.YProperty, -65, animate);
+        Transition(MiddleLayer, TranslateTransform.YProperty, -25, animate);
+        SetRepair(Model.Repairing && !Model.StopPending, animate);
+        ScanArt.Visibility = animate ? Visibility.Visible : Visibility.Collapsed;
+        SweepPosition.BeginAnimation(TranslateTransform.YProperty, null);
+        if (!animate) { return; }
+        var sweep = new DoubleAnimation(-50, 198, TimeSpan.FromSeconds(1.65)) { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(sweep, 30);
+        SweepPosition.BeginAnimation(TranslateTransform.YProperty, sweep);
     }
-    private void StopMotion()
+    private void StopMotion(bool finish = false)
     {
+        _wasRunning = false;
         SetValue(MotionEnabledKey, false);
         SweepPosition.BeginAnimation(TranslateTransform.YProperty, null);
-        SweepLinePosition.BeginAnimation(TranslateTransform.YProperty, null);
         ScanArt.Visibility = Visibility.Collapsed;
+        SetRepair(false, false);
+        Transition(TopLayer, TranslateTransform.YProperty, 0, finish);
+        Transition(MiddleLayer, TranslateTransform.YProperty, 0, finish);
+        var verified = Model.VerifiedFinish;
+        OutcomeBadge.Visibility = !Model.IsBusy && Model.HasOutcome ? Visibility.Visible : Visibility.Collapsed;
+        SuccessMark.Visibility = verified ? Visibility.Visible : Visibility.Collapsed;
+        WarningMark.Visibility = verified ? Visibility.Collapsed : Visibility.Visible;
+        StatusDisc.Fill = verified ? Brushes.MediumAquamarine : Brushes.SandyBrown;
+        var reveal = finish && OutcomeBadge.Visibility == Visibility.Visible;
+        foreach (var axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+        {
+            if (reveal) { Transition(BadgeScale, axis, .55, false); }
+            Transition(BadgeScale, axis, 1, reveal);
+        }
     }
-    private void FrameChanged(object sender, SizeChangedEventArgs args) => RefreshLayout();
+
+    private void FrameChanged(object sender, SizeChangedEventArgs args) { RefreshLayout(); if (Model?.IsBusy == true) { UpdateMotion(); } }
     private void RefreshLayout()
     {
         if (Station is null || Model is null) { return; }
@@ -157,36 +225,55 @@ public partial class WindowsRefreshView : UserControl
         var tight = ActualHeight < 300;
         Surface.Padding = new Thickness(tight ? 4 : compact ? 10 : 24);
         Model.Compact = tight;
-        Resources["RefreshStepMargin"] = new Thickness(0, 0, 0, compact ? 6 : 16);
-        Resources["RefreshStepTitleSize"] = tight ? 12d : 14d; Resources["RefreshStepDetailSize"] = tight ? 11d : 12d;
-        SymbolArt.Height = tight ? 16 : compact ? 66 : 120; SymbolArt.Margin = new(0, 0, 0, tight ? 2 : compact ? 7 : 16);
-        TitleText.FontSize = tight ? 18 : compact || ActualWidth < 650 ? 22 : 28; TitleText.Margin = new(0, 0, 0, tight ? 5 : 10);
-        HeadlineText.FontSize = tight ? 16 : compact ? 18 : 23;
-        ScopeText.FontSize = tight ? 12 : 13; ScopeText.LineHeight = tight ? 18 : 20;
-        ScopeText.Margin = new(0, 0, 0, tight ? 7 : compact ? 10 : 22);
-        CaptionText.FontSize = tight ? 11 : 12; CaptionText.LineHeight = tight ? 16 : 18; CaptionText.Margin = new(0, tight ? 6 : 10, 0, 0);
-        HeadlineText.Margin = new(0, tight ? 6 : compact ? 10 : 20, 0, tight ? 8 : compact ? 10 : 18);
+        var wide = ActualWidth >= 1040 && ActualHeight >= 530;
+        var roomy = wide && ActualHeight >= 600;
+        Resources["RefreshStepMargin"] = new Thickness(0, 0, 0, compact ? 4 : wide ? 8 : 5);
+        Resources["RefreshRowInset"] = new Thickness(compact ? 1 : 9, compact ? 0 : roomy ? 9 : wide ? 6 : 2, compact ? 1 : 8, compact ? 0 : roomy ? 9 : wide ? 6 : 2);
+        Resources["RefreshStepTitleSize"] = tight ? 12d : wide ? 16d : 14d;
+        Resources["RefreshStepDetailSize"] = tight ? 11d : wide ? 14d : 12d;
+        var shortcutSpace = Model.ShowTempShortcut ? 32 : 0;
+        SymbolArt.MaxHeight = tight ? 0 : compact ? 70 - shortcutSpace : Math.Clamp(ActualHeight - 280 - shortcutSpace, 60, 306);
+        QuickAllTemp.Margin = new(0, 0, 0, tight ? 3 : compact ? 6 : 10);
+        SymbolArt.Margin = new(0, 0, 0, tight ? 2 : compact ? 7 : 12);
+        HeadlineText.FontSize = tight ? 16 : compact || ActualWidth < 650 ? 19 : wide ? 28 : 23;
+        HeadlineText.Margin = new(0, 0, 0, tight ? 5 : 10);
+        ScopeText.FontSize = tight ? 12 : wide ? 16 : 13; ScopeText.LineHeight = tight ? 18 : wide ? 22 : 20;
+        ScopeText.Margin = new(0, 0, 0, tight ? 7 : compact ? 10 : 18);
+        CaptionText.FontSize = tight ? 11 : wide ? 14 : 12; CaptionText.LineHeight = tight ? 16 : wide ? 20 : 18;
+        CaptionText.Margin = new(0, tight ? 6 : 10, 0, 0);
+        ActivityTitle.FontSize = tight ? 14 : compact ? 16 : wide ? 21 : 18;
+        EstimateText.FontSize = tight ? 11 : wide ? 15 : 13;
+        ActivityHeader.Margin = new(0, 0, 0, compact ? 4 : 10);
+        ActivityHeader.Padding = new(0, 0, 0, compact ? 3 : 10);
+        RunButton.MaxWidth = StopRun.MaxWidth = 290;
+        RunButton.MinHeight = tight ? 30 : wide ? 48 : 40;
+        RunButton.Padding = tight ? new(6, 3, 6, 3) : new(12, 7, 12, 7);
         Station.Padding = new(ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12, ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12);
         ActivityPanel.Margin = new(ActualWidth < 650 ? 12 : 28, tight ? 8 : compact ? 10 : 18, 12, tight ? 6 : compact ? 8 : 16);
         DetailsButton.MinHeight = compact ? 28 : 34; DetailsButton.Padding = new(12, compact ? 4 : 8, 12, compact ? 4 : 8);
-        PlanButton.Visibility = ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible;
+        PlanButton.Visibility = Model.IsBusy || ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible;
         PlanButton.MinHeight = compact ? 28 : 34; PlanButton.Padding = DetailsButton.Padding;
         RefreshStepPage();
         RefreshDetails();
     }
     private void TurnStepPage(object sender, RoutedEventArgs args)
     {
-        _stepPage = (sender as FrameworkElement)?.Tag as string == "-1" ? 0 : 1; RefreshStepPage();
+        _stepPage += (sender as FrameworkElement)?.Tag as string == "-1" ? -1 : 1; RefreshStepPage();
     }
     private void RefreshStepPage()
     {
         if (StepList is null || Model is null) { return; }
-        var paged = ActualHeight < 330;
+        var rows = Model.DisplaySteps.ToArray();
+        var paged = ActualHeight < 330 || Model.IsBusy && ActualHeight < 390 ||
+            rows.Length > 4 && (ActualHeight < 420 || ActualWidth < 730 && ActualHeight < 520);
+        var pages = (rows.Length + 1) / 2;
+        _stepPage = Math.Clamp(_stepPage, 0, pages - 1);
         StepPager.Visibility = paged ? Visibility.Visible : Visibility.Collapsed;
-        var visible = paged ? Model.Steps.Skip(_stepPage * 2).Take(2).ToArray() : Model.Steps.ToArray();
-        if (!StepList.Items.Cast<WindowsRefreshStep>().SequenceEqual(visible)) { StepList.ItemsSource = paged ? visible : Model.Steps; }
-        StepPageLabel.Text = (_stepPage + 1).ToString(System.Globalization.CultureInfo.CurrentCulture) + "/2";
-        PreviousSteps.IsEnabled = _stepPage > 0; NextSteps.IsEnabled = _stepPage < 1;
+        var visible = paged ? rows.Skip(_stepPage * 2).Take(2).ToArray() : rows;
+        for (int i = 0; i < visible.Length; i++) { visible[i].Connect(i > 0, i < visible.Length - 1); }
+        if (!StepList.Items.Cast<WindowsRefreshStep>().SequenceEqual(visible)) { StepList.ItemsSource = visible; }
+        StepPageLabel.Text = $"{_stepPage + 1}/{pages}";
+        PreviousSteps.IsEnabled = _stepPage > 0; NextSteps.IsEnabled = _stepPage < pages - 1;
         AutomationProperties.SetName(PreviousSteps, WindowsRefreshViewModel.Text("Hai bước trước", "Previous two steps"));
         AutomationProperties.SetName(NextSteps, WindowsRefreshViewModel.Text("Hai bước tiếp", "Next two steps"));
     }
@@ -250,6 +337,50 @@ public partial class WindowsRefreshView : UserControl
         PolicyLabel.Text = WindowsRefreshViewModel.Text("Chính sách · chỉ đọc kết quả áp dụng, không sửa", "Policies · read applied results, no changes");
         PlanNote.Text = WindowsRefreshViewModel.Text("Windows luôn được kiểm tra; chỉ dùng lựa chọn cho lượt này. Báo cáo chính sách có thể chứa tài khoản/miền, chỉ giữ trong phiên, không lưu/gửi. Quay lại rồi bấm Kiểm tra và bảo trì.",
             "Windows is always checked; selections apply to this run only. Policy output may identify accounts/domains; kept in this session, never saved/sent. Go back, then press Check and maintain.");
+        if (Model.HasBundle)
+        {
+            PlanTitle.Text = WindowsRefreshViewModel.Text("Phạm vi lượt này", "This run");
+            NetworkLabel.Text = WindowsRefreshViewModel.Text("Làm mới cache DNS · giữ cấu hình mạng", "Flush DNS cache · keep network settings");
+            UpdateSection.Text = WindowsRefreshViewModel.Text("Windows Update và ổ đĩa", "Windows Update and disk");
+            ConnectionSection.Text = WindowsRefreshViewModel.Text("Chính sách và mạng", "Policies and network");
+            ThumbnailsLabel.Text = WindowsRefreshViewModel.Text("Xóa cache ảnh thu nhỏ cũ · Explorer sẽ tạo lại", "Delete old thumbnails · Explorer will rebuild them");
+            AutomationProperties.SetName(ThumbnailsChoice, ThumbnailsLabel.Text);
+            DirectXLabel.Text = WindowsRefreshViewModel.Text("Xóa shader DirectX cũ · game có thể khựng khi tạo lại", "Clear older DirectX shaders · rebuilding can cause stutter");
+            AutomationProperties.SetName(DirectXChoice, DirectXLabel.Text);
+            ReportsLabel.Text = WindowsRefreshViewModel.Text("Xóa báo cáo lỗi ứng dụng đã lưu từ 30 ngày", "Delete archived app error reports older than 30 days");
+            AutomationProperties.SetName(ReportsChoice, ReportsLabel.Text);
+            DumpsLabel.Text = WindowsRefreshViewModel.Text("Xóa crash dump tài khoản từ 30 ngày · mất dữ liệu điều tra", "Delete account crash dumps older than 30 days · removes diagnostic evidence");
+            AutomationProperties.SetName(DumpsChoice, DumpsLabel.Text);
+            OtherBinsLabel.Text = WindowsRefreshViewModel.Text("Dọn vĩnh viễn Thùng rác các ổ cố định khác · xác nhận từng ổ", "Empty other fixed drives’ Recycle Bins permanently · confirm each drive");
+            AutomationProperties.SetName(OtherBinsChoice, OtherBinsLabel.Text);
+            UpdateRepairLabel.Text = WindowsRefreshViewModel.Text("Khi có lỗi tải gần đây, thử khởi động dịch vụ cần thiết, dọn cache phân phối và quét lại qua mạng", "For recent download errors, try starting required services, clear delivery cache and rescan online");
+            AutomationProperties.SetName(UpdateRepairChoice, UpdateRepairLabel.Text);
+            OnlineScanLabel.Text = WindowsRefreshViewModel.Text("Quét NTFS trực tuyến · Windows có thể tự sửa", "Scan NTFS online · Windows may repair errors");
+            AutomationProperties.SetName(OnlineScanChoice, OnlineScanLabel.Text);
+            ScheduleLabel.Text = WindowsRefreshViewModel.Text("Nếu ổ Windows còn lỗi, đặt lịch kiểm tra và sửa khi khởi động · không tự khởi động lại", "If Windows marks the volume dirty, schedule a boot check and repair · no forced restart");
+            AutomationProperties.SetName(ScheduleChoice, ScheduleLabel.Text);
+            TempSection.Text = WindowsRefreshViewModel.Text("Dọn dẹp", "Cleanup");
+            AllTempSection.Text = WindowsRefreshViewModel.Text("Tùy chọn · không hoàn tác", "Optional · cannot be undone");
+            PlanNote.Text = WindowsRefreshViewModel.Text("DISM và SFC tự sửa khi phát hiện lỗi. Báo cáo chính sách chỉ xem trong phiên. Chọn xong, quay lại và bấm Chạy làm mới.", "DISM and SFC repair detected issues. Policy results stay in this session. Go back and select Run refresh.");
+            TempLabel.Text = WindowsRefreshViewModel.Text("Dọn Temp cũ · .tmp, .temp, .cache từ 7 ngày", "Old Temp · .tmp, .temp, .cache at least 7 days old");
+            AutomationProperties.SetName(TempChoice, TempLabel.Text);
+            AllTempLabel.Text = WindowsRefreshViewModel.Text("Toàn bộ Temp đủ quyền · gồm tệp mới và thư mục rỗng. Đóng ứng dụng trước.", "All Temp · includes recent files and empty folders. Close apps first.");
+            AutomationProperties.SetName(AllTempChoice, AllTempLabel.Text);
+            RecentLabel.Text = WindowsRefreshViewModel.Text("Xóa lối tắt Recent · giữ tệp gốc và mục ghim", "Remove Recent shortcuts · keep originals and pinned items");
+            AutomationProperties.SetName(RecentChoice, RecentLabel.Text);
+            BinLabel.Text = WindowsRefreshViewModel.Text("Dọn vĩnh viễn Thùng rác ổ Windows · Windows sẽ hỏi lại", "Empty Windows drive Recycle Bin permanently · Windows will confirm");
+            AutomationProperties.SetName(BinChoice, BinLabel.Text);
+            DeliveryLabel.Text = WindowsRefreshViewModel.Text("Dọn cache phân phối cập nhật · có thể cần tải lại", "Clear Delivery Optimization cache · may require downloads");
+            AutomationProperties.SetName(DeliveryChoice, DeliveryLabel.Text);
+            VolumeLabel.Text = WindowsRefreshViewModel.Text("CHKDSK · kiểm tra ổ Windows ở chế độ chỉ đọc", "CHKDSK · read-only Windows volume check");
+            AutomationProperties.SetName(VolumeChoice, VolumeLabel.Text);
+            GroupPolicyLabel.Text = WindowsRefreshViewModel.Text("Áp dụng lại chính sách máy và tài khoản · có thể đổi thiết lập", "Reapply computer and user policies · settings may change");
+            AutomationProperties.SetName(GroupPolicyChoice, GroupPolicyLabel.Text);
+            WinsockLabel.Text = WindowsRefreshViewModel.Text("Đặt lại Winsock · có thể ngắt VPN, cần khởi động lại", "Reset Winsock · VPN may disconnect, restart required");
+            AutomationProperties.SetName(WinsockChoice, WinsockLabel.Text);
+            IpLabel.Text = WindowsRefreshViewModel.Text("Đặt lại TCP/IP · có thể mất IP tĩnh và kết nối, cần khởi động lại", "Reset TCP/IP · may lose static IP and connectivity, restart required");
+            AutomationProperties.SetName(IpChoice, IpLabel.Text);
+        }
         AutomationProperties.SetName(NetworkChoice, NetworkLabel.Text); AutomationProperties.SetName(StoreChoice, StoreLabel.Text); AutomationProperties.SetName(PolicyChoice, PolicyLabel.Text);
     }
     private void OpenPlan(object sender, RoutedEventArgs args)

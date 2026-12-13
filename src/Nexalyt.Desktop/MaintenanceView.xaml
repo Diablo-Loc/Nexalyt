@@ -32,7 +32,7 @@
  </ResourceDictionary></UserControl.Resources>
  <Grid Margin="6">
   <Grid x:Name="WorkSurface"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
-   <DockPanel x:Name="MaintenanceHeading" Margin="0,0,0,10"><Button x:Name="MaintenanceHistory" DockPanel.Dock="Right" Content="Lịch sử" Click="ShowHistory" Style="{StaticResource Action}" Margin="12,0,0,0"/><Button x:Name="ManagementAccess" IsEnabled="{Binding CanManage}" DockPanel.Dock="Right" Content="Kết nối quản trị" Click="ConnectAdministration" Style="{StaticResource Action}" Margin="8,0,0,0" Padding="8,5" FontSize="12"/><TextBlock x:Name="PageHeading" Text="Bảo trì hệ thống" FontSize="23" Foreground="#EEF1F8" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+   <DockPanel x:Name="MaintenanceHeading" Margin="0,0,0,10"><Button x:Name="MaintenanceHistory" DockPanel.Dock="Right" Content="Lịch sử" Click="ShowHistory" Style="{StaticResource Action}" Margin="12,0,0,0"/><TextBlock x:Name="PageHeading" Text="Bảo trì hệ thống" FontSize="23" Foreground="#EEF1F8" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
    <Grid x:Name="MaintenanceNavRow" Grid.Row="1" Margin="0,0,0,12">
     <ComboBox x:Name="CompactSections" SelectionChanged="SectionChanged" Visibility="Collapsed" Height="34" Style="{DynamicResource Nexalyt.MetricSelector}" AutomationProperties.Name="Chọn mục bảo trì"/>
     <Border x:Name="MaintenanceNavigation" Width="660" HorizontalAlignment="Left" Background="#111E30" BorderBrush="{StaticResource Maintenance.Border}" BorderThickness="1" CornerRadius="11" Padding="3" Visibility="{Binding Visibility,ElementName=WideSections}">

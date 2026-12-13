@@ -219,6 +219,9 @@ internal sealed class MaintenanceScanCursor : IDisposable
     private long _observedFiles, _observedBytes, _eligibleFiles, _ignoredFiles, _inaccessible, _linked, _offline, _depthLimited, _pathLimited, _unsupported;
     private bool _entryLimitReached, _directoryLimitReached, _candidateLimitReached, _timeLimitReached, _interrupted;
     internal bool HasMore => !_disposed && _frames.Count > 0;
+    internal MaintenanceScanCursor Reopen() => new(_group, _root, _manual);
+    internal long AccessDenied { get; private set; }
+    internal long ProtectedFiles { get; private set; }
     internal CursorCoverage Coverage => new(_observedFiles, _observedBytes, _ignoredFiles, _inaccessible, _linked, _depthLimited, HasMore)
     {
         EligibleFiles = _eligibleFiles, PathLimited = _pathLimited, Offline = _offline, Unsupported = _unsupported,
@@ -306,7 +309,8 @@ internal sealed class MaintenanceScanCursor : IDisposable
                     if (!classified && _optionalSource && frame.Depth == 0 && !_sourceObserved &&
                         error is FileNotFoundException or DirectoryNotFoundException)
                     { _optionalAbsent = true; }
-                    else { skipped++; partial = true; if (!classified) { _inaccessible = Add(_inaccessible); } }
+                    else { if (error is UnauthorizedAccessException or System.Security.SecurityException) { AccessDenied++; }
+                        skipped++; partial = true; if (!classified) { _inaccessible = Add(_inaccessible); } }
                 }
                 _frames.Pop().Dispose();
             }
@@ -360,10 +364,13 @@ internal sealed class MaintenanceScanCursor : IDisposable
                     if (pathLimited || components.Length > _maximumDepth + 1)
                     { skipped++; partial = true; _pathLimited = Add(_pathLimited); _ignoredFiles = Add(_ignoredFiles); }
                     else if (row.CanSelect) { rows.Add(row); _eligibleFiles = Add(_eligibleFiles); }
-                    else { _ignoredFiles = Add(_ignoredFiles); }
+                    else { _ignoredFiles = Add(_ignoredFiles); ProtectedFiles++; }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
-                { skipped++; partial = true; _inaccessible = Add(_inaccessible); }
+                {
+                    if (error is UnauthorizedAccessException or System.Security.SecurityException) { AccessDenied++; }
+                    skipped++; partial = true; _inaccessible = Add(_inaccessible);
+                }
             }
             // Unwind exhausted held-path ancestors and retain at most one
             // look-ahead entry, so an exact entry/candidate boundary does not
