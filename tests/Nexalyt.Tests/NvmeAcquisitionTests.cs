@@ -220,7 +220,9 @@ public sealed class NvmeAcquisitionTests
     public async Task StorageDiagnosticSurvivesSafetyStopWithoutKeepingSensorValues(int error, string reason, int available)
     {
         using var api = new FakeApi { QueryError = error };
-        var model = new MainViewModel(Source(Reader(api)));
+        // The retained ISO timestamp can itself contain "36.85" seconds.
+        // Fix only UTC in this fixture and still inspect the entire diagnostic for leaked values.
+        var model = new MainViewModel(Source(Reader(api), new DiagnosticClock()));
         try
         {
             Assert.AreEqual("No accepted storage health diagnostic.", model.StorageHealthDetails);
@@ -399,7 +401,11 @@ public sealed class NvmeAcquisitionTests
         first.Sequence, MeasurementQuality.Synthetic, NvmeHealthDecoder.Project(new(0, 310, 90, 10, 2, 100, 0, 0), first.SessionId,
             "nvme-slot-0", first.Sequence, at, at, first.TimestampFrequency, utc, MeasurementQuality.Synthetic));
     private static WindowsNvmeHealthReader Reader(FakeApi api, int slot = 0) => new(slot, api, MeasurementQuality.Synthetic);
-    private static WindowsObservationProvider Source(WindowsNvmeHealthReader reader) => new(new SystemReader(), TimeProvider.System, Guid.NewGuid(),
+    private sealed class DiagnosticClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 13, 1, 2, 3, TimeSpan.Zero);
+    }
+    private static WindowsObservationProvider Source(WindowsNvmeHealthReader reader, TimeProvider? time = null) => new(new SystemReader(), time ?? TimeProvider.System, Guid.NewGuid(),
         TimeSpan.FromSeconds(5), includeBattery: false)
     { NvmeReader = reader };
     private static IsolatedObservationProvider Isolated(string mode, bool enabled = true)
