@@ -8,6 +8,8 @@ internal sealed record WindowsServicingState(bool RestartRequired, bool ActiveTa
 {
     // This observation only changes how long we wait. It never authorizes work.
     internal bool TiWorkerPresent { get; init; }
+    // Only reported for one worker in the absence of other servicing signals.
+    internal DateTime? SoleWorkerStartUtc { get; init; }
 }
 
 // Fixed in-app tasks reuse the authenticated WindowsRepair helper and its journal.
@@ -169,10 +171,21 @@ internal static class WindowsCleanupTasks
             { executing.Dispose(); return new(false, true); }
         }
         catch (UnauthorizedAccessException) { return new(false, true); }
-        foreach (var name in new[] { "MoUsoCoreWorker", "TiWorker" })
+        foreach (var name in new[] { "MoUsoCoreWorker", "dism", "sfc", "TiWorker" })
         {
             var processes = Process.GetProcessesByName(name);
-            try { if (processes.Length > 0) { return new(false, true) { TiWorkerPresent = name == "TiWorker" }; } }
+            try
+            {
+                if (processes.Length == 0) { continue; }
+                if (name != "TiWorker") { return new(false, true); }
+                DateTime? started = null;
+                if (processes.Length == 1)
+                {
+                    try { started = processes[0].StartTime.ToUniversalTime(); }
+                    catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+                }
+                return new(false, true) { TiWorkerPresent = true, SoleWorkerStartUtc = started };
+            }
             finally { foreach (var process in processes) { process.Dispose(); } }
         }
         return new(false, false);

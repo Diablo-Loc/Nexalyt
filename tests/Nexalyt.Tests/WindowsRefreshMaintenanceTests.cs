@@ -259,6 +259,46 @@ public sealed class WindowsRefreshMaintenanceTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task OnlyReportCanChainAfterIntegrityWithANewSoleWorker(bool newWorker)
+    {
+        var waited = 0;
+        DateTime? worker = null;
+        var analyzed = false;
+        WindowsServicingState Read() => worker.HasValue && waited < 122
+            ? new(false, true) { TiWorkerPresent = true, SoleWorkerStartUtc = worker } : Idle();
+        var result = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), task =>
+        {
+            if (task == WindowsRepairTask.VerifyFiles) { worker = newWorker ? DateTime.UtcNow : DateTime.UtcNow.AddMinutes(-1); }
+            if (task == WindowsRepairTask.AnalyzeComponents)
+            {
+                Assert.AreEqual(newWorker ? 0 : 122, waited);
+                analyzed = true;
+                return Task.FromResult(Analyze(false));
+            }
+            return Task.FromResult(Healthy(task));
+        }, _ => { }, new Updates(), () => true, Read, false, default, true, delay:
+            (span, _) => { waited += (int)span.TotalSeconds; return Task.CompletedTask; });
+        Assert.IsTrue(analyzed);
+        Assert.AreEqual(122, waited);
+        Assert.AreEqual(0, result.AffectedGroups);
+        Assert.AreEqual(0, result.VerifiedRepairs);
+        Assert.AreEqual("Completed", result.State);
+    }
+    [TestMethod]
+    public void ElevatedTempRejectsAccountConfiguredAndMixedSourcesBeforeResolution()
+    {
+        foreach (var group in new[] { SafeCleaner.ManualTempGroup, CleanupSources.ConfiguredTemp, CleanupSources.RecentLinks })
+        {
+            MaintenanceFile[] files = [new(SafeCleaner.WindowsTempGroup, "a.tmp", 10, DateTimeOffset.UtcNow),
+                new(group, "b.tmp", 10, DateTimeOffset.UtcNow)];
+            var error = Assert.ThrowsExactly<IOException>(() => SafeCleaner.PreviewCore(files, false, _ => throw new AssertFailedException(),
+                manualTemp: true, administrative: true));
+            Assert.AreEqual("SystemTempScopeRequired", error.Message);
+        }
+    }
+    [TestMethod]
     public async Task WorkerAutostopAfter122SecondsResumesAnalysisAndWaitsForHandoff()
     {
         var seconds = 0; var busyUntil = 0; var notices = 0;
@@ -353,11 +393,11 @@ public sealed class WindowsRefreshMaintenanceTests
             var first = await Sweep(false);
             Assert.AreEqual("NotNeeded", first.State, first.Describe());
             Assert.AreEqual(0L, first.Deleted); Assert.AreEqual(0L, first.Held);
-            Assert.AreEqual(new TempScopeCounts(false, 128, 0, 0), first.TempCounts);
+            Assert.AreEqual(new TempScopeCounts(false, 128, 0, 0) { ObservedBytes = 640, RemainingBytes = 640 }, first.TempCounts);
             Assert.AreEqual(128, Directory.GetFiles(root).Length);
             File.SetLastWriteTimeUtc(Path.Combine(root, "private-1.dat"), DateTime.UtcNow.AddDays(-10));
             var second = await Sweep(false);
-            Assert.AreEqual(new TempScopeCounts(false, 127, 1, 0), second.TempCounts);
+            Assert.AreEqual(new TempScopeCounts(false, 127, 1, 0) { ObservedBytes = 640, RemainingBytes = 640 }, second.TempCounts);
             var core = VerifiedCore();
             RefreshBatch.Record(ledger, core.Operation, [action], null);
             RefreshBatch.Record(ledger, core.Operation, [action], new([second]));
@@ -369,7 +409,7 @@ public sealed class WindowsRefreshMaintenanceTests
             Assert.AreEqual("Partial", full.State, full.Describe());
             Assert.AreEqual(127L, full.Deleted);
             Assert.AreEqual(1L, full.Held);
-            Assert.AreEqual(new TempScopeCounts(true, 0, 0, 0), full.TempCounts);
+            Assert.AreEqual(new TempScopeCounts(true, 0, 0, 0) { ObservedBytes = 640, RemainingBytes = 5, Locked = 1 }, full.TempCounts);
             Assert.AreEqual(1, Directory.GetFiles(root).Length);
         }
         finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
@@ -400,7 +440,7 @@ public sealed class WindowsRefreshMaintenanceTests
             RefreshBatch.Record(ledger, core.Operation, actions, null);
             RefreshBatch.Record(ledger, core.Operation, actions, new(actions.Select(action =>
                 new RefreshEffect(action, "Partial", 1, 12345678901, 1000, 123, Reason: "sensitive")
-                { TempCounts = action is RefreshAction.Account or RefreshAction.SystemTemp ? new(false, 128, 22, 3) : null }).ToArray()));
+                { TempCounts = action is RefreshAction.Account or RefreshAction.SystemTemp ? new(false, 128, 22, 3) { Locked = 20, Denied = 80, Protected = 900, ObservedBytes = 1234567890123, RemainingBytes = 99999999999 } : null }).ToArray()));
             var saved = RefreshBatch.Reopen(ledger, core);
             Assert.HasCount(actions.Length, saved.Batch!.Results);
             Assert.IsTrue(saved.Batch.Results.All(row => row.Reason.Length == 0));

@@ -1,5 +1,25 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Private rc.5 · 2026-12-13
+
+- The installed rc.4 run passed both integrity tools. The two worker
+  shutdown waits dominated wall time. The account inventory excluded
+  127 recent files. Standard permissions could not enumerate Windows Temp.
+- The fixed Windows Temp helper accepts two mode bytes only, after peer
+  verification. No path, command line or account Temp scope crosses this
+  boundary. One run uses the same account's administration session.
+  Keep exclusive handles, root and file identity, ACL, link and journal
+  checks. Do not change permissions. Never silently widen the default.
+- Only report-only component analysis may chain with a single worker
+  observed to have started within the clean integrity interval. Reject
+  other servicing signals. Recheck before changes and wait for handoff.
+- 156 focused Release tests passed. Fixtures cover old and new workers,
+  blocked transitions, both Temp scopes, 128 files with one held open,
+  a mixed-source admin rejection, measured remaining bytes and report
+  replay. Repairs count distinct integrity groups only after rechecking.
+  Separate physical machines, alternate hosts, privileged real deletion
+  and public release remain outside these fixture results.
+
 ## Servicing handoff and Temp scope · 2026-12-13
 
 - A user-initiated rc.3 run passed ScanHealth and VerifyFiles. The worker

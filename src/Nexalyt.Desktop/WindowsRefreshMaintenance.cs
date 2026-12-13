@@ -92,13 +92,21 @@ internal static class WindowsRefreshMaintenance
             var preflight = await Readiness();
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before maintenance.", true); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Another Windows servicing or installation task is active."); }
+            var scanStarted = DateTime.UtcNow;
             var core = await WindowsRefresh.RunCoreAsync(operation, run, Snapshot, progress, canContinue, verifyOnly, token);
             current = core;
             if (core.State != "Completed")
             { var skipped = core with { Maintenance = new("Skipped", "Windows integrity was not verified; component cleanup was not started.", false) }; persist(skipped); return skipped; }
-            preflight = await Readiness();
+            // Only chain DISM's report-only analysis after a clean core. A worker
+            // that appeared during these checks is still busy for every mutation.
+            var scanFinished = DateTime.UtcNow;
+            preflight = servicing();
+            var chainAnalysis = waitForWorkers && !core.RepairAttempted &&
+                preflight is { RestartRequired: false, ActiveTask: true, TiWorkerPresent: true, SoleWorkerStartUtc: DateTime appeared } &&
+                appeared >= scanStarted && appeared <= scanFinished;
+            if (!chainAnalysis && waitForWorkers && preflight.ActiveTask && !preflight.RestartRequired) { preflight = await Readiness(); }
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before component maintenance.", true); }
-            if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Windows integrity passed; another servicing task prevents component maintenance."); }
+            if (preflight.ActiveTask && !chainAnalysis) { return Finish("Partial", "Blocked", "Windows integrity passed; another servicing task prevents component maintenance."); }
             var analysis = await Invoke(WindowsRepairTask.AnalyzeComponents, "Analyzing replaced Windows components.");
             if (analysis.Restart) { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart before component verification.", true); }
             if (analysis.ExitCode == 0 && analysis.State == "NotNeeded")

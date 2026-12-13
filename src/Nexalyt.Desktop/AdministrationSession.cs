@@ -99,7 +99,7 @@ internal static class AdministrationSession
     }
     // Only callers already admitted by their normal consent/journal workflow reach
     // this adapter. An uncertain broker launch NEVER falls back to a second launch.
-    internal static async Task<Process> StartHelperAsync(ProcessStartInfo approved)
+    internal static async Task<Process> StartHelperAsync(ProcessStartInfo approved, bool requireSession = false)
     {
         var exe = Path.Combine(AppContext.BaseDirectory, "Nexalyt.exe"); WindowsRepair.AssertInstalled(exe);
         using var parent = Process.GetCurrentProcess();
@@ -111,7 +111,11 @@ internal static class AdministrationSession
         await Gate.WaitAsync();
         try
         {
-            if (!Ready) { return Process.Start(approved) ?? throw new IOException("AdminHelperStartFailed"); }
+            if (!Ready)
+            {
+                if (requireSession) { throw new IOException("AdminSessionClosed"); }
+                return Process.Start(approved) ?? throw new IOException("AdminHelperStartFailed");
+            }
             try
             {
                 using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));

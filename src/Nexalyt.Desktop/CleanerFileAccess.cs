@@ -284,6 +284,7 @@ internal sealed class CleanerFileAccess : IDisposable
         return true;
     }
     private sealed class CleanerOpenException(uint status) : IOException("TargetUnavailable") { internal uint Status => status; }
+    internal static bool IsSharingConflict(Exception error) => error is CleanerOpenException { Status: 0xC0000043 or 0xC0000054 or 0xC0000055 };
     internal static bool IsAccessDenied(Exception error) => error is UnauthorizedAccessException or CleanerOpenException { Status: 0xC0000022 };
     internal static bool IsMissing(Exception error) => error is CleanerOpenException { Status: 0xC0000034 or 0xC000003A };
     private static SafeFileHandle Open(SafeFileHandle root, string name, uint access, uint share, uint disposition, bool directory, uint objectFlags = 0x1040, byte[]? security = null)

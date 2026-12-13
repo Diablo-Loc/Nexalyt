@@ -127,13 +127,18 @@ internal static class SafeCleaner
     }
     internal static CleanerPlan Preview(IEnumerable<MaintenanceFile> selected, bool shader, UninstallBaseline? residueScope = null) => PreviewCore(selected, shader, Root, residueScope: residueScope);
     // The UI always uses the fixed-root wrapper. A test can supply owned fixture roots without touching vendor directories.
-    internal static CleanerPlan PreviewCore(IEnumerable<MaintenanceFile> selected, bool shader, Func<string, string> resolveRoot, bool manualTemp = false, Func<string, bool>? sourceBusy = null, UninstallBaseline? residueScope = null, bool administrative = false)
+    internal static CleanerPlan PreviewCore(IEnumerable<MaintenanceFile> selected, bool shader, Func<string, string> resolveRoot, bool manualTemp = false, Func<string, bool>? sourceBusy = null, UninstallBaseline? residueScope = null, bool administrative = false, Action<Exception>? retained = null)
     {
         // Each bounded journal has at most 128 records. A manual UI operation can
         // approve many of these immutable batches without enlarging that journal.
         var limit = MaximumSelected;
         var rows = selected.Take(limit + 1).ToArray();
         if (rows.Length == 0 || rows.Length > limit || manualTemp && (shader || rows.Any(r => !IsManualGroup(r.Group)))) { throw new IOException("Phạm vi xem trước không hợp lệ hoặc vượt giới hạn."); }
+        if (manualTemp && administrative)
+        {
+            if (residueScope is not null || rows.Any(r => r.Group != WindowsTempGroup)) { throw new IOException("SystemTempScopeRequired"); }
+            resolveRoot = Root;
+        }
         if (!manualTemp && rows.Any(r => IsManualGroup(r.Group))) { throw new IOException("ManualTempConsentRequired"); }
         if (BrowserBlockReason(rows.Select(row => row.Group), sourceBusy) is { } blocked) { throw new IOException(blocked); }
         var targets = new List<CleanerTarget>(); var skipped = new List<string>(); var now = DateTimeOffset.UtcNow;
@@ -142,16 +147,16 @@ internal static class SafeCleaner
             if (!manualTemp && (row.Group != "Temp tài khoản" && !DeepStorage.IsGroup(row.Group)) != shader) { skipped.Add(row.Name + ": thuộc tùy chọn khác"); continue; }
             if (row.TempFolder)
             {
-                if (!manualTemp || administrative || residueScope is not null || !TempSource(row.Group)) { throw new IOException("ManualTempConsentRequired"); }
+                if (!manualTemp || residueScope is not null || !TempSource(row.Group)) { throw new IOException("ManualTempConsentRequired"); }
                 try
                 {
-                    using var parent = TempParent(row.Group, row.Name, resolveRoot);
+                    using var parent = TempParent(row.Group, row.Name, resolveRoot, administrative);
                     using var folder = parent.EmptyDirectory(Path.GetFileName(row.Name), false, row.Group == ManualTempGroup);
                     var snapshot = CleanerFileAccess.Query(folder.Handle);
                     targets.Add(new(row.Group, row.Name, parent.Identity, snapshot with { Length = 0, Allocation = 0 }));
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
-                { skipped.Add(row.Name + ": " + RetainedReason(error, source: false)); }
+                { retained?.Invoke(error); skipped.Add(row.Name + ": " + RetainedReason(error, source: false)); }
                 continue;
             }
             CleanerFileAccess root;
@@ -160,7 +165,7 @@ internal static class SafeCleaner
                 root = new CleanerFileAccess(resolveRoot(row.Group), administrative: administrative);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
-            { skipped.Add(row.Name + ": " + RetainedReason(error, source: true)); continue; }
+            { retained?.Invoke(error); skipped.Add(row.Name + ": " + RetainedReason(error, source: true)); continue; }
             using (root)
             {
                 try
@@ -172,7 +177,7 @@ internal static class SafeCleaner
                     targets.Add(new(row.Group, row.Name, root.Identity, facts));
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
-                { skipped.Add(row.Name + ": " + RetainedReason(error, source: false)); }
+                { retained?.Invoke(error); skipped.Add(row.Name + ": " + RetainedReason(error, source: false)); }
             }
         }
         return new(targets, skipped, shader, manualTemp: manualTemp, residueScope: residueScope, administrative: administrative);
@@ -191,14 +196,15 @@ internal static class SafeCleaner
         (facts.Attributes & ~(temp ? 0x29A2u : 0x21A0u)) == 0;
     internal static bool TempSource(string group) => group is ManualTempGroup or WindowsTempGroup or CleanupSources.ConfiguredTemp;
     // Hold every ancestor by handle. Never accept the source itself, rooted paths or a traversal.
-    private static CleanerFileAccess TempParent(string group, string relative, Func<string, string> resolveRoot)
+    private static CleanerFileAccess TempParent(string group, string relative, Func<string, string> resolveRoot, bool administrative)
     {
         if (!TempSource(group) || relative.Split('\\').Length >= CleanerFileAccess.MaximumManualComponents ||
             !Eligibility(group, relative, default, default).StartsWith("Có thể", StringComparison.Ordinal))
         { throw new IOException("InvalidRelativeTarget"); }
-        return new CleanerFileAccess(Path.Combine(resolveRoot(group), Path.GetDirectoryName(relative) ?? ""));
+        return new CleanerFileAccess(Path.Combine(resolveRoot(group), Path.GetDirectoryName(relative) ?? ""), administrative: administrative);
     }
-    internal static bool IsTempBatch(CleanerPlan plan) => plan.ManualTemp && !plan.Administrative && !plan.RecoverFiles &&
+    internal static bool IsTempBatch(CleanerPlan plan) => plan.ManualTemp && !plan.RecoverFiles &&
+        (!plan.Administrative || plan.ResidueScope is null && !plan.Shader && plan.Targets.All(t => t.Group == WindowsTempGroup)) &&
         plan.Authority == "SelectedPreview" && plan.Targets.Count > 0 &&
         plan.Targets.All(t => TempSource(t.Group));
 
@@ -208,11 +214,13 @@ internal static class SafeCleaner
     {
         private MaintenanceJournal? _journal;
         private int _batches;
+        private bool? _administrative;
         internal MaintenanceJournal Begin(CleanerPlan plan, string path)
         {
-            if (directory != path || !IsTempBatch(plan)) { throw new IOException("TempLogScopeRejected"); }
+            if (directory != path || !IsTempBatch(plan) || plan.Administrative && directory != MaintenanceJournal.DefaultRoot) { throw new IOException("TempLogScopeRejected"); }
+            if ((_administrative ??= plan.Administrative) != plan.Administrative) { throw new IOException("MixedTempAuthority"); }
             if (_batches >= 16) { Dispose(); }
-            _journal ??= new MaintenanceJournal(directory, plan.Id, "Dọn tệp thủ công đã chọn", plan.Fingerprint);
+            _journal ??= new MaintenanceJournal(directory, plan.Id, "Dọn tệp thủ công đã chọn", plan.Fingerprint, plan.Administrative);
             _batches++;
             return _journal;
         }
@@ -220,9 +228,11 @@ internal static class SafeCleaner
     }
 
     internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token) => ExecuteCore(plan, journalRoot, Root, token);
-    internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null, Func<string, bool>? sourceBusy = null, bool administrative = false, TempLog? tempLog = null)
+    internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null, Func<string, bool>? sourceBusy = null, bool administrative = false, TempLog? tempLog = null, Action<Exception>? retained = null)
     {
-        if (administrative != plan.Administrative || administrative && (plan.ResidueScope is null || !plan.RecoverFiles)) { throw new IOException("AdministrativeResidueScopeRequired"); }
+        var systemTemp = administrative && tempLog is not null && IsTempBatch(plan) && journalRoot == MaintenanceJournal.DefaultRoot;
+        if (systemTemp) { resolveRoot = Root; }
+        if (administrative != plan.Administrative || administrative && !systemTemp && (plan.ResidueScope is null || !plan.RecoverFiles)) { throw new IOException("AdministrativeResidueScopeRequired"); }
         if (Interlocked.Exchange(ref plan.Used, 1) != 0)
         { throw new CleanerPreEffectRejectionException(CleanerPreEffectRejectionReason.AlreadyUsed); }
         var admittedAt = DateTimeOffset.UtcNow;
@@ -278,7 +288,7 @@ internal static class SafeCleaner
             {
                 if (target.Facts.Directory)
                 {
-                    using var parent = TempParent(target.Group, target.Name, resolveRoot);
+                    using var parent = TempParent(target.Group, target.Name, resolveRoot, administrative);
                     openingSource = false;
                     using var folder = parent.EmptyDirectory(Path.GetFileName(target.Name), true, target.Group == ManualTempGroup);
                     var facts = CleanerFileAccess.Query(folder.Handle);
@@ -324,7 +334,7 @@ internal static class SafeCleaner
             {
                 if (confirmed) { details.Add(target.Name + ": đã xác nhận xóa nhưng nhật ký lỗi; dừng tác vụ"); }
                 else if (attempted) { failed++; details.Add(target.Name + ": lỗi hoặc tác động chưa xác minh; không thử lại"); }
-                else { skipped++; details.Add(target.Name + ": " + RetainedReason(error, openingSource)); }
+                else { retained?.Invoke(error); skipped++; details.Add(target.Name + ": " + RetainedReason(error, openingSource)); }
                 try
                 {
                     if (outcomes is null || attempted) { journal.Append(attempted ? "FileUncertain" : "Skipped", details[^1]); }

@@ -368,7 +368,18 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         Changed(nameof(ToolPercent)); Changed(nameof(ProgressLabel)); Changed(nameof(ActiveTool)); Changed(nameof(Caption));
         Changed(nameof(Activity)); Changed(nameof(Headline)); Changed(nameof(HasDetails));
     }
-    internal string Details => (_result?.Batch is { } batch ? batch.Summary + "\n" +
+    private string IntegritySummary
+    {
+        get
+        {
+            if (_result?.AffectedGroups is not int affected) { return ""; }
+            var repaired = _result.VerifiedRepairs;
+            var passed = _result.Steps.Count(step => step.Step is 1 or 2 && step.State == "Completed");
+            return Text($"DISM/SFC · Đạt {passed}/2 nhóm · Phát hiện lỗi ở {affected} nhóm · Đã sửa và xác minh {repaired} · Còn cần kiểm tra {2 - passed}",
+                $"DISM/SFC · Passed {passed}/2 groups · Affected {affected} · Repaired and verified {repaired} · Outstanding {2 - passed}") + "\n\n";
+        }
+    }
+    internal string Details => IntegritySummary + (_result?.Batch is { } batch ? batch.Summary + "\n" +
         string.Join("\n", batch.Results.Select(r => r.Describe())) + "\n\n" : "") + FollowthroughDetails + (_result?.Maintenance is { } maintenance ? MaintenanceSummary(maintenance) + "\n" + maintenance.State + "\n" + maintenance.Detail + "\n\n" : "") + (_result?.State == "Completed" ? Text("Thành phần và tệp Windows đã qua kiểm tra trong phạm vi lượt này. Độ mượt của máy cần đối chiếu thao tác thực tế.",
         "Windows components and protected files passed this run's checks. Responsiveness still needs to be assessed with the actual task.") + "\n\n" : "") + string.Join("\n\n", _latest.Select(item => $"{Steps[item.Step].Title}\n{item.State}\n{item.Detail}")) +
         (_blocked is null ? "" : "\n" + _blocked) + (_failure is null ? "" : "\n" + _failure) + ContextDetails;

@@ -282,6 +282,8 @@ internal static class WindowsRepair
         using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
         using var handshake = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var input = new byte[1]; await pipe.ReadExactlyAsync(input, handshake.Token);
+        if (input[0] is WindowsRefresh.OldSystemTemp or WindowsRefresh.AllSystemTemp)
+        { return await WindowsRefresh.RunHelperAsync(id, parent, pipe, writer, systemTemp: input[0] == WindowsRefresh.AllSystemTemp); }
         if (input[0] == WindowsRefresh.ProbeRequest)
         {
             if (!WindowsRefresh.ProbeAllowed) { return 4; }

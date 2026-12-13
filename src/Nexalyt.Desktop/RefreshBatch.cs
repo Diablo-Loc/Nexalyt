@@ -4,6 +4,7 @@ using System.Diagnostics.Eventing.Reader;
 using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Nexalyt.Desktop;
 
@@ -43,12 +44,30 @@ internal enum RefreshAction { Account, SystemTemp, Recent, Delivery, Bin, Volume
 // Aggregate counters only. Earlier receipts included policy exclusions in Held.
 internal sealed record TempScopeCounts(bool All, long Recent, long Other, long ScanSkipped)
 {
-    internal bool Valid => Recent is >= 0 and <= 1000000000 && Other is >= 0 and <= 1000000000 &&
+    [JsonPropertyName("b"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? ObservedBytes { get; init; }
+    [JsonPropertyName("a"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? RemainingBytes { get; init; }
+    [JsonPropertyName("l"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long Locked { get; init; }
+    [JsonPropertyName("d"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long Denied { get; init; }
+    [JsonPropertyName("p"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long Protected { get; init; }
+    internal bool Valid => ObservedBytes is null or (>= 0 and <= (1L << 58)) && RemainingBytes is null or (>= 0 and <= (1L << 58)) &&
+        Locked is >= 0 and <= 1000000000 && Denied is >= 0 and <= 1000000000 && Protected is >= 0 and <= 1000000000 &&
+        Recent is >= 0 and <= 1000000000 && Other is >= 0 and <= 1000000000 &&
         ScanSkipped is >= 0 and <= 1000000000 && (!All || Recent == 0 && Other == 0);
     internal string Describe() => (All
         ? WindowsRefreshViewModel.Text(" · Toàn bộ Temp", " · All Temp")
         : WindowsRefreshViewModel.Text($" · Ngoài phạm vi: {Recent:N0} tệp dưới 7 ngày, {Other:N0} tệp cũ khác loại",
             $" · Excluded: {Recent:N0} files under 7 days old, {Other:N0} older files of other types")) +
+        (ObservedBytes is long before ? WindowsRefreshViewModel.Text(
+            $" · Đọc được trước → sau: {MaintenanceInspection.Size(before)} → {(RemainingBytes is long after ? MaintenanceInspection.Size(after) : "chưa đo lại")}",
+            $" · Observed before → after: {MaintenanceInspection.Size(before)} → {(RemainingBytes is long end ? MaintenanceInspection.Size(end) : "not remeasured")}") : "") +
+        (Locked > 0 ? WindowsRefreshViewModel.Text($" · Đang dùng: {Locked:N0}", $" · In use: {Locked:N0}") : "") +
+        (Denied > 0 ? WindowsRefreshViewModel.Text($" · Thiếu quyền: {Denied:N0}", $" · Access denied: {Denied:N0}") : "") +
+        (Protected > 0 ? WindowsRefreshViewModel.Text($" · Được bảo vệ, đã đổi hoặc còn nội dung: {Protected:N0}", $" · Protected, changed or nonempty: {Protected:N0}") : "") +
         (ScanSkipped > 0 ? WindowsRefreshViewModel.Text($" · Bỏ qua khi quét: {ScanSkipped:N0} mục/nhánh", $" · Skipped during scan: {ScanSkipped:N0} entries/branches") : "");
 }
 internal sealed record RefreshEffect(RefreshAction Action, string State, long Deleted = 0, long Bytes = 0, long Held = 0,
@@ -387,7 +406,8 @@ internal sealed partial class MaintenanceViewModel
                 { return await RefreshFilesAsync(action, options.AllTemp, pacing, updates, stop); }
                 var conditions = WindowsCleanupTasks.ReadServicingState();
                 if (conditions.RestartRequired || conditions.ActiveTask) { return new(action, "Blocked", Restart: conditions.RestartRequired, Reason: WindowsRefreshViewModel.Text("Windows đang bảo trì hoặc chờ khởi động lại", "Servicing or restart pending")); }
-                if (action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Reports or RefreshAction.Dumps)
+                if (action == RefreshAction.SystemTemp) { return await WindowsRefresh.RunSystemTempAsync(options.AllTemp, updates, stop); }
+                if (action is RefreshAction.Account or RefreshAction.Reports or RefreshAction.Dumps)
                 { return await RefreshFilesAsync(action, options.AllTemp, pacing, updates, stop); }
                 if (action == RefreshAction.OtherBins)
                 {
@@ -447,9 +467,10 @@ internal sealed partial class MaintenanceViewModel
         RefreshAction.Account or RefreshAction.SystemTemp => null,
         _ => throw new IOException("UnexpectedFileSource")
     };
-    private static async Task<RefreshEffect> RefreshFilesAsync(RefreshAction action, bool all, bool pace,
-        IProgress<RefreshProgress> progress, CancellationToken token)
+    internal static async Task<RefreshEffect> RefreshFilesAsync(RefreshAction action, bool all, bool pace,
+        IProgress<RefreshProgress> progress, CancellationToken token, bool administrative = false)
     {
+        if (administrative && action != RefreshAction.SystemTemp) { throw new IOException("SystemTempScopeRequired"); }
         var source = OptionalSource(action);
         var row = new CleanupGroup(action == RefreshAction.SystemTemp ? CleanupKind.SystemTemp : CleanupKind.UserTemp,
             RefreshEffect.Label(action), "", "", () => false);
@@ -462,19 +483,35 @@ internal sealed partial class MaintenanceViewModel
             row.ScanCursors.Add(new(source, root, true));
         }
         else { InitializeCleanupCursors(row); }
-        return await ProcessRefreshFilesAsync(action, row, all, pace, progress, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, token);
+        return await ProcessRefreshFilesAsync(action, row, all, pace, progress, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, token, administrative);
     }
 
     internal static async Task<RefreshEffect> ProcessRefreshFilesAsync(RefreshAction action, CleanupGroup row, bool all, bool pace,
-        IProgress<RefreshProgress> progress, Func<string, string> resolve, string ledger, CancellationToken token)
+        IProgress<RefreshProgress> progress, Func<string, string> resolve, string ledger, CancellationToken token, bool administrative = false)
     {
+        if (administrative && (action != RefreshAction.SystemTemp || row.Kind != CleanupKind.SystemTemp || ledger != MaintenanceJournal.DefaultRoot))
+        { throw new IOException("SystemTempScopeRequired"); }
         var source = OptionalSource(action);
+        long locked = 0, denied = 0;
+        long? remaining = null;
+        void Retained(Exception error)
+        {
+            if (CleanerFileAccess.IsSharingConflict(error)) { locked++; }
+            else if (CleanerFileAccess.IsAccessDenied(error) || error is System.Security.SecurityException) { denied++; }
+        }
         long deleted = 0, bytes = 0, held = 0, recent = 0, other = 0, scanSkipped = 0;
         var elapsed = Stopwatch.StartNew();
         var pulse = Stopwatch.StartNew();
         RefreshEffect End(string state, string reason = "") => new(action, state, deleted, bytes, held, Reason: reason)
         {
-            TempCounts = source is null ? new(all, recent, other, scanSkipped) : null
+            TempCounts = source is null ? new(all, recent, other, scanSkipped)
+            {
+                Locked = locked, Denied = denied + row.ScanCursors.Sum(c => c.AccessDenied),
+                Protected = Math.Max(0, held - denied - locked) + row.ScanCursors.Sum(c => c.ProtectedFiles + c.Coverage.Linked),
+                ObservedBytes = row.ScanCursors.Any(c => c.Coverage.ObservedFiles > 0) || scanSkipped == 0 && row.ScanCursors.Count > 0 && !row.HasMore
+                    ? row.ScanCursors.Sum(c => c.Coverage.ObservedBytes) : null,
+                RemainingBytes = remaining
+            } : null
         };
         try
         {
@@ -482,6 +519,7 @@ internal sealed partial class MaintenanceViewModel
             do
             {
                 token.ThrowIfCancellationRequested();
+                if (administrative && WindowsCleanupTasks.ServicingPending()) { return End("Blocked"); }
                 var page = ReadCleanupPart(row, pace, token);
                 var now = DateTimeOffset.UtcNow;
                 if (source is null) { scanSkipped += page.Footprint.Skipped; }
@@ -514,12 +552,13 @@ internal sealed partial class MaintenanceViewModel
                         pulse.Restart();
                     }
                     var started = Stopwatch.GetTimestamp();
-                    var plan = SafeCleaner.PreviewCore(batch, false, resolve, manualTemp: true);
+                    var plan = SafeCleaner.PreviewCore(batch, false, resolve, manualTemp: true, administrative: administrative, retained: Retained);
                     if (plan.Targets.Count == 0) { held += plan.Skipped.Count; }
                     else
                     {
                         token.ThrowIfCancellationRequested();
-                        var result = SafeCleaner.ExecuteCore(plan, ledger, resolve, token, tempLog: source is not null ? null : log);
+                        if (administrative && WindowsCleanupTasks.ServicingPending()) { return End(deleted == 0 ? "Blocked" : "Partial"); }
+                        var result = SafeCleaner.ExecuteCore(plan, ledger, resolve, token, administrative: administrative, tempLog: source is not null ? null : log, retained: Retained);
                         deleted += result.Deleted; bytes += result.LogicalBytes; held += result.Skipped;
                         if (!result.JournalVerified || result.Failed != 0 || result.State is "RecoveryRequired" or "Blocked")
                         { return End("RecoveryRequired"); }
@@ -532,6 +571,27 @@ internal sealed partial class MaintenanceViewModel
                     }
                 }
             } while (row.HasMore && elapsed.Elapsed < TimeSpan.FromMinutes(10));
+            log.Dispose();
+            if (source is null && !row.HasMore && row.ScanCursors.Count > 0 && elapsed.Elapsed < TimeSpan.FromMinutes(10))
+            {
+                // Measure again, never infer free space from deleted file lengths.
+                long total = 0;
+                var recheck = Stopwatch.StartNew();
+                foreach (var original in row.ScanCursors)
+                {
+                    using var cursor = original.Reopen();
+                    while (cursor.HasMore && recheck.Elapsed < TimeSpan.FromSeconds(15))
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var part = cursor.ReadNext(token, () => recheck.Elapsed >= TimeSpan.FromSeconds(15));
+                        total = checked(total + part.Footprint.Bytes);
+                        if (pace && cursor.HasMore) { await Task.Delay(40, token); }
+                    }
+                    if (cursor.HasMore || cursor.Coverage.ObservedFiles == 0 && cursor.Coverage.Inaccessible > 0)
+                    { total = -1; break; }
+                }
+                if (total >= 0) { remaining = total; }
+            }
             return row.PartialInventory ? End("Partial", WindowsRefreshViewModel.Text("Có vị trí chưa đọc hết", "Incomplete scan")) : End(held > 0 || scanSkipped > 0 ? "Partial" : deleted == 0 && source is null ? "NotNeeded" : "Completed");
         }
         catch (OperationCanceledException) { return End("Cancelled"); }

@@ -1,5 +1,14 @@
 # Nexalyt — current progress
 
+## Refresh Windows · private 1.0.3-rc.5 · 2026-12-13
+
+The verified same-account helper now handles the fixed Windows Temp root.
+User Temp remains under the user's own token. Details separate policy,
+access, locks and measured bytes from confirmed removals. The report-only
+component analysis can follow clean integrity checks before the worker
+exits. All cleanup still requires its own admission checks.
+[Scope and verification](docs/plans/maintenance-in-app-20261203.md). No public release.
+
 ## Refresh Windows · private 1.0.3-rc.4 · 2026-12-13
 
 Refresh now waits for the servicing worker to exit between Windows checks
