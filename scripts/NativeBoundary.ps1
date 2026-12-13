@@ -206,16 +206,20 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/ApplicationIcons.cs' = 'F7A7980DE4D2156436CBFAE3D54D0E9113A22ABFBDD6786088C862F5441D0A92'
         'src/Nexalyt.Desktop/UninstallLaunch.cs' = '98402A427795CEEBB36BA28AA80F8AB100CCE7D924553828ED125284AC019FA8'
         # One-run scope: held Temp/Recent shortcut targets, shell-confirmed bin, guarded delivery cleanup.
-        # Separate opt-ins for read-only CHKDSK, gpupdate and fixed netsh resets. No boot, logoff or shell input.
-        'src/Nexalyt.Desktop/RefreshBatch.cs' = 'E255149F5AD6E26D56CD011EA1B01D5DA1547CD4B2D618F1FE34DE3CB65510B4'
-        'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '2B8A212E1A9D08592D7D93C266A096EFC076861111F63326C5318ADB375C5F7E'
-        'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '2F23B38E676234B4E47951A7FD92CF8E6E1E1AC5FA0FEB06297CD31509DABBDD'
-        'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '815F87D67DF5A8B53F7BE081E4AA2D589C227522610896B543A506857DEDB5F2'
+        # Dec 13 one-run choices. Fixed account caches, confirmed additional fixed-drive bins, status-only service,
+        # network and bounded CBS/DISM evidence. MSI execute marker, bounded worker waits and independent user phase.
+        # Separate consent for NTFS scan and dirty-only chkntfs /c on Windows volume. No force restart, service stop,
+        # arbitrary arguments, update store removal or ACL change. Recovery requires recent download failure, protected
+        # system components and guarded Delivery Optimization. No new imports. Fixed source and fixture review only.
+        'src/Nexalyt.Desktop/RefreshBatch.cs' = 'C959F1375C0C7EF347B6972F5C318E0C7FAD26E8D836945B9090CAD4879F837C'
+        'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '4D7B632C46E0B49F099A05BF07A4BD420CAF556DE2B8D03959D3EAAD16311463'
+        'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '00271B9AE2BAC8F0BE7A9987E87B02B8ADAD5B9827F548E1FAA69BE7E46A8A33'
+        'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '231806F6FD32A00D17296C2D92FFA732159CDE22C8F214F885D2461F6B68E100'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
         # RC request 246 returns after a fixed Nexalyt receipt, before servicing. Stable builds reject both endpoints.
         # Verified admin helper opens its own journal with admin role. UI remains standard, waits via broker.
-        'src/Nexalyt.Desktop/WindowsRefresh.cs' = 'C15387C0444B8BC86F593815A0023CA92C5FBB43060C6D153B85644257E73A38'
-        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'F5539DC825EFD49E5DA15324ADC12B9FC8EB26E026031A32BD59558592117DCE'
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '0CFC09A882F96D5B9DADF75FA14922205BF3E56D93D224625668D8C516216234'
+        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'C754748CC597F0354CE510312764AE28813E173F55B99741B540E95D6FA162FC'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
         # Revo-style selected residue workspace: immutable ordinal selection, per-batch revalidation/backups; no added native imports.
@@ -223,7 +227,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         # Store checkpoint audit: display labels ignored only; canonical identity/version/location unchanged.
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'A0CF98DD8629E07F7F6E460AAE7D5FCE683E21494D242CB1C605CD929399214A'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = 'D44EA36FB26EACC5B0D8412885851172F2B94E1102CCC1488B99A4014607682D'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = 'F2E911CE63D900F1E61842107A9754E906A7743CE36CAB5961265A09E98E3EBC'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'C59B4EBF86689C9364B970A0801BCB86BE493D323518D464944B62712251D6D9'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
     }
@@ -284,7 +288,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/StorageDeletionPolicy.cs' = '3EDEBF0AC068F575C914F91F36843526119E114898E097CB9306A2C930C9787D'
         'src/Nexalyt.Desktop/StorageShellRecycle.cs' = '855CC08A7A5602F5ED1307C0D28DC846CDC0E2D77AA99026A996A536ECABF20F'
 
-        'src/Nexalyt.Desktop/CleanupSources.cs' = '5C6DBF4B15BDDA1EF2513F1DB40BE049E416E497755FD17CEA39C7304132F510'
+        'src/Nexalyt.Desktop/CleanupSources.cs' = '9C291DAD96761DA629ABAA731433A557F0F3F1E92A64FC7285CD2F9BC892352B'
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '1BEF8E8F1ECD1C01A3CB5790618EF5FDF9E4429AAC03F6F01249FD17F1FF422C'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'

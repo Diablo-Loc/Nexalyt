@@ -8,16 +8,28 @@ internal static class CleanupSources
 {
     internal const string ConfiguredTemp = "TEMP được cấu hình";
     internal const string RecentLinks = "Windows Recent · shortcuts";
+    internal const string Thumbnails = "Explorer thumbnails";
+    internal const string DirectX = "DirectX D3DSCache";
+    internal const string Reports = "Archived WER reports";
     internal const string CrashDumps = "Bản kết xuất lỗi cũ";
-    internal static bool IsGroup(string group) => group is ConfiguredTemp or CrashDumps or RecentLinks || BrowserCleanupSources.IsGroup(group);
+    internal static bool IsGroup(string group) => group is ConfiguredTemp or CrashDumps or RecentLinks or Thumbnails or DirectX or Reports || BrowserCleanupSources.IsGroup(group);
     internal static string Root(string group) => group switch
     {
+        Thumbnails => AccountCache(@"Microsoft\Windows\Explorer"),
+        DirectX => AccountCache("D3DSCache"),
+        Reports => AccountCache(@"Microsoft\Windows\WER\ReportArchive"),
         RecentLinks => RecentRoot(),
         ConfiguredTemp => ConfiguredTempRoot(),
         CrashDumps => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps"),
         _ when BrowserCleanupSources.IsGroup(group) => BrowserCleanupSources.Root(group),
         _ => throw new IOException("CleanupSourceNotAllowed")
     };
+    private static string AccountCache(string relative)
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!Path.IsPathFullyQualified(local)) { throw new IOException("MissingAccountCacheRoot"); }
+        return Path.Combine(local, relative);
+    }
     private static string RecentRoot()
     {
         var account = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
@@ -127,6 +139,21 @@ internal static class CleanupSources
     internal static string Eligibility(string group, string relative, DateTimeOffset modified, DateTimeOffset now)
     {
         if (BrowserCleanupSources.IsGroup(group)) { return BrowserCleanupSources.Eligibility(group, relative, modified, now); }
+        if (group is Thumbnails or DirectX or Reports)
+        {
+            var parts = relative.Split('\\');
+            if (parts.Any(p => !CleanerFileAccess.Component(p))) { return "Giữ đường dẫn lạ"; }
+            var name = parts[^1];
+            var known = group switch
+            {
+                Thumbnails => parts.Length == 1 && name.StartsWith("thumbcache_", StringComparison.OrdinalIgnoreCase)
+                    && name.EndsWith(".db", StringComparison.OrdinalIgnoreCase),
+                DirectX => parts.Length <= 2 && Path.GetExtension(name).ToLowerInvariant() is ".bin" or ".idx" or ".cache" or ".toc",
+                _ => parts.Length == 2 && name.Equals("Report.wer", StringComparison.OrdinalIgnoreCase)
+                    && (parts[0].StartsWith("AppCrash_", StringComparison.OrdinalIgnoreCase) || parts[0].StartsWith("AppHang_", StringComparison.OrdinalIgnoreCase))
+            };
+            return known && modified <= now.AddDays(group == Reports ? -30 : -7) ? "Có thể xem trước · bộ nhớ đệm cũ" : "Giữ mục mới hoặc không nhận diện được";
+        }
         if (group == RecentLinks)
         {
             return CleanerFileAccess.Component(relative) && relative.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)

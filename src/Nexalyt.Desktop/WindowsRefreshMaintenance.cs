@@ -11,7 +11,7 @@ internal static class WindowsRefreshMaintenance
     internal const byte VerificationRequest = 244;
     internal static async Task<RefreshResult> RunAsync(Guid operation, Func<WindowsRepairTask, Task<RepairResult>> run,
         Action<RefreshResult> persist, IProgress<RefreshProgress> progress, Func<bool> canContinue,
-        Func<WindowsServicingState> servicing, bool verifyOnly, CancellationToken token)
+        Func<WindowsServicingState> servicing, bool verifyOnly, CancellationToken token, bool waitForWorkers = false, Func<int, Task>? onWaiting = null)
     {
         RefreshResult? current = null;
         var attempted = false;
@@ -42,18 +42,32 @@ internal static class WindowsRefreshMaintenance
             current = current! with { State = "Running", Steps = current!.Steps.Take(3).Append(step).ToArray(), Maintenance = new("Running", detail, attempted) };
             persist(current); progress.Report(step); return await run(task);
         }
+        async Task<WindowsServicingState> Readiness()
+        {
+            var status = servicing();
+            // Give a worker started by the preceding tool time to close. Never
+            // infer inactivity from low CPU or bypass an unresolved busy signal.
+            for (var i = 0; i < 30 && status.ActiveTask && !status.RestartRequired && waitForWorkers; i++)
+            {
+                if (!canContinue()) { throw new OperationCanceledException(); }
+                if (onWaiting is not null && i % 5 == 0) { await onWaiting(current is null ? 0 : 3); }
+                await Task.Delay(TimeSpan.FromSeconds(2), token);
+                status = servicing();
+            }
+            return status;
+        }
         try
         {
             token.ThrowIfCancellationRequested();
             if (!canContinue()) { throw new OperationCanceledException(); }
-            var preflight = servicing();
+            var preflight = await Readiness();
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before maintenance.", true); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Another Windows servicing or installation task is active."); }
             var core = await WindowsRefresh.RunCoreAsync(operation, run, Snapshot, progress, canContinue, verifyOnly, token);
             current = core;
             if (core.State != "Completed")
             { var skipped = core with { Maintenance = new("Skipped", "Windows integrity was not verified; component cleanup was not started.", false) }; persist(skipped); return skipped; }
-            preflight = servicing();
+            preflight = await Readiness();
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before component maintenance.", true); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Windows integrity passed; another servicing task prevents component maintenance."); }
             var analysis = await Invoke(WindowsRepairTask.AnalyzeComponents, "Analyzing replaced Windows components.");
@@ -63,7 +77,7 @@ internal static class WindowsRefreshMaintenance
             if (analysis.ExitCode != 0 || analysis.State != "Ready")
             { return Finish("Partial", "Unverified", "Windows integrity passed; component cleanup eligibility could not be verified."); }
             if (verifyOnly) { return Finish("Partial", "Partial", "Windows integrity passed; component cleanup is still recommended. No cleanup performed in verification mode."); }
-            preflight = servicing();
+            preflight = await Readiness();
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before component cleanup.", true); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Windows became busy; component cleanup was not started."); }
             var clean = await Invoke(WindowsRepairTask.CleanComponents, "Cleaning replaced Windows components.");

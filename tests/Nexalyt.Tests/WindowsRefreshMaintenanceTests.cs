@@ -89,6 +89,8 @@ public sealed class WindowsRefreshMaintenanceTests
             }
             var folder = Directory.CreateDirectory(Path.Combine(root, "nested")).FullName;
             var old = Path.Combine(folder, "old.tmp");
+            var nested = Directory.CreateDirectory(Path.Combine(folder, "child")).FullName;
+            File.WriteAllText(Path.Combine(nested, "temporary.dat"), "owned");
             var original = Path.Combine(root, "source.txt");
             var link = Path.Combine(root, "shortcut.lnk");
             File.WriteAllText(old, "owned"); File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-9));
@@ -144,6 +146,149 @@ public sealed class WindowsRefreshMaintenanceTests
             Assert.AreEqual("", WindowsRepair.Interpret(task, 0, "private").Output);
             Assert.AreEqual("Failed", WindowsRepair.Interpret(task, 5, "private").State);
         }
+    }
+
+    [TestMethod]
+    public async Task IndependentScopeHonorsExplicitChoicesAndEndsOnRecoveryOrCancel()
+    {
+        var core = VerifiedCore();
+        var selected = new RefreshOptions(Thumbnails: true, DirectX: true, Dumps: true, Recent: true, Ip: true);
+        var calls = new List<RefreshAction>();
+        var result = await RefreshBatch.FinishAsync(core, selected, action =>
+        {
+            calls.Add(action);
+            return Task.FromResult(new RefreshEffect(action, action switch
+            {
+                RefreshAction.Account => "Blocked",
+                RefreshAction.SystemTemp => "Failed",
+                RefreshAction.DirectX => "RecoveryRequired",
+                _ => "Completed"
+            }));
+        }, new Updates(), default);
+        CollectionAssert.AreEqual(new[] { RefreshAction.Account, RefreshAction.SystemTemp, RefreshAction.Thumbnails, RefreshAction.DirectX }, calls);
+        Assert.AreEqual("Partial", result.State);
+        Assert.IsTrue(result.Batch!.Results.Skip(4).All(r => r.State == "Skipped"));
+
+        var busy = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), _ => throw new AssertFailedException(),
+            _ => { }, new Updates(), () => true, () => new(false, true), false, default);
+        calls.Clear();
+        result = await RefreshBatch.FinishAsync(busy, selected, action =>
+        {
+            calls.Add(action); return Task.FromResult(new RefreshEffect(action, "Completed"));
+        }, new Updates(), default);
+        CollectionAssert.AreEqual(new[] { RefreshAction.Account, RefreshAction.Thumbnails, RefreshAction.DirectX, RefreshAction.Recent }, calls);
+        Assert.AreEqual("Partial", result.State);
+        Assert.IsTrue(result.Batch!.Results.Single(r => r.Action == RefreshAction.Ip).State == "Skipped");
+    }
+
+    [TestMethod]
+    public async Task AuthenticatedDnsExitCanHandOffButNeverClaimSuccessOrReplay()
+    {
+        var initial = WindowsRefreshPlan.Attach(VerifiedCore(), new(true, true, true));
+        var helper = await WindowsRefreshPlan.RunPhaseAsync(initial, true, task =>
+        {
+            Assert.AreEqual(WindowsRepairTask.FlushDns, task);
+            return Task.FromResult(WindowsRepair.Interpret(task, 0, "Unknown locale"));
+        }, _ => { }, new Updates(), () => true, Idle, default, independentUserTools: true);
+        Assert.AreEqual("Running", helper.State);
+        var user = await WindowsRefreshPlan.RunPhaseAsync(helper, false, task =>
+        {
+            Assert.IsTrue(WindowsOptionalRepairs.StandardUser(task));
+            return Task.FromResult(WindowsRepair.Interpret(task, 0, "local"));
+        }, _ => { }, new Updates(), () => true, Idle, default, independentUserTools: true);
+        Assert.AreEqual("Partial", user.State);
+        Assert.IsTrue(user.Followthrough!.Tools is [{ State: "Unverified" }, { State: "NeedsCheck" }, { State: "Read" }]);
+        var done = await RefreshBatch.FinishAsync(user, new(), action => Task.FromResult(new RefreshEffect(action, "Completed")), new Updates(), default);
+        Assert.HasCount(2, done.Batch!.Results);
+        Assert.AreEqual("Partial", done.State);
+    }
+
+    [TestMethod]
+    public void DepthScopeIsOneShotAndDoesNotExposeSystemDetails()
+    {
+        Assert.AreEqual("Completed", WindowsRepair.Interpret(WindowsRepairTask.VerifyFiles, 0,
+            "Bảo vệ tài nguyên Windows không tìm thấy bất kỳ vi phạm tính toàn vẹn nào.").State);
+        Assert.AreEqual("Unverified", WindowsRepair.Interpret(WindowsRepairTask.VerifyFiles, 0, "unknown").State);
+        Assert.AreEqual("Partial", WindowsRepair.Interpret(WindowsRepairTask.FlushDns, 0, "Đã xóa thành công bộ nhớ đệm phân giải DNS.").State);
+        Assert.AreEqual("NotNeeded", WindowsRepair.Interpret(WindowsRepairTask.ScheduleCheck, 0, "NX:NOT_NEEDED").State);
+        Assert.IsTrue(WindowsRepair.Interpret(WindowsRepairTask.ScheduleCheck, 0, "NX:SCHEDULED").Restart);
+        Assert.IsFalse(WindowsRepair.Interpret(WindowsRepairTask.RecoverUpdate, 0, "NX:SCHEDULED").Restart);
+        var recovery = WindowsRepair.Command(WindowsRepairTask.RecoverUpdate).Arguments.Last();
+        int evidence = recovery.IndexOf("$event.Id -ne 31", StringComparison.Ordinal);
+        int agent = recovery.IndexOf("New-Object -ComObject Microsoft.Update.Session", StringComparison.Ordinal);
+        Assert.IsTrue(evidence >= 0 && agent > evidence && recovery.IndexOf("$service.Start()", StringComparison.Ordinal) > agent);
+        Assert.IsTrue(WindowsRepair.Command(WindowsRepairTask.OnlineScan).Arguments is ["/scan"]);
+        Assert.IsFalse(new RefreshOptions(Schedule: true).Actions().Contains(RefreshAction.Schedule));
+        var codes = RefreshChecks.LogEvidence(@"[SR] Cannot repair user-private.txt 0x800f081f");
+        StringAssert.Contains(codes, "0x800f081f");
+        Assert.IsFalse(codes.Contains("private", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task FixedCachesOnlyDeleteEligibleOwnedFilesAndRetainDocuments()
+    {
+        foreach (var (source, action, relative) in new[]
+        {
+            (CleanupSources.Thumbnails, RefreshAction.Thumbnails, "thumbcache_16.db"),
+            (CleanupSources.DirectX, RefreshAction.DirectX, "16.cache"),
+            (CleanupSources.CrashDumps, RefreshAction.Dumps, "app.dmp"),
+            (CleanupSources.Reports, RefreshAction.Reports, @"AppCrash_owned\Report.wer")
+        })
+        {
+            var root = SafeCleanerTests.CreateFixture();
+            var ledger = SafeCleanerTests.CreateFixture();
+            try
+            {
+                var path = Path.Combine(root, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "owned");
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddDays(-40));
+                var other = Path.Combine(root, "personal.txt");
+                File.WriteAllText(other, "keep");
+                File.SetLastWriteTimeUtc(other, DateTime.UtcNow.AddDays(-40));
+                Assert.IsFalse(RefreshBatch.Include(new(source, relative, 5, DateTimeOffset.UtcNow), true, DateTimeOffset.UtcNow));
+                var row = new CleanupGroup(CleanupKind.UserTemp, "owned", "", "", () => false);
+                row.ScanCursors.Add(new(source, root, true));
+                var result = await MaintenanceViewModel.ProcessRefreshFilesAsync(action, row, true, false, new Updates(), _ => root, ledger, default);
+                Assert.AreEqual(1L, result.Deleted, result.Describe());
+                Assert.IsFalse(File.Exists(path));
+                Assert.IsTrue(File.Exists(other));
+            }
+            finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+        }
+    }
+
+    [TestMethod]
+    public async Task WorkerWaitCanBeCancelledBeforeAnyTool()
+    {
+        using var stop = new CancellationTokenSource();
+        var result = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), _ => throw new AssertFailedException(), _ => { },
+            new Updates(), () => true, () => new(false, true), false, stop.Token, true, step =>
+            {
+                Assert.AreEqual(0, step);
+                stop.Cancel(); return Task.CompletedTask;
+            });
+        Assert.AreEqual("Cancelled", result.State);
+        Assert.IsFalse(result.RepairAttempted);
+    }
+
+    [TestMethod]
+    public void FullScopeRoundtripRetainsAllTaskStatesWithoutPaths()
+    {
+        var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var core = VerifiedCore();
+            var actions = Enum.GetValues<RefreshAction>();
+            RefreshBatch.Record(ledger, core.Operation, actions, null);
+            RefreshBatch.Record(ledger, core.Operation, actions, new(actions.Select(action =>
+                new RefreshEffect(action, "Partial", 1, 12345678901, 1000, 123, Reason: "sensitive")).ToArray()));
+            var saved = RefreshBatch.Reopen(ledger, core);
+            Assert.HasCount(actions.Length, saved.Batch!.Results);
+            Assert.IsTrue(saved.Batch.Results.All(row => row.Reason.Length == 0));
+            Assert.AreEqual("Partial", saved.State);
+        }
+        finally { SafeCleanerTests.RemoveFixture(ledger); }
     }
 
     private sealed class Updates : IProgress<RefreshProgress> { public void Report(RefreshProgress value) { } }

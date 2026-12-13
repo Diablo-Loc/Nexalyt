@@ -33,6 +33,13 @@ public sealed class WindowsRefreshViewTests
                     Assert.IsTrue(view.AllTempChoice.IsChecked == false && view.BinChoice.IsChecked == false && view.RecentChoice.IsChecked == false);
                     Assert.IsTrue(view.IpChoice.IsChecked == false && view.WinsockChoice.IsChecked == false && view.GroupPolicyChoice.IsChecked == false);
                     Assert.IsTrue(view.IpChoice.ActualHeight > 0);
+                    Assert.IsTrue(view.ScheduleChoice.IsChecked == false && view.UpdateRepairChoice.IsChecked == false &&
+                        view.OtherBinsChoice.IsChecked == false && view.ReportsChoice.IsChecked == false && view.OnlineScanChoice.IsChecked == false);
+                    view.Model.Schedule = true;
+                    Assert.IsTrue(view.Model.OnlineScan && !view.Model.Volume);
+                    view.Model.Volume = true;
+                    Assert.IsFalse(view.Model.OnlineScan || view.Model.Schedule);
+                    view.Model.Volume = false;
                     view.PlanBack.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                     view.CloseDetailsButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
                     view.UpdateLayout();

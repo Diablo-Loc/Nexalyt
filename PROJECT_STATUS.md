@@ -1,5 +1,27 @@
 # Nexalyt — current progress
 
+## Refresh Windows · private 1.0.3-rc.1 · 2026-12-13
+
+This entry supersedes the 12 December scope table below. One explicit run
+uses the protected DISM, SFC and component workflow, DNS flush and aged Temp
+in the verified account and Windows locations. Additional scope stays off by
+default. Elevated tools can require individual Windows approvals. A blocked
+preflight does not silently convert the next repair to verification only.
+
+Added before/after checks, optional cache and report cleanup, conditional
+Update recovery, online NTFS scan, explicit dirty-volume scheduling and
+additional fixed-drive bins. The activity view distinguishes the current
+tool, delayed output, omitted tasks, partial results and restart requests.
+The stop request is cooperative between tools. See
+[the maintenance plan](docs/plans/maintenance-in-app-20261203.md) for the
+exact prerequisites. Private package only. No live Windows servicing, real
+cleanup, restart, interactive UAC, installation or publication in this review.
+
+Safe Release review passed 1,845 regular and 3 recovery cases plus 27
+packaging checks. After gating agent creation on Update event evidence
+and service status, Release rebuilt cleanly and all 142 targeted tests
+passed. The fixed scripts were parsed without executing them.
+
 ## Windows Refresh integration · 2026-12-12 · local development only
 
 One explicit run starts the existing authenticated Windows integrity workflow.

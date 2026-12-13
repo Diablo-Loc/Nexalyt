@@ -1,5 +1,35 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Refresh Windows · 2026-12-13 · private trial
+
+- Recheck servicing contention for up to a minute. Keep restart, identity,
+  free-space, held-file, scope, cancellation, IPC and encrypted journal guards.
+  A failed handoff never authorizes independent cleanup. Only the narrow
+  account actions can proceed after specific non-mutating check failures.
+- Keep conditional DISM/SFC repair and verification. Project only selected
+  error markers from bounded recent CBS/DISM tails when readable. Context
+  includes space, gateway/DNS presence, service state and Windows Update
+  events. These observations cannot establish connectivity or root cause.
+- Scope adds aged thumbnail and DirectX caches, archived account WER
+  reports, crash dumps and separate other fixed-volume recycle bins. All
+  Temp still requires explicit selection. Never follow a shortcut or
+  reparse point, or elevate account deletion. Retain inaccessible items.
+- Update recovery requires the latest matching download error within seven
+  days, service and installer checks. Start stopped eligible BITS and
+  wuauserv only, check Delivery Optimization, clear eligible cache and
+  search again. No forced service stop, install or store directory removal.
+- Online scan replaces read-only CHKDSK if selected. A separate scheduling
+  request additionally requires the scan result, fixed NTFS system volume,
+  dirty bit and default BootExecute. Never issue a restart. Network resets,
+  policy changes, Store and history actions remain explicit choices.
+- Show live steps, delayed-output warning and bounded evidence. Request
+  stop after 90 minutes, allowing the current servicing tool to exit safely.
+  This is not a hard termination deadline. Independent tools may ask for UAC.
+  Fixture coverage includes nested owned files, held items, interrupted
+  work, partial results, scope validation, reboot paths and UI state.
+  Real servicing, actual file cleanup outside fixtures, UAC and interactive
+  display remain unverified. No installed or published build changed.
+
 ## Manual Temp review and refresh handoff · 2026-12-12
 
 - Stable 1.0.2 honors TEMP explicitly even when TMP differs. Manual review

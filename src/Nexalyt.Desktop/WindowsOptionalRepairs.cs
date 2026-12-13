@@ -33,7 +33,9 @@ internal static class WindowsOptionalRepairs
             { NextStep = "Giữ mã lỗi và đọc kết quả. Không tự đổi quyền, chính sách, cấu hình mạng hoặc chạy lại liên tục." }; }
         if (task == WindowsRepairTask.FlushDns)
         {
-            var known = output.Contains("Successfully flushed the DNS Resolver Cache", StringComparison.OrdinalIgnoreCase);
+            var known = output.Contains("Successfully flushed the DNS Resolver Cache", StringComparison.OrdinalIgnoreCase) ||
+                output.Contains("đã xóa thành công bộ nhớ đệm phân giải DNS", StringComparison.OrdinalIgnoreCase) ||
+                output.Contains("đã xóa thành công bộ đệm ẩn của trình phân giải DNS", StringComparison.OrdinalIgnoreCase);
             return new(known ? "Partial" : "Unverified", known ? "Windows báo đã làm mới cache DNS; kết nối còn cần kiểm tra lại." : "Công cụ DNS đã kết thúc; chưa diễn giải chắc chắn kết quả.", code, false, output)
             { NextStep = "Thử lại đúng website từng lỗi. Không coi tác vụ DNS là bằng chứng tăng tốc Internet; không tự reset TCP/IP hoặc Winsock." };
         }

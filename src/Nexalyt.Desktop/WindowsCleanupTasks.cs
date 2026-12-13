@@ -7,9 +7,81 @@ namespace Nexalyt.Desktop;
 internal sealed record WindowsServicingState(bool RestartRequired, bool ActiveTask);
 
 // Fixed in-app tasks reuse the authenticated WindowsRepair helper and its journal.
-// No shell input, caller paths, service stops, registry writes, ResetBase or direct cache deletion.
+// No user-supplied commands, service stops, ResetBase or direct directory deletion.
 internal static class WindowsCleanupTasks
 {
+    // Fixed Windows components only. No text, path, service or argument from the UI.
+    private const string ScriptHeader = """
+        $ErrorActionPreference='Stop'
+        $ProgressPreference='SilentlyContinue'
+        [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
+        $sys=[Environment]::SystemDirectory
+        $env:PSModulePath=[IO.Path]::Combine($sys,'WindowsPowerShell\v1.0\Modules')
+        """;
+    private const string BootCheck = """
+        $drive=[IO.Path]::GetPathRoot($sys).Substring(0,2)
+        if($drive -notmatch '^[A-Z]:$'){throw 'Drive'}
+        $v=Get-CimInstance -ClassName Win32_Volume -Filter "DriveLetter='$drive'" -OperationTimeoutSec 15
+        if($null -eq $v -or $v.FileSystem -ne 'NTFS' -or $v.DriveType -ne 3 -or $null -eq $v.DirtyBitSet){throw 'Volume'}
+        if(!$v.DirtyBitSet){'NX:NOT_NEEDED';exit 0}
+        $boot=[Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager','BootExecute',$null)
+        if(@($boot).Count -ne 1 -or @($boot)[0] -ne 'autocheck autochk *'){'NX:BLOCKED';exit 0}
+        & ([IO.Path]::Combine($sys,'chkntfs.exe')) /c $drive | Out-Null
+        if($LASTEXITCODE -ne 0){throw 'Schedule'}
+        'NX:SCHEDULED'
+        """;
+    private const string UpdateRecovery = """
+        $xpath="*[System[Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and (EventID=31 or EventID=19 or EventID=41) and TimeCreated[timediff(@SystemTime) <= 604800000]]]"
+        $query=[System.Diagnostics.Eventing.Reader.EventLogQuery]::new('System',[System.Diagnostics.Eventing.Reader.PathType]::LogName,$xpath)
+        $query.ReverseDirection=$true
+        $reader=[System.Diagnostics.Eventing.Reader.EventLogReader]::new($query)
+        try{$event=$reader.ReadEvent()}finally{$reader.Dispose()}
+        if($null -eq $event -or $event.Id -ne 31 -or $event.TimeCreated -gt (Get-Date)){'NX:NOT_NEEDED';exit 0}
+        $services=@(Get-Service -Name 'BITS','wuauserv')
+        if($services.Count -ne 2 -or @($services | Where-Object {$_.StartType -eq 'Disabled' -or $_.Status -notin @('Running','Stopped')}).Count){'NX:BLOCKED';exit 0}
+        $session=New-Object -ComObject Microsoft.Update.Session
+        $installer=$session.CreateUpdateInstaller()
+        if($installer.IsBusy -or $installer.RebootRequiredBeforeInstallation){'NX:BLOCKED';exit 0}
+        foreach($service in $services){
+            if($service.Status -eq 'Stopped'){
+                $service.Start()
+                $service.WaitForStatus('Running',[TimeSpan]::FromSeconds(20))
+            }
+        }
+        $module=[IO.Path]::Combine($sys,'WindowsPowerShell\v1.0\Modules\DeliveryOptimization\DeliveryOptimization.psd1')
+        Import-Module -Name $module -ErrorAction Stop
+        $items=@(DeliveryOptimization\Get-DeliveryOptimizationStatus -ErrorAction Stop)
+        if($installer.IsBusy -or $installer.RebootRequiredBeforeInstallation -or $items.Count -gt 5000 -or @($items | Where-Object { [string]$_.Status -notin @('Complete','Caching') }).Count){'NX:STARTED';exit 0}
+        DeliveryOptimization\Delete-DeliveryOptimizationCache -Force -ErrorAction Stop
+        $searcher=$session.CreateUpdateSearcher()
+        $searcher.Online=$true
+        $result=$searcher.Search('IsInstalled=0 and IsHidden=0')
+        if($result.ResultCode -eq 2){'NX:RESCANNED'}else{'NX:CHECK_AGAIN'}
+        """;
+    internal static (string File, string[] Arguments) FixedScript(WindowsRepairTask task) =>
+        (@"WindowsPowerShell\v1.0\powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command",
+            ScriptHeader + "\n" + (task switch
+            {
+                WindowsRepairTask.ScheduleCheck => BootCheck,
+                WindowsRepairTask.RecoverUpdate => UpdateRecovery,
+                _ => throw new ArgumentOutOfRangeException(nameof(task))
+            })]);
+
+    internal static RepairResult InterpretFixed(WindowsRepairTask task, int code, string output)
+    {
+        if (code != 0) { return new("Failed", "Công cụ báo lỗi. Kiểm tra lại trước khi chạy tiếp.", code, false, ""); }
+        return (task, output.Trim()) switch
+        {
+            (_, "NX:NOT_NEEDED") => new("NotNeeded", task == WindowsRepairTask.ScheduleCheck ? "Windows không đánh dấu ổ cần sửa." : "Không có lỗi tải gần đây đủ điều kiện.", code, false, ""),
+            (_, "NX:BLOCKED") => new("Blocked", "Windows đang bận hoặc điều kiện an toàn chưa đạt.", code, false, ""),
+            (WindowsRepairTask.ScheduleCheck, "NX:SCHEDULED") => new("Partial", "Đã gửi yêu cầu kiểm tra khi khởi động. Xem Wininit sau khi khởi động lại.", code, true, ""),
+            (WindowsRepairTask.RecoverUpdate, "NX:RESCANNED") => new("Partial", "Quét Windows Update thành công. Thử lại bản cập nhật từng lỗi.", code, false, ""),
+            (WindowsRepairTask.RecoverUpdate, "NX:CHECK_AGAIN") => new("Partial", "Đã yêu cầu dọn cache. Quét lại Windows Update chưa thành công.", code, false, ""),
+            (WindowsRepairTask.RecoverUpdate, "NX:STARTED") => new("Blocked", "Đã kiểm tra dịch vụ. Cache đang bận, chưa dọn.", code, false, ""),
+            _ => new("Unverified", "Chưa xác minh được kết quả.", code, false, "")
+        };
+    }
+
     internal static bool IsTask(WindowsRepairTask task) => task is WindowsRepairTask.AnalyzeComponents or WindowsRepairTask.CleanComponents or WindowsRepairTask.AnalyzeDelivery or WindowsRepairTask.CleanDelivery;
     internal static string ModulePath => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules\DeliveryOptimization\DeliveryOptimization.psd1");
     internal static (string File, string[] Arguments) Command(WindowsRepairTask task) => task switch
@@ -83,7 +155,17 @@ internal static class WindowsCleanupTasks
         using var reboot = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending");
         using var update = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired");
         if (reboot is not null || update is not null) { return new(true, false); }
-        foreach (var name in new[] { "TiWorker", "MoUsoCoreWorker", "msiexec" })
+        // The installer process can remain resident long after its execute sequence.
+        // Never acquire or create the system mutex. An inaccessible marker is a busy signal.
+        using var installation = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\InProgress");
+        if (installation is not null) { return new(false, true); }
+        try
+        {
+            if (Mutex.TryOpenExisting(@"Global\_MSIExecute", out var executing))
+            { executing.Dispose(); return new(false, true); }
+        }
+        catch (UnauthorizedAccessException) { return new(false, true); }
+        foreach (var name in new[] { "TiWorker", "MoUsoCoreWorker" })
         {
             var processes = Process.GetProcessesByName(name);
             try { if (processes.Length > 0) { return new(false, true); } }

@@ -19,6 +19,7 @@ internal sealed record RefreshProgress(int Step, string State, string Detail, Wi
 internal sealed record RefreshResult(Guid Operation, string State, bool RestartRequired, bool RepairAttempted, IReadOnlyList<RefreshProgress> Steps)
 {
     [System.Text.Json.Serialization.JsonIgnore] internal RefreshBatchReport? Batch { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore] internal bool BatchJournalFailed { get; init; }
     public bool VerificationOnly { get; init; }
     public bool RecoverySuggested { get; init; }
     public RefreshMaintenance? Maintenance { get; init; }
@@ -373,7 +374,7 @@ internal static class WindowsRefresh
                     WindowsOptionalRepairs.AssertStandardContext(task); WindowsRepair.AssertInstalled(exe);
                     return WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
                 }, value => Save(journal, value), progress, () => !token.IsCancellationRequested,
-                    WindowsCleanupTasks.ReadServicingState, token);
+                    WindowsCleanupTasks.ReadServicingState, token, independentUserTools: true);
             }
             return result;
         }
@@ -504,7 +505,13 @@ internal static class WindowsRefresh
             }
             void SaveCore(RefreshResult value) => Save(journal, plan is null ? value : WindowsRefreshPlan.Attach(value, plan));
             var result = maintenance ? await WindowsRefreshMaintenance.RunAsync(operation, Tool, SaveCore, progress,
-                () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, WindowsCleanupTasks.ReadServicingState, verifyOnly, interrupted.Token) :
+                () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, WindowsCleanupTasks.ReadServicingState, verifyOnly, interrupted.Token, waitForWorkers: true,
+                onWaiting: async step =>
+                {
+                    foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); }
+                    updates.Clear();
+                    await Send(new("RefreshProgress", "", Progress: new(step, "Running", "WaitingForServicing")));
+                }) :
                 await RunCoreAsync(operation, Tool, SaveCore, progress,
                 () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, verifyOnly, interrupted.Token);
             if (plan is not null)
@@ -518,7 +525,7 @@ internal static class WindowsRefresh
                     if (!connected || interrupted.IsCancellationRequested || parent.HasExited) { throw new OperationCanceledException(); }
                     return await WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
                 }, value => Save(journal, value), progress, () => connected && !interrupted.IsCancellationRequested && !parent.HasExited,
-                    WindowsCleanupTasks.ReadServicingState, interrupted.Token);
+                    WindowsCleanupTasks.ReadServicingState, interrupted.Token, independentUserTools: true);
             }
             foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); }
             await Send(new("RefreshResult", "", Refresh: result));

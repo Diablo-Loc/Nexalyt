@@ -9,7 +9,7 @@ using System.Text.Json;
 
 namespace Nexalyt.Desktop;
 
-internal enum WindowsRepairTask { CheckHealth, ScanHealth, RestoreHealth, VerifyFiles, RepairFiles, AnalyzeComponents, CleanComponents, AnalyzeDelivery, CleanDelivery, FlushDns, ResetStoreCache, UserPolicyReport, CheckSystemVolume, ApplyPolicies, ResetIp, ResetWinsock }
+internal enum WindowsRepairTask { CheckHealth, ScanHealth, RestoreHealth, VerifyFiles, RepairFiles, AnalyzeComponents, CleanComponents, AnalyzeDelivery, CleanDelivery, FlushDns, ResetStoreCache, UserPolicyReport, CheckSystemVolume, ApplyPolicies, ResetIp, ResetWinsock, OnlineScan, ScheduleCheck, RecoverUpdate }
 internal sealed record RepairChoice(WindowsRepairTask Task, string Name, bool Changes, string Description);
 internal sealed record RepairResult(string State, string Summary, int ExitCode, bool Restart, string Output)
 {
@@ -30,7 +30,9 @@ internal static class WindowsRepair
     ];
     internal static (string File, string[] Arguments) Command(WindowsRepairTask task) => task switch
     {
-        // System32 is the fixed working directory. No caller supplied volume, shell, scheduling or reboot flags.
+        // System32 is the fixed working directory. No caller-supplied path or command.
+        WindowsRepairTask.OnlineScan => ("chkdsk.exe", ["/scan"]),
+        WindowsRepairTask.ScheduleCheck or WindowsRepairTask.RecoverUpdate => WindowsCleanupTasks.FixedScript(task),
         WindowsRepairTask.CheckSystemVolume => ("chkdsk.exe", []),
         WindowsRepairTask.ApplyPolicies => ("gpupdate.exe", ["/force", "/wait:600"]),
         WindowsRepairTask.ResetIp => ("netsh.exe", ["int", "ip", "reset"]),
@@ -49,6 +51,13 @@ internal static class WindowsRepair
         if (BundleTool(task))
         {
             // Do not return or persist network settings, policy identifiers or file names.
+            if (task is WindowsRepairTask.ScheduleCheck or WindowsRepairTask.RecoverUpdate)
+            { return WindowsCleanupTasks.InterpretFixed(task, code, output); }
+            if (task == WindowsRepairTask.OnlineScan)
+            {
+                return new(code == 0 ? "Completed" : code is 1 or 2 ? "Partial" : "Failed",
+                    code == 0 ? "CHKDSK /scan · không phát hiện lỗi." : "Xem kết quả CHKDSK và kiểm tra lại ổ Windows.", code, false, "");
+            }
             var ok = code == 0;
             var network = task is WindowsRepairTask.ResetIp or WindowsRepairTask.ResetWinsock;
             var state = !ok ? "Failed" : task == WindowsRepairTask.CheckSystemVolume ? "Completed" : "Partial";
@@ -86,18 +95,19 @@ internal static class WindowsRepair
         { return Result("Partial", "Windows báo kho thành phần không thể sửa bằng lượt kiểm tra này.", "Sao lưu dữ liệu cần thiết; đối chiếu nguồn sửa chữa chính thức hoặc nhờ hỗ trợ. Không tự lặp RestoreHealth hay reset Windows.", RepairEvidence.NonRepairable); }
         if (!sfc && Has("component store is repairable"))
         { return Result("Partial", "Windows đã ghi nhận hỏng kho thành phần có thể sửa.", "Có thể chọn RestoreHealth sau khi đọc cảnh báo và xác nhận riêng; sau sửa cần chạy ScanHealth rồi đối chiếu triệu chứng.", RepairEvidence.Repairable); }
-        if (sfc && (Has("found corrupt files but was unable") || Has("found integrity violations")))
+        if (sfc && (Has("found corrupt files but was unable") || Has("found integrity violations") || Has("đã tìm thấy vi phạm tính toàn vẹn") || Has("đã phát hiện vi phạm tính toàn vẹn")))
         { return Result("Partial", "SFC phát hiện vấn đề; chưa xác nhận đã sửa hết.", "Kiểm tra ảnh Windows bằng DISM; chỉ chọn sửa chữa sau xác nhận. Giữ CBS.log để đối chiếu tệp lỗi; sau đó chạy SFC kiểm tra lại.", RepairEvidence.Violations); }
-        if (task == WindowsRepairTask.RestoreHealth && Has("The restore operation completed successfully.") || task == WindowsRepairTask.RepairFiles && Has("successfully repaired them"))
+        if (task == WindowsRepairTask.RestoreHealth && Has("The restore operation completed successfully.") || task == WindowsRepairTask.RepairFiles && (Has("successfully repaired them") || Has("đã sửa chữa thành công") || Has("đã sửa thành công")))
         { return Result("Partial", "Windows báo đã sửa; hiệu quả còn cần kiểm chứng.", "Chọn ScanHealth hoặc SFC chỉ kiểm tra, rồi thử lại thao tác từng gây lỗi. Không coi thông báo sửa xong là bằng chứng mọi lỗi đã hết.", RepairEvidence.RepairReported); }
-        if (!sfc && Has("No component store corruption detected.") || sfc && Has("Windows Resource Protection did not find any integrity violations."))
+        if (!sfc && Has("No component store corruption detected.") || sfc && (Has("Windows Resource Protection did not find any integrity violations.") || Has("không tìm thấy bất kỳ vi phạm tính toàn vẹn nào") || Has("không tìm thấy vi phạm tính toàn vẹn nào") || Has("không phát hiện bất kỳ vi phạm tính toàn vẹn nào")))
         { return Result("Completed", "Windows không ghi nhận hỏng trong phạm vi kiểm tra này; không kết luận toàn bộ máy không có lỗi.", task == WindowsRepairTask.CheckHealth ? "CheckHealth chỉ đọc trạng thái đã ghi nhận. Nếu vẫn có lỗi, chọn ScanHealth để quét sâu hơn; không cần sửa khi chưa có căn cứ." : "Nếu triệu chứng vẫn còn, đối chiếu Diagnostics và ứng dụng liên quan. Kết quả này không loại trừ mọi lỗi driver/phần cứng/ứng dụng.", RepairEvidence.Healthy); }
         return Result("Unverified", "Công cụ đã kết thúc nhưng chưa diễn giải chắc chắn kết quả (có thể do ngôn ngữ).", "Giữ output và mã thoát gốc; đối chiếu tài liệu công cụ trước bước tiếp theo. Không suy ra thành công từ mã thoát.");
     }
     internal sealed record Wire(string Kind, string Text, RepairResult? Result = null, RefreshProgress? Progress = null, RefreshResult? Refresh = null);
     internal static Task<RefreshResult> RunRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) => WindowsRefresh.RunTransportAsync(progress, token);
     internal static bool BundleTool(WindowsRepairTask task) => task is WindowsRepairTask.CheckSystemVolume or
-        WindowsRepairTask.ApplyPolicies or WindowsRepairTask.ResetIp or WindowsRepairTask.ResetWinsock;
+        WindowsRepairTask.ApplyPolicies or WindowsRepairTask.ResetIp or WindowsRepairTask.ResetWinsock or
+        WindowsRepairTask.OnlineScan or WindowsRepairTask.ScheduleCheck or WindowsRepairTask.RecoverUpdate;
     internal static Task<RepairResult> RunAsync(WindowsRepairTask task, IProgress<string> progress) => RunAsync(task, progress, default);
     internal static async Task<RepairResult> RunAsync(WindowsRepairTask task, IProgress<string> progress, CancellationToken token)
     {
@@ -213,13 +223,17 @@ internal static class WindowsRepair
     }
     private static async Task<RepairResult> RunToolAsync(WindowsRepairTask task, (string File, string[] Arguments) command, Func<string, Task> report)
     {
+        if (task == WindowsRepairTask.RecoverUpdate) { WindowsCleanupTasks.VerifySource(WindowsRepairTask.CleanDelivery); }
+        if (task == WindowsRepairTask.ScheduleCheck) { ProtectedPath(Path.Combine(Environment.SystemDirectory, "chkntfs.exe"), false); }
+        if (task == WindowsRepairTask.OnlineScan && new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!).DriveFormat != "NTFS")
+        { return new("Blocked", "CHKDSK /scan cần NTFS.", -1, false, ""); }
         var path = Path.Combine(Environment.SystemDirectory, command.File);
         ProtectedPath(path, false);
         using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { throw new IOException("WindowsToolReparseRejected"); }
         var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory, RedirectStandardOutput = true, RedirectStandardError = true };
         if (command.File == "sfc.exe") { start.StandardOutputEncoding = Encoding.Unicode; start.StandardErrorEncoding = Encoding.Unicode; }
-        if (task is WindowsRepairTask.AnalyzeDelivery or WindowsRepairTask.CleanDelivery)
+        if (task is WindowsRepairTask.AnalyzeDelivery or WindowsRepairTask.CleanDelivery or WindowsRepairTask.ScheduleCheck or WindowsRepairTask.RecoverUpdate)
         {
             start.StandardOutputEncoding = Encoding.UTF8; start.StandardErrorEncoding = Encoding.UTF8;
             start.Environment["PSModulePath"] = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");

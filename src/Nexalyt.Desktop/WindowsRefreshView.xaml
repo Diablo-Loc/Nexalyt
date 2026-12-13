@@ -145,10 +145,20 @@
       <CheckBox x:Name="TempChoice" IsChecked="{Binding Temp, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="TempLabel" FontSize="13"/></CheckBox>
       <TextBlock x:Name="AllTempSection" Foreground="#F7BD70" FontWeight="SemiBold" FontSize="13" Margin="0,12,0,3"/>
       <CheckBox x:Name="AllTempChoice" IsChecked="{Binding AllTemp, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="AllTempLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="ThumbnailsChoice" IsChecked="{Binding Thumbnails, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="ThumbnailsLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="DirectXChoice" IsChecked="{Binding DirectX, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="DirectXLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="ReportsChoice" IsChecked="{Binding Reports, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="ReportsLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="DumpsChoice" IsChecked="{Binding Dumps, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="DumpsLabel" FontSize="13"/></CheckBox>
       <CheckBox x:Name="RecentChoice" IsChecked="{Binding Recent, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="RecentLabel" FontSize="13"/></CheckBox>
       <CheckBox x:Name="BinChoice" IsChecked="{Binding Bin, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="BinLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="OtherBinsChoice" IsChecked="{Binding OtherBins, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="OtherBinsLabel" FontSize="13"/></CheckBox>
+      <TextBlock x:Name="UpdateSection" Foreground="#72DED1" FontWeight="SemiBold" Margin="0,12,0,3"/>
+      <CheckBox x:Name="UpdateRepairChoice" IsChecked="{Binding UpdateRepair, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="UpdateRepairLabel" FontSize="13"/></CheckBox>
       <CheckBox x:Name="DeliveryChoice" IsChecked="{Binding Delivery, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="DeliveryLabel" FontSize="13"/></CheckBox>
       <CheckBox x:Name="VolumeChoice" IsChecked="{Binding Volume, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="VolumeLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="OnlineScanChoice" IsChecked="{Binding OnlineScan, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="OnlineScanLabel" FontSize="13"/></CheckBox>
+      <CheckBox x:Name="ScheduleChoice" IsChecked="{Binding Schedule, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="ScheduleLabel" FontSize="13"/></CheckBox>
+      <TextBlock x:Name="ConnectionSection" Foreground="#F7BD70" FontWeight="SemiBold" Margin="0,12,0,3"/>
       <CheckBox x:Name="GroupPolicyChoice" IsChecked="{Binding GroupPolicy, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="GroupPolicyLabel" FontSize="13"/></CheckBox>
       <CheckBox x:Name="WinsockChoice" IsChecked="{Binding Winsock, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="WinsockLabel" FontSize="13"/></CheckBox>
       <CheckBox x:Name="IpChoice" IsChecked="{Binding Ip, Mode=TwoWay}" Margin="0,5" Foreground="#EDF2FA"><TextBlock x:Name="IpLabel" FontSize="13"/></CheckBox>

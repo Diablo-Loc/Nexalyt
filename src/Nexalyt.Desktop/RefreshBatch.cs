@@ -1,5 +1,7 @@
 using System.IO;
 using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
+using System.Net.NetworkInformation;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -7,26 +9,50 @@ namespace Nexalyt.Desktop;
 
 // These choices stay in the standard UI process. No serialized receipt grants cleanup authority.
 internal sealed record RefreshOptions(bool Temp = true, bool AllTemp = false, bool Recent = false, bool Bin = false,
-    bool Delivery = false, bool Volume = false, bool GroupPolicy = false, bool Winsock = false, bool Ip = false)
+    bool Delivery = false, bool Volume = false, bool GroupPolicy = false, bool Winsock = false, bool Ip = false,
+    bool Thumbnails = false,
+    bool DirectX = false,
+    bool Reports = false,
+    bool Dumps = false,
+    bool OtherBins = false,
+    bool UpdateRepair = false,
+    bool OnlineScan = false,
+    bool Schedule = false)
 {
     internal IEnumerable<RefreshAction> Actions()
     {
-        if (Volume) { yield return RefreshAction.Volume; }
+        if (OnlineScan) { yield return RefreshAction.OnlineScan; }
+        else if (Volume) { yield return RefreshAction.Volume; }
+        if (Schedule && OnlineScan) { yield return RefreshAction.Schedule; }
         if (Temp) { yield return RefreshAction.Account; yield return RefreshAction.SystemTemp; }
+        if (Thumbnails) { yield return RefreshAction.Thumbnails; }
+        if (DirectX) { yield return RefreshAction.DirectX; }
+        if (Reports) { yield return RefreshAction.Reports; }
+        if (Dumps) { yield return RefreshAction.Dumps; }
         if (Recent) { yield return RefreshAction.Recent; }
+        if (UpdateRepair) { yield return RefreshAction.UpdateRepair; }
         if (Delivery) { yield return RefreshAction.Delivery; }
         if (Bin) { yield return RefreshAction.Bin; }
+        if (OtherBins) { yield return RefreshAction.OtherBins; }
         if (GroupPolicy) { yield return RefreshAction.Policy; }
         if (Winsock) { yield return RefreshAction.Winsock; }
         if (Ip) { yield return RefreshAction.Ip; }
     }
 }
-internal enum RefreshAction { Account, SystemTemp, Recent, Delivery, Bin, Volume, Policy, Winsock, Ip }
+internal enum RefreshAction { Account, SystemTemp, Recent, Delivery, Bin, Volume, Policy, Winsock, Ip, Thumbnails, DirectX, Reports, Dumps, OtherBins, UpdateRepair, OnlineScan, Schedule }
 internal sealed record RefreshEffect(RefreshAction Action, string State, long Deleted = 0, long Bytes = 0, long Held = 0,
     int? ExitCode = null, bool Restart = false, string Reason = "")
 {
     internal static string Label(RefreshAction action) => action switch
     {
+        RefreshAction.Thumbnails => WindowsRefreshViewModel.Text("Bộ nhớ đệm ảnh thu nhỏ", "Thumbnail cache"),
+        RefreshAction.DirectX => WindowsRefreshViewModel.Text("Cache DirectX", "DirectX cache"),
+        RefreshAction.Reports => WindowsRefreshViewModel.Text("Báo cáo lỗi", "Error reports"),
+        RefreshAction.Dumps => WindowsRefreshViewModel.Text("Bản kết xuất lỗi", "Crash dumps"),
+        RefreshAction.OtherBins => WindowsRefreshViewModel.Text("Thùng rác ổ khác", "Other Recycle Bins"),
+        RefreshAction.UpdateRepair => WindowsRefreshViewModel.Text("Phục hồi Windows Update", "Windows Update recovery"),
+        RefreshAction.OnlineScan => WindowsRefreshViewModel.Text("CHKDSK /scan", "CHKDSK /scan"),
+        RefreshAction.Schedule => WindowsRefreshViewModel.Text("Kiểm tra khi khởi động", "Boot-time disk check"),
         RefreshAction.Account => WindowsRefreshViewModel.Text("Temp tài khoản", "Account Temp"),
         RefreshAction.SystemTemp => WindowsRefreshViewModel.Text("Temp Windows", "Windows Temp"),
         RefreshAction.Recent => WindowsRefreshViewModel.Text("Lối tắt gần đây", "Recent shortcuts"),
@@ -40,6 +66,7 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
     };
     private string StateText => State switch
     {
+        "NotNeeded" => WindowsRefreshViewModel.Text("Không cần chạy", "Not needed"),
         "Completed" => WindowsRefreshViewModel.Text("Hoàn tất", "Completed"),
         "Partial" => WindowsRefreshViewModel.Text("Một phần", "Partial"),
         "Blocked" => WindowsRefreshViewModel.Text("Bị chặn", "Blocked"),
@@ -50,15 +77,19 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
     };
     internal string Describe() => $"{Label(Action)} · {StateText}" +
         (ExitCode.HasValue ? $" · Exit={ExitCode}" : "") +
-        (Action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent
+        (Action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent or RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Reports or RefreshAction.Dumps
             ? WindowsRefreshViewModel.Text($" · Đã xóa {Deleted:N0} ({MaintenanceInspection.Size(Bytes)}) · Giữ {Held:N0}",
                 $" · Removed {Deleted:N0} ({MaintenanceInspection.Size(Bytes)}) · Kept {Held:N0}") : "") +
         (Reason.Length == 0 ? "" : " · " + Reason);
 }
 internal sealed record RefreshBatchReport(IReadOnlyList<RefreshEffect> Results)
 {
-    internal string Summary => !Results.Any(r => r.Action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent)
-        ? WindowsRefreshViewModel.Text($"Hoàn tất {Results.Count(r => r.State == "Completed")}/{Results.Count} mục", $"Completed {Results.Count(r => r.State == "Completed")}/{Results.Count} tasks")
+    internal string Summary => Counts + " · " + FilesSummary;
+    private string Counts => WindowsRefreshViewModel.Text(
+        $"Đạt {Results.Count(r => r.State is "Completed" or "NotNeeded")}/{Results.Count} · Bỏ qua {Results.Count(r => r.State is "Blocked" or "Skipped")}",
+        $"OK {Results.Count(r => r.State is "Completed" or "NotNeeded")}/{Results.Count} · Skipped {Results.Count(r => r.State is "Blocked" or "Skipped")}");
+    private string FilesSummary => !Results.Any(r => r.Action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent or RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Reports or RefreshAction.Dumps)
+        ? WindowsRefreshViewModel.Text($"Cần xem {Results.Count(r => r.State is not ("Completed" or "NotNeeded" or "Skipped" or "Blocked"))}", $"Review {Results.Count(r => r.State is not ("Completed" or "NotNeeded" or "Skipped" or "Blocked"))}")
         : WindowsRefreshViewModel.Text(
         $"Đã xóa {Results.Sum(r => r.Deleted):N0} mục · {MaintenanceInspection.Size(Results.Sum(r => r.Bytes))} · Giữ {Results.Sum(r => r.Held):N0}",
         $"Removed {Results.Sum(r => r.Deleted):N0} items · {MaintenanceInspection.Size(Results.Sum(r => r.Bytes))} · Kept {Results.Sum(r => r.Held):N0}");
@@ -79,11 +110,11 @@ internal static class RefreshBatch
         if (report is null) { journal.Append("Completed", JsonSerializer.Serialize(actions)); return; }
         // Only fixed codes and counters. In particular no gpresult text, paths, IPs or drive labels.
         var saved = report.Results.Select(r => r with { Reason = "" }).ToArray();
-        journal.Append(saved.All(r => r.State == "Completed") ? "Completed" : "Partial", JsonSerializer.Serialize(saved));
+        journal.Append(saved.All(r => r.State is "Completed" or "NotNeeded") ? "Completed" : "Partial", JsonSerializer.Serialize(saved));
     }
     internal static RefreshResult Reopen(string root, RefreshResult core)
     {
-        if (core.VerificationOnly || core.Maintenance?.State is not ("Verified" or "NotNeeded") || core.State is not ("Completed" or "Partial")) { return core; }
+        if (core.VerificationOnly || core.State is "Running" or "Cancelled") { return core; }
         string Read(bool complete)
         {
             var records = MaintenanceJournal.ReadOperation(root, new Guid(Key(core.Operation, complete).AsSpan(0, 16)), complete ? BatchAction : ScopeAction);
@@ -96,7 +127,7 @@ internal static class RefreshBatch
         RefreshEffect[]? saved;
         try { saved = JsonSerializer.Deserialize<RefreshEffect[]>(Read(true)); }
         catch (FileNotFoundException) { return core with { State = "Unverified" }; }
-        if (expected is not { Length: > 0 and <= 9 } || expected.Distinct().Count() != expected.Length ||
+        if (expected is not { Length: > 0 and <= 17 } || expected.Distinct().Count() != expected.Length ||
             saved is null || saved.Length != expected.Length || saved.Where((r, i) => r is null || !Enum.IsDefined(r.Action) || r.Action != expected[i] ||
             r.State is not ("Completed" or "Partial" or "Skipped" or "Failed" or "RecoveryRequired" or "Blocked" or "Cancelled" or "Unverified" or "NotNeeded") ||
             r.Deleted is < 0 or > 1000000000 || r.Bytes is < 0 or > (1L << 58) || r.Held is < 0 or > 1000000000 || r.Reason != "").Any())
@@ -105,33 +136,48 @@ internal static class RefreshBatch
     }
     private static RefreshResult Combine(RefreshResult core, IReadOnlyList<RefreshEffect> results)
     {
-        var restart = results.Any(r => r.Restart);
+        var restart = core.RestartRequired || results.Any(r => r.Restart);
         return core with { Batch = new(results), RestartRequired = restart,
-            State = restart ? "RestartRequired" : results.All(r => r.State == "Completed") ? core.State : "Partial" };
+            State = restart ? "RestartRequired" : core.State != "Completed" || results.All(r => r.State is "Completed" or "NotNeeded") ? core.State : "Partial" };
     }
 
     internal static bool Include(MaintenanceFile file, bool all, DateTimeOffset now) =>
-        file.CanSelect && (file.Group == CleanupSources.RecentLinks ||
+        file.CanSelect && (file.Group is CleanupSources.RecentLinks or CleanupSources.Thumbnails or CleanupSources.DirectX or CleanupSources.CrashDumps or CleanupSources.Reports ||
             SafeCleaner.TempSource(file.Group) && (all || !file.TempFolder &&
                 SafeCleaner.Eligibility("Temp tài khoản", file.Name, file.LastWriteUtc, now).StartsWith("Có thể", StringComparison.Ordinal)));
 
     internal static async Task<RefreshResult> FinishAsync(RefreshResult core, RefreshOptions options,
         Func<RefreshAction, Task<RefreshEffect>> execute, IProgress<RefreshProgress> progress, CancellationToken token, string? journalRoot = null)
     {
-        if (core.VerificationOnly || core.RestartRequired || core.RecoverySuggested ||
-            !(core.State == "Completed" || core.State == "Partial" && core.Followthrough is { WindowsState: "Completed", Reason: "" } follow &&
-                follow.Tools.All(t => t.State is "Completed" or "Read" or "NeedsCheck")) ||
-            core.Maintenance?.State is not ("NotNeeded" or "Verified")) { return core; }
+        // A rejected hand-off, an interrupted repair and a user cancellation never grant a fallback run.
+        var verified = core.Maintenance?.State is "NotNeeded" or "Verified" &&
+            (core.State == "Completed" || core.State == "Partial" && core.Followthrough?.WindowsState == "Completed");
+        var independentOnly = !verified && !core.RepairAttempted && core.Maintenance is { Attempted: false } &&
+            (core is { State: "Partial", Maintenance.State: "Blocked" } ||
+             core is { State: "Failed", Maintenance.State: "Skipped" } && core.Steps.Any(s =>
+                s is { State: "Failed", Task: WindowsRepairTask.VerifyFiles or WindowsRepairTask.ScanHealth } && s.Detail.Contains(" Exit=", StringComparison.Ordinal)) ||
+             core is { State: "Unverified", Maintenance.State: "Skipped" } && core.Steps.Any(s =>
+                s is { State: "Unverified", Task: WindowsRepairTask.VerifyFiles or WindowsRepairTask.ScanHealth } && s.Detail.Contains("Exit=0.", StringComparison.Ordinal)));
+        if (core.VerificationOnly || core.RestartRequired || core.RecoverySuggested || core.Operation == Guid.Empty ||
+            core.Followthrough?.Reason is "Cancelled" or "Disconnected" || !verified && !independentOnly) { return core; }
 
         var results = new List<RefreshEffect>();
         var stopped = false;
+        var networkFailed = false;
         var actions = options.Actions().ToArray();
         if (actions.Length == 0) { return core; }
         if (journalRoot is not null) { Record(journalRoot, core.Operation, actions, null); }
         foreach (var action in actions)
         {
-            if (stopped || token.IsCancellationRequested)
+            if (stopped || token.IsCancellationRequested || independentOnly && !(action == RefreshAction.Account && !options.AllTemp ||
+                action == RefreshAction.Thumbnails || action == RefreshAction.DirectX || action == RefreshAction.Recent))
+            { results.Add(new(action, "Skipped", Reason: WindowsRefreshViewModel.Text("Điều kiện chạy chưa đạt hoặc đã dừng", "Prerequisite unavailable or stopped"))); continue; }
+            if (networkFailed && action == RefreshAction.Ip) { results.Add(new(action, "Skipped")); continue; }
+            if (action == RefreshAction.Schedule && results.LastOrDefault() is not
+                { Action: RefreshAction.OnlineScan, ExitCode: 0 or 1 or 2 or 3, State: "Completed" or "Partial" })
             { results.Add(new(action, "Skipped")); continue; }
+            if (action == RefreshAction.Delivery && results.Any(r => r.Action == RefreshAction.UpdateRepair && r.State == "Partial"))
+            { results.Add(new(action, "NotNeeded", Reason: "Delivery Optimization · Windows Update")); continue; }
             progress.Report(new(3, "Running", $"{results.Count + 1}/{actions.Length} · {RefreshEffect.Label(action)}") { LocalPhase = true });
             try
             {
@@ -139,23 +185,128 @@ internal static class RefreshBatch
                 var result = await execute(action);
                 if (result.Action != action) { throw new IOException("BatchActionMismatch"); }
                 results.Add(result);
-                stopped = result.State is "Cancelled" or "RecoveryRequired" or "Blocked" or "Failed" or "Unverified" ||
+                networkFailed = action == RefreshAction.Winsock && result.ExitCode != 0;
+                stopped = result.State is "Cancelled" or "RecoveryRequired" ||
                     result.Restart && !(action == RefreshAction.Winsock && result.ExitCode == 0);
             }
             catch (OperationCanceledException) { results.Add(new(action, "Cancelled")); stopped = true; }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
                 System.Security.SecurityException or System.ComponentModel.Win32Exception or InvalidOperationException or
                 System.Security.Cryptography.CryptographicException or TimeoutException)
-            { results.Add(new(action, "Unverified", Reason: error.GetType().Name)); stopped = true; }
+            { results.Add(new(action, "Unverified", Reason: error.GetType().Name)); stopped = error is CryptographicException || error.Message.Contains("Journal", StringComparison.OrdinalIgnoreCase) ||
+                action is RefreshAction.Winsock or RefreshAction.Policy or RefreshAction.UpdateRepair or RefreshAction.Schedule or RefreshAction.OnlineScan or RefreshAction.Delivery || error.Message == "BatchActionMismatch"; }
         }
         var final = Combine(core, results);
         if (journalRoot is not null)
         {
             try { Record(journalRoot, core.Operation, actions, final.Batch); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException)
-            { return final with { State = "Unverified" }; }
+            { return final with { State = "Unverified", BatchJournalFailed = true }; }
         }
         return final;
+    }
+}
+
+// Session-only context. No endpoints, service command lines, raw log lines or account names.
+internal static class RefreshChecks
+{
+    private static bool Unavailable(Exception e) => e is IOException or UnauthorizedAccessException or
+        System.Security.SecurityException or InvalidOperationException or ArgumentException or
+        System.ComponentModel.Win32Exception or EventLogException or NotSupportedException;
+    internal static string Snapshot()
+    {
+        var rows = new List<string>();
+        try
+        {
+            var drive = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
+            rows.Add(WindowsRefreshViewModel.Text("Ổ Windows còn trống ", "Windows volume free ") + MaintenanceInspection.Size(drive.AvailableFreeSpace));
+        }
+        catch (Exception e) when (Unavailable(e)) { rows.Add("Windows · ?"); }
+        try
+        {
+            var active = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up &&
+                n.NetworkInterfaceType != NetworkInterfaceType.Loopback).Select(n => n.GetIPProperties()).ToArray();
+            rows.Add(WindowsRefreshViewModel.Text("Mạng cục bộ", "Local adapters") +
+                $" · {active.Length} · Gateway {active.Count(p => p.GatewayAddresses.Count != 0)} · DNS {active.Count(p => p.DnsAddresses.Count != 0)}");
+        }
+        catch (Exception e) when (Unavailable(e)) { rows.Add("DNS · ?"); }
+        foreach (var name in new[] { "wuauserv", "BITS", "CryptSvc", "msiserver" })
+        {
+            try
+            {
+                var item = ServiceCatalog.ReadExact(name);
+                var state = item.State switch { 4 => "Running", 1 => "Stopped", _ => "Transition / ?" };
+                rows.Add($"{name} · {state}" + (item.Start == 4 ? " · Disabled" : ""));
+            }
+            catch (Exception e) when (Unavailable(e)) { rows.Add(name + " · ?"); }
+        }
+        try
+        {
+            using var reader = new EventLogReader(new EventLogQuery("System", PathType.LogName,
+                "*[System[Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and (EventID=19 or EventID=20 or EventID=31 or EventID=41) and TimeCreated[timediff(@SystemTime) <= 604800000]]]")
+                { ReverseDirection = true });
+            using var entry = reader.ReadEvent(TimeSpan.FromMilliseconds(500));
+            rows.Add("Windows Update · " + (entry?.Id switch
+            {
+                31 => WindowsRefreshViewModel.Text("Lỗi tải (31) · xem Phạm vi", "Download failure (31) · see Scope"),
+                20 => WindowsRefreshViewModel.Text("Cài đặt lỗi (20) · xem Chẩn đoán", "Installation failure (20) · see Diagnostics"),
+                19 => WindowsRefreshViewModel.Text("Ghi nhận cài đặt thành công (19)", "Installation success (19)"),
+                41 => "Event 41",
+                _ => WindowsRefreshViewModel.Text("Không thấy sự kiện phù hợp trong 7 ngày", "No matching event seen in 7 days")
+            }) + (entry?.TimeCreated is { } at ? $" · {at:g}" : ""));
+        }
+        catch (Exception e) when (Unavailable(e)) { rows.Add("Windows Update · ?"); }
+        return string.Join("\n", rows);
+    }
+
+    private static string LogPath(string name) => Path.Combine(Path.GetDirectoryName(Environment.SystemDirectory)!, "Logs", name, name + ".log");
+    internal static Dictionary<string, long> BeginLogs()
+    {
+        var offsets = new Dictionary<string, long>();
+        foreach (var name in new[] { "CBS", "DISM" })
+        {
+            try
+            {
+                var path = LogPath(name);
+                MaintenanceInspection.RequirePlainPath(path);
+                offsets[name] = new FileInfo(path).Length;
+            }
+            catch (Exception e) when (Unavailable(e)) { }
+        }
+        return offsets;
+    }
+    internal static string LogEvidence(string text)
+    {
+        var lines = text.Split('\n');
+        var failed = lines.Count(line => line.Contains("[SR] Cannot repair", StringComparison.OrdinalIgnoreCase));
+        var repaired = lines.Count(line => line.Contains("[SR] Repairing", StringComparison.OrdinalIgnoreCase));
+        var codes = System.Text.RegularExpressions.Regex.Matches(text, @"\b0x8[A-Fa-f0-9]{7}\b",
+            System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200))
+            .Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(5);
+        return $"[SR] Cannot repair × {failed} · Repairing × {repaired} · " + string.Join(", ", codes);
+    }
+    internal static string ReadLogs(Dictionary<string, long> offsets)
+    {
+        var evidence = new List<string>();
+        foreach (var name in new[] { "CBS", "DISM" })
+        {
+            try
+            {
+                if (!offsets.TryGetValue(name, out var offset)) { continue; }
+                var path = LogPath(name);
+                MaintenanceInspection.RequirePlainPath(path);
+                using var log = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                var length = log.Length;
+                if (length <= offset) { continue; }
+                var tail = new byte[(int)Math.Min(length - offset, 131072)];
+                log.Position = length - tail.Length;
+                log.ReadExactly(tail);
+                evidence.Add(name + " · " + LogEvidence(System.Text.Encoding.UTF8.GetString(tail)));
+            }
+            catch (Exception e) when (Unavailable(e) || e is TimeoutException) { }
+        }
+        return evidence.Count == 0 ? WindowsRefreshViewModel.Text("Chưa đọc được dòng mới từ CBS/DISM.", "No fresh CBS/DISM lines read.") :
+            WindowsRefreshViewModel.Text("Cuối nhật ký trong lượt này · có thể gồm tác vụ khác", "Log tails during this run · may include other jobs") + "\n" + string.Join("\n", evidence);
     }
 }
 
@@ -176,16 +327,51 @@ internal sealed partial class MaintenanceViewModel
         _storageReading = StorageReading?.Invoke();
         return RunWindowsRefreshCoreAsync(progress, async (updates, stop) =>
         {
+            stop.ThrowIfCancellationRequested();
+            updates.Report(new(0, "Running", "Windows Update · SSD/HDD · DNS"));
+            var before = RefreshChecks.Snapshot();
+            var logs = RefreshChecks.BeginLogs();
             var core = await WindowsRefresh.RunPlannedAsync(plan, updates, stop);
-            return await RefreshBatch.FinishAsync(core, options, Run, updates, stop, MaintenanceJournal.DefaultRoot);
+            var result = await RefreshBatch.FinishAsync(core, options, Run, updates, stop, MaintenanceJournal.DefaultRoot);
+            if (!stop.IsCancellationRequested)
+            {
+                updates.Report(new(3, "Running", WindowsRefreshViewModel.Text("Đối chiếu trước và sau", "Comparing before and after")) { LocalPhase = true });
+                _refreshEvidence = WindowsRefreshViewModel.Text("Trước", "Before") + "\n" + before + "\n\n" +
+                    WindowsRefreshViewModel.Text("Sau", "After") + "\n" + RefreshChecks.Snapshot() + "\n" + RefreshChecks.ReadLogs(logs) + "\n\n";
+            }
+            return result;
 
             async Task<RefreshEffect> Run(RefreshAction action)
             {
                 stop.ThrowIfCancellationRequested();
+                if (action is RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Recent || action == RefreshAction.Account && !options.AllTemp)
+                { return await RefreshFilesAsync(action, options.AllTemp, pacing, updates, stop); }
                 var conditions = WindowsCleanupTasks.ReadServicingState();
                 if (conditions.RestartRequired || conditions.ActiveTask) { return new(action, "Blocked", Restart: conditions.RestartRequired, Reason: WindowsRefreshViewModel.Text("Windows đang bảo trì hoặc chờ khởi động lại", "Servicing or restart pending")); }
-                if (action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent)
+                if (action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Reports or RefreshAction.Dumps)
                 { return await RefreshFilesAsync(action, options.AllTemp, pacing, updates, stop); }
+                if (action == RefreshAction.OtherBins)
+                {
+                    if (owner == 0) { return new(action, "Blocked"); }
+                    var system = Path.GetPathRoot(Environment.SystemDirectory);
+                    var evidence = new List<string>();
+                    var state = "Completed";
+                    foreach (var drive in DriveInfo.GetDrives().Where(d => !string.Equals(d.Name, system, StringComparison.OrdinalIgnoreCase) && d.DriveType == DriveType.Fixed))
+                    {
+                        stop.ThrowIfCancellationRequested();
+                        try
+                        {
+                            var bin = RecycleBinAccess.Query(drive.Name);
+                            if (bin.Items == 0) { continue; }
+                            var item = await RecycleBinAccess.EmptyAsync(bin, owner, stop);
+                            evidence.Add(item.Evidence);
+                            if (item.State is "Cancelled" or "RecoveryRequired") { return new(action, item.State, Reason: string.Join("\n", evidence)); }
+                            if (item.State != "Completed") { state = "Partial"; }
+                        }
+                        catch (IOException) { state = "Partial"; evidence.Add(drive.Name + " · ?"); }
+                    }
+                    return new(action, state, Reason: string.Join("\n", evidence));
+                }
                 if (action == RefreshAction.Bin)
                 {
                     if (owner == 0) { return new(action, "Blocked"); }
@@ -197,6 +383,9 @@ internal sealed partial class MaintenanceViewModel
                 var task = action switch
                 {
                     RefreshAction.Delivery => WindowsRepairTask.CleanDelivery,
+                    RefreshAction.OnlineScan => WindowsRepairTask.OnlineScan,
+                    RefreshAction.Schedule => WindowsRepairTask.ScheduleCheck,
+                    RefreshAction.UpdateRepair => WindowsRepairTask.RecoverUpdate,
                     RefreshAction.Volume => WindowsRepairTask.CheckSystemVolume,
                     RefreshAction.Policy => WindowsRepairTask.ApplyPolicies,
                     RefreshAction.Winsock => WindowsRepairTask.ResetWinsock,
@@ -209,13 +398,30 @@ internal sealed partial class MaintenanceViewModel
         }, LoadHistoryAsync, token);
     }
 
+    private static string? OptionalSource(RefreshAction action) => action switch
+    {
+        RefreshAction.Recent => CleanupSources.RecentLinks,
+        RefreshAction.Thumbnails => CleanupSources.Thumbnails,
+        RefreshAction.DirectX => CleanupSources.DirectX,
+        RefreshAction.Reports => CleanupSources.Reports,
+        RefreshAction.Dumps => CleanupSources.CrashDumps,
+        RefreshAction.Account or RefreshAction.SystemTemp => null,
+        _ => throw new IOException("UnexpectedFileSource")
+    };
     private static async Task<RefreshEffect> RefreshFilesAsync(RefreshAction action, bool all, bool pace,
         IProgress<RefreshProgress> progress, CancellationToken token)
     {
-        var recent = action == RefreshAction.Recent;
+        var source = OptionalSource(action);
         var row = new CleanupGroup(action == RefreshAction.SystemTemp ? CleanupKind.SystemTemp : CleanupKind.UserTemp,
             RefreshEffect.Label(action), "", "", () => false);
-        if (recent) { row.ScanCursors.Add(new(CleanupSources.RecentLinks, SafeCleaner.Root(CleanupSources.RecentLinks), true)); }
+        if (source is not null)
+        {
+            var root = SafeCleaner.Root(source);
+            try { MaintenanceInspection.RequirePlainPath(root); }
+            catch (DirectoryNotFoundException) { return new(action, "NotNeeded"); }
+            catch (FileNotFoundException) { return new(action, "NotNeeded"); }
+            row.ScanCursors.Add(new(source, root, true));
+        }
         else { InitializeCleanupCursors(row); }
         return await ProcessRefreshFilesAsync(action, row, all, pace, progress, SafeCleaner.Root, MaintenanceJournal.DefaultRoot, token);
     }
@@ -223,7 +429,7 @@ internal sealed partial class MaintenanceViewModel
     internal static async Task<RefreshEffect> ProcessRefreshFilesAsync(RefreshAction action, CleanupGroup row, bool all, bool pace,
         IProgress<RefreshProgress> progress, Func<string, string> resolve, string ledger, CancellationToken token)
     {
-        var recent = action == RefreshAction.Recent;
+        var source = OptionalSource(action);
         long deleted = 0, bytes = 0, held = 0, excluded = 0;
         var elapsed = Stopwatch.StartNew();
         var pulse = Stopwatch.StartNew();
@@ -237,11 +443,16 @@ internal sealed partial class MaintenanceViewModel
                 var page = ReadCleanupPart(row, pace, token);
                 var now = DateTimeOffset.UtcNow;
                 held += page.Footprint.Skipped;
-                if (!all && !recent) { excluded += page.Files.Count(f => !RefreshBatch.Include(f, false, now)); }
-                if (page.Files.Any(f => recent ? f.Group != CleanupSources.RecentLinks : !SafeCleaner.TempSource(f.Group)))
+                if (!all && source is null) { excluded += page.Files.Count(f => !RefreshBatch.Include(f, false, now)); }
+                if (page.Files.Any(f => source is not null ? f.Group != source : action == RefreshAction.SystemTemp ? f.Group != SafeCleaner.WindowsTempGroup : f.Group is not (SafeCleaner.ManualTempGroup or CleanupSources.ConfiguredTemp)))
                 { return End("Blocked"); }
                 // Finish child files first. Preview each batch immediately before its single-use execution.
-                foreach (var batch in page.Files.Concat(page.TempFolders).Where(file => RefreshBatch.Include(file, all, now)).Chunk(SafeCleaner.MaximumSelected))
+                // Recheck emptiness after file batches commit. Mixing a child and its parent in
+                // one preview otherwise retains the parent even after its last file has gone.
+                foreach (var batch in page.Files.Where(file => RefreshBatch.Include(file, all, now)).Chunk(SafeCleaner.MaximumSelected)
+                    .Concat(page.TempFolders.Where(file => RefreshBatch.Include(file, all, now))
+                        .GroupBy(f => f.Name.Count(c => c == '\\')).OrderByDescending(g => g.Key)
+                        .SelectMany(g => g.Chunk(SafeCleaner.MaximumSelected))))
                 {
                     token.ThrowIfCancellationRequested();
                     if (elapsed.Elapsed > TimeSpan.FromMinutes(10)) { return End("Partial", WindowsRefreshViewModel.Text("Hết thời gian dọn", "Cleanup time limit")); }
@@ -256,7 +467,7 @@ internal sealed partial class MaintenanceViewModel
                     else
                     {
                         token.ThrowIfCancellationRequested();
-                        var result = SafeCleaner.ExecuteCore(plan, ledger, resolve, token, tempLog: recent ? null : log);
+                        var result = SafeCleaner.ExecuteCore(plan, ledger, resolve, token, tempLog: source is not null ? null : log);
                         deleted += result.Deleted; bytes += result.LogicalBytes; held += result.Skipped;
                         if (!result.JournalVerified || result.Failed != 0 || result.State is "RecoveryRequired" or "Blocked")
                         { return End("RecoveryRequired"); }
