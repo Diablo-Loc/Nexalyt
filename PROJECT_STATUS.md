@@ -5,8 +5,10 @@
 Full Temp on installed rc.5 removed 197 entries. It retained an owned empty
 directory tree under Windows Temp. The fix checks the exact inherited
 child-creation rule only for owned directories under that fixed source.
-See [evidence and restrictions](docs/plans/maintenance-in-app-20261203.md).
-No public release.
+Installed rc.6 cleared both new test trees and the four previously
+retained directories. Locked and protected entries were kept. The
+[qualification record](docs/plans/maintenance-in-app-20261203.md)
+distinguishes confirmed removals from partial coverage. No public release.
 
 ## Refresh Windows · private 1.0.3-rc.5 · 2026-12-13
 

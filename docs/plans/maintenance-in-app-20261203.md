@@ -16,7 +16,32 @@
   The kernel must still confirm emptiness. No permissions are changed.
 - Full Temp with only protected files reports partial coverage. The
   focused Release suite passed 158 tests including the ACL matrix and
-  protected-only replay case.
+  protected-only scan case.
+
+### Private rc.6 installed verification · 2026-12-13
+
+- Build 1.0.3.58 from 44bc7c1 passed 1,862 safe tests, three recovery
+  scale cases and 27 packaging checks. The test changing a power plan
+  is outside this gate. All 531 installed payload entries matched the
+  manifest both before and after the run.
+- The owner explicitly chose full Temp on both installed builds. On
+  rc.6 Windows logged ScanHealth at 09:49:47, SFC completion and DISM
+  analysis at 09:51:18 and analysis completion at 09:51:29. The servicing
+  worker exited before the DNS handoff. No repair or restart was needed.
+- The final receipt at 09:53:33 recorded 8 account and 11 system
+  removals. Ten batch receipts confirmed 19 removals, 25 skipped
+  after admission and zero unknown dispositions. Other skips occurred
+  before admission. Both new three-file test trees and all four old
+  Windows Temp fixture directories were absent. The exclusively held
+  Windows Temp witness retained its byte until its own handle closed.
+- Both scans reported partial coverage. There were 44 account entries
+  held, two access-denied branches and 10 Windows entries held. A later
+  metadata sample found 121,025,155 bytes locked and 240,351 bytes in
+  eight files with different ownership in account Temp. No forced
+  closure or ACL edits. Files may be recreated during maintenance.
+- The UI responded throughout sampled intervals. Live workers remained
+  present. The servicing child exited. This is one host and one language
+  environment. Stable packaging, CI and public release remain separate.
 
 ## Private rc.5 · 2026-12-13
 
