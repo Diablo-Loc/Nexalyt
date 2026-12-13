@@ -1,5 +1,12 @@
 # Nexalyt — current progress
 
+## Nexalyt 1.0.3 · Windows 11 x64 · 2026-12-13
+
+Stable packaging uses file revision 59 on top of the installed rc.6
+qualification. See [maintenance verification and limitations](docs/plans/maintenance-in-app-20261203.md).
+The download pages pin the public installer and its checksum separately
+from the payload source commit.
+
 ## Refresh Windows · private 1.0.3-rc.6 · 2026-12-13
 
 Full Temp on installed rc.5 removed 197 entries. It retained an owned empty
