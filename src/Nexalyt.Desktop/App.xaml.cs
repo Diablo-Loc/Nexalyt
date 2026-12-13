@@ -10,6 +10,15 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Length == 0 && DevelopmentLab.IsProductBuild)
+        {
+            try
+            {
+                if (Mutex.TryOpenExisting(@"Global\Nexalyt.Update.Apply", out var updating))
+                { updating.Dispose(); Shutdown(0); return; }
+            }
+            catch (UnauthorizedAccessException) { Shutdown(0); return; }
+        }
         // Setup/uninstall detect a live UI or authenticated servicing helper; never force-close it.
         var installLease = new Mutex(false, @"Global\Nexalyt.Install.Active");
         Exit += (_, _) => installLease.Dispose();
@@ -205,6 +214,17 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        if (DevelopmentLab.IsProductBuild && e.Args is ["--update-health"])
+        {
+            // Exercise the private runtime and WPF package without Live, UAC or data migrations.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var modelCheck = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+            var check = new MainWindow(modelCheck);
+            check.Measure(new Size(1024, 768));
+            await modelCheck.DisposeAsync();
+            Shutdown(check.IsInitialized ? 0 : 1);
+            return;
+        }
         SupportSession.StartProduct();
         DispatcherUnhandledException += (_, failureArgs) =>
         {
@@ -219,6 +239,8 @@ public partial class App : Application
         TaskScheduler.UnobservedTaskException += (_, failureArgs) =>
         { SupportSession.Current?.Record("background-error"); SupportSession.Current?.Capture("background-error", failureArgs.Exception); };
         AppPreferences.Load(); UiText.SetLanguage(AppPreferences.Current.Language);
+        if (DevelopmentLab.IsProductBuild && e.Args.Length == 0 && await StartupUpdate.TryStartAsync())
+        { Shutdown(0); return; }
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;
         var defaultProductLaunch = product && e.Args.Length == 0;

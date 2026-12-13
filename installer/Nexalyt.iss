@@ -61,7 +61,12 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
 Name: "sensors"; Description: "Prepare automatic hardware sensors (official PawnIO driver; administrator access)"; GroupDescription: "Hardware monitoring:";
 
 [Files]
-Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Payload}\*"; Excludes: "\updates\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Payload}\updates\{#FileVersion}\Nexalyt.Update.exe"; DestDir: "{app}\updates\{#FileVersion}"; Flags: ignoreversion onlyifdoesntexist
+Source: "{srcexe}"; DestDir: "{app}\updates\{#FileVersion}"; DestName: "restore.exe"; Flags: external ignoreversion onlyifdoesntexist; Check: CacheSetup; AfterInstall: CacheDigest
+
+[UninstallDelete]
+Type: files; Name: "{app}\updates\{#FileVersion}\restore.exe.sha256"
 
 [Icons]
 Name: "{group}\{#ProductName}"; Filename: "{app}\ui\Nexalyt.exe"; WorkingDir: "{app}\ui"
@@ -71,6 +76,42 @@ Name: "{autodesktop}\{#ProductName}"; Filename: "{app}\ui\Nexalyt.exe"; WorkingD
 Filename: "{app}\ui\Nexalyt.exe"; Description: "Open {#ProductName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [Code]
+function RecoveryPath: String;
+begin
+  Result := ExpandConstant('{app}\updates\{#FileVersion}\restore.exe');
+end;
+
+function CacheSetup: Boolean;
+begin
+  Result := CompareText(ExpandConstant('{srcexe}'), RecoveryPath) <> 0;
+end;
+
+procedure CacheDigest;
+var
+  Digest: String;
+begin
+  Digest := GetSHA256OfFile(RecoveryPath);
+  if (Digest <> GetSHA256OfFile(ExpandConstant('{srcexe}'))) or
+     not SaveStringToFile(RecoveryPath + '.sha256', AnsiString(Digest), False) then
+    RaiseException('Nexalyt recovery copy failed verification.');
+end;
+
+function IsRecovery: Boolean;
+var
+  Digest: AnsiString;
+  I: Integer;
+  Requested: Boolean;
+begin
+  Requested := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/NXRECOVER') = 0 then Requested := True;
+  Result := Requested and (CompareText(ExpandConstant('{app}'), ExpandConstant('{autopf}\{#ProductFolder}')) = 0)
+    and (CompareText(ExpandConstant('{srcexe}'), RecoveryPath) = 0)
+    and FileExists(ExpandConstant('{app}\updates\{#FileVersion}\recover.once'))
+    and LoadStringFromFile(RecoveryPath + '.sha256', Digest)
+    and (CompareText(String(Digest), GetSHA256OfFile(RecoveryPath)) = 0);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   SensorExit: Integer;
@@ -104,7 +145,7 @@ var
 begin
   Result := '';
   if GetPackedVersion(ExpandConstant('{app}\ui\Nexalyt.exe'), InstalledVersion) and StrToVersion('{#FileVersion}', CandidateVersion) then
-    if ComparePackedVersion(InstalledVersion, CandidateVersion) > 0 then
+    if (ComparePackedVersion(InstalledVersion, CandidateVersion) > 0) and not IsRecovery then
       Result := 'A newer Nexalyt is installed. Downgrade is blocked to protect data compatibility.';
   if CheckForMutexes('Global\Nexalyt.Install.Active') then
     Result := 'Nexalyt is running. Close the app normally and retry.';
@@ -116,5 +157,5 @@ begin
     RaiseException('Nexalyt started during uninstall. Close it and retry. No tasks will be terminated.');
 end;
 
-// No UninstallDelete, Registry cleanup, user-data removal, forced close or reboot.
+// Remove only the generated recovery digest. No Registry cleanup, user-data removal, forced close or reboot.
 // Inno removes only its installed files; unknown files and all account data are retained.

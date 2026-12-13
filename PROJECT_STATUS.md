@@ -1,5 +1,17 @@
 # Nexalyt — current progress
 
+## 1.0.4-rc.1 · private automatic update candidate · 2026-12-13
+
+The public 1.0.3 release is unchanged. See [startup, trust and recovery](docs/AUTOMATIC-UPDATES.md).
+The installed isolated trial used a temporary public key, local asset responses, a separate
+Inno AppId and an isolated preference directory. The update host now holds the original
+process handle before acknowledging handoff. A deliberately wrong post-install manifest
+digest resulted in rollback (10) and relaunch, then a correct ticket upgraded the test from
+file revision 60 to 61 (0) with a runtime/WPF probe and relaunch. Both inventories matched
+532/532 with the same control hashes and navigation preference. The trial entry point exited
+after relaunch to avoid Live and real user sessions. It did not use a live GitHub 1.0.4 release.
+The installed trial was removed, preserving its pre-existing control file.
+
 ## Nexalyt 1.0.3 · Windows 11 x64 · 2026-12-13
 
 Stable packaging uses file revision 59 on top of the installed rc.6

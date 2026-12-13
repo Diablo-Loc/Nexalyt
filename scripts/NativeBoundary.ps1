@@ -21,7 +21,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/HardwareGpu.cs' = 'D7AAB3F03AE163901F102C1A89E5642E486127A840972D5273FE7C1EFAAE8923'
         'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'B8225CC11DF1A8D789D977024C4D3DF6C418C6153D5F4C25C4AC5E9611A26D23'
         'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0C6456E869B6050860EFB9D5DA66B95466EBC2E79CA4CD87FAA598CBA53B7D46'
-        'src/Nexalyt.Desktop/App.xaml.cs' = '9D3C0066950813370720FB76F5E34536AE8237DC64174AEFDF0737CFE1EE1141'
+        'src/Nexalyt.Desktop/App.xaml.cs' = '8F278E06458D8B8EBA3649DE5C6BBFE3302651727DAD7F6F4EB5699DDC82A12D'
     }
     if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
@@ -72,14 +72,17 @@ function Assert-NexalytNativeSource {
         if ($portableHash -cne $portablePins[$RelativePath]) { throw 'Portable sensor boundary drift: review ADR0016, deployment, peers, bounds, privilege and cleanup.' }
         return
     }
-    # Phase07 owner-approved release lookup, manual or opt-out background notification:
-    # fixed GitHub API, no credentials/private upload, no new transport or installer execution.
-    # eight-second whole-response deadline, 256KiB bound, stable product tags and exact official page.
-    # Only validated public browser/mail routes; never download/execute an update or send mail.
+    # Stable lookup + owner-approved automatic update at startup. Only the installed
+    # versioned helper can accept a signed ticket. See docs/AUTOMATIC-UPDATES.md.
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/StartupUpdate.cs') {
+        $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
+        if ($actual -cne 'C180852725F113B4DC3C6C894DD35A8F5C3BF5E6F4EF3A7CCE1918CFBEBA9415') { throw 'Review signed update endpoints, bounds, opt-out and handoff.' }
+        return
+    }
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/ReleaseDistribution.cs') {
         $canonicalRelease = $Content.Replace("`r`n", "`n")
         $releaseHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalRelease)))
-        if ($releaseHash -cne '3CD895D97716EC7F0129AE68018F5FF52FE8632EA81FFADDD77889C5E33602E0') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
+        if ($releaseHash -cne '49B91D95B4FAFA18F62CD98BC614B4E39B75A5A6EC0513184139F719C9F501C8') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
         return
     }
     # Phase07 owner-authorized, consented Sentry reporting. Public embedded official DSN,

@@ -15,7 +15,7 @@ internal sealed record DistributionContact(string Publisher, string Repository, 
     internal Uri? Releases => HasRepository ? new("https://github.com/" + Repository + "/releases") : null;
     internal Uri? Mail => HasEmail ? new("mailto:" + Email + "?subject=" + Uri.EscapeDataString("Nexalyt support")) : null;
 }
-internal sealed record ProductRelease(string Version, string Notes, Uri Page);
+internal sealed record ProductRelease(string Version, string Notes, Uri Page, bool SignedAssetListed = false);
 internal static class ReleaseDistribution
 {
     internal static ProductRelease? LatestKnown { get; private set; }
@@ -55,7 +55,7 @@ internal static class ReleaseDistribution
         var expected = new Uri(contact.Releases!.AbsoluteUri + "/tag/" + tag);
         if (page.GetString() != expected.AbsoluteUri) { throw new InvalidDataException("ForeignReleasePage"); }
         // A published tag without its uploaded installer/checksum is not a usable
-        // update. Validate routing only; this app never downloads or runs that EXE.
+        // update. Manual links stay usable for releases without a detached ticket.
         if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() > 32)
         { throw new InvalidDataException("ReleaseAssetsIncomplete"); }
         bool HasAsset(string name) => assets.EnumerateArray().Any(asset => asset.ValueKind == JsonValueKind.Object &&
@@ -68,7 +68,7 @@ internal static class ReleaseDistribution
         { throw new InvalidDataException("ReleaseAssetsIncomplete"); }
         var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
         notes = new string(notes.Take(2400).Where(c => !char.IsControl(c) || c is '\n' or '\r' or '\t').ToArray());
-        return new(tag.TrimStart('v'), notes, expected);
+        return new(tag.TrimStart('v'), notes, expected, tag.StartsWith('v') && HasAsset("Nexalyt.update"));
     }
     internal static async Task<ProductRelease?> CheckAsync(DistributionContact contact, CancellationToken token)
     {

@@ -113,6 +113,15 @@ foreach ($name in $gaming.Keys) {
     Copy-RegularFile $source (Join-Path $payload "ui/gaming/$name")
 }
 foreach ($name in @('THIRD-PARTY-NOTICES.md','installer/TERMS.txt','installer/INSTALL-NOTES.txt','installer/SENSOR-NOTICES.md')) { Copy-RegularFile (Join-Path $root $name) (Join-Path $payload ('notices/' + [IO.Path]::GetFileName($name))) }
+$fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
+$refs=@('mscorlib','System','System.Core','System.Web.Extensions','System.Windows.Forms')|ForEach-Object {"/reference:$fx\$_.dll"}
+$compile=@('/nologo','/target:winexe','/platform:x64','/deterministic','/optimize+','/warnaserror+','/nostdlib+','/utf8output','/codepage:65001') + $refs
+$roslyn = Join-Path $DotNetRoot 'sdk/10.0.404/Roslyn/bincore/csc.dll'
+$updateDir = Join-Path $payload "updates/$fileVersion"
+[void][IO.Directory]::CreateDirectory($updateDir)
+if ($OwnedTrial) { $compile += '/define:OWNED' }
+& (Join-Path $DotNetRoot 'dotnet.exe') $roslyn @compile ("/out:" + (Join-Path $updateDir 'Nexalyt.Update.exe')) (Join-Path $root 'installer/UpdateHost.cs') (Join-Path $root 'installer/UpdateTicket.cs')
+if ($LASTEXITCODE -ne 0) { throw 'Update host compilation failed.' }
 $entries = @(Get-ChildItem -LiteralPath $payload -Recurse -File | Sort-Object FullName | ForEach-Object {
     [ordered]@{ Path = [IO.Path]::GetRelativePath($payload,$_.FullName).Replace('\','/'); Bytes=$_.Length; SHA256=(Get-FileHash -LiteralPath $_.FullName).Hash }
 })

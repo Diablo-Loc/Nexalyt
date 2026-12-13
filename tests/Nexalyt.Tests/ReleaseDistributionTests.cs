@@ -110,6 +110,16 @@ public sealed class ReleaseDistributionTests
             assets = new[] { "Nexalyt-" + tag.TrimStart('v') + "-win-x64-setup.exe", "SHA256SUMS.txt" }.Select(name => new
             { name, state = "uploaded", size = 100, browser_download_url = "https://github.com/owned-fixture/distribution/releases/download/" + tag + "/" + name }) });
         var valid = ReleaseDistribution.ParseRelease(Response(), Owned);
+        Assert.IsFalse(valid.SignedAssetListed);
+        var signed = System.Text.Json.Nodes.JsonNode.Parse(Response())!;
+        signed["assets"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject
+        {
+            ["name"] = "Nexalyt.update", ["state"] = "uploaded", ["size"] = 722,
+            ["browser_download_url"] = "https://github.com/owned-fixture/distribution/releases/download/v1.0.0/Nexalyt.update"
+        });
+        Assert.IsTrue(ReleaseDistribution.ParseRelease(JsonSerializer.SerializeToUtf8Bytes(signed), Owned).SignedAssetListed);
+        signed["assets"]![2]!["state"] = "pending";
+        Assert.IsFalse(ReleaseDistribution.ParseRelease(JsonSerializer.SerializeToUtf8Bytes(signed), Owned).SignedAssetListed);
         Assert.AreEqual("1.0.0", valid.Version); Assert.AreEqual(2400, valid.Notes.Length);
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Response(page: "https://evil.example/setup.exe"), Owned));
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Response(draft: true), Owned));
@@ -124,6 +134,45 @@ public sealed class ReleaseDistributionTests
         var foreignAsset = Encoding.UTF8.GetString(Response()).Replace("/releases/download/", "/foreign/download/", StringComparison.Ordinal);
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Encoding.UTF8.GetBytes(foreignAsset), Owned));
     }
+    [TestMethod]
+    public void UpdateCannotFollowAnArbitraryRedirectOrAcceptASubstituteKey()
+    {
+        Assert.IsTrue(StartupUpdate.TrustedRedirect(new("https://release-assets.githubusercontent.com/github-production-release-asset/1/xyz?sig=test")));
+        foreach (var url in new[] { "http://release-assets.githubusercontent.com/github-production-release-asset/a",
+            "https://release-assets.githubusercontent.com.example.org/github-production-release-asset/a",
+            "https://other@release-assets.githubusercontent.com/github-production-release-asset/a",
+            "https://release-assets.githubusercontent.com:8443/github-production-release-asset/a",
+            "https://release-assets.githubusercontent.com/other" })
+        { Assert.IsFalse(StartupUpdate.TrustedRedirect(new(url)), url); }
+        using var fake = System.Security.Cryptography.RSA.Create(3072);
+        var content = Encoding.ASCII.GetBytes("Nexalyt-win-x64-stable-v1|1.0.5|" + new string('0', 64) + "|" + new string('1', 64) + "|60000000");
+        var signature = fake.SignData(content, System.Security.Cryptography.HashAlgorithmName.SHA256,
+            System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        Assert.ThrowsExactly<InvalidDataException>(() => UpdateTicket.Verify(Convert.ToBase64String(content) + "." + Convert.ToBase64String(signature)));
+        Assert.ThrowsExactly<InvalidDataException>(() => UpdateTicket.Verify(new string('a', 1025)));
+    }
+
+    [TestMethod]
+    public async Task UpdateRequiresCompleteUnchangedPayloadAndHonorsCancellation()
+    {
+        var data = new byte[180000];
+        data[^1] = 1;
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+        async Task Copy(long size, CancellationToken token = default)
+        {
+            using var input = new MemoryStream(data);
+            using var output = new MemoryStream();
+            await StartupUpdate.CopyVerifiedAsync(input, output, size, digest, new Progress<int>(), token);
+            CollectionAssert.AreEqual(data, output.ToArray());
+        }
+        await Copy(data.Length);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Copy(data.Length - 1));
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Copy(data.Length + 1));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Copy(data.Length, new CancellationToken(true)));
+        data[0]++;
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Copy(data.Length));
+    }
+
     [TestMethod]
     public void ContactRoutesCannotInjectArgumentsOrAnotherHost()
     {

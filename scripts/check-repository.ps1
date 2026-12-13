@@ -88,6 +88,20 @@ foreach ($source in $files | Where-Object { $_.Extension -eq '.cs' -and $_.FullN
     $relative = [IO.Path]::GetRelativePath($root, $source.FullName).Replace('\', '/')
     Assert-NexalytNativeSource -RelativePath $relative -Content $content
 }
+# The versioned host outlives the UI. Keep its transport-independent verifier,
+# installer recovery exception and signing boundary under the same review as Desktop.
+$updatePins = @{
+    'installer/UpdateTicket.cs' = '8091340B996AD06B98F133423D238F198C4BF95FC39E3A4170F571F5EB7C7725'
+    'installer/UpdateHost.cs' = '6CEA9C759532BB20649BA75F9B3C9D04D80E68C6313840F72DA2CF09B788A10C'
+    'installer/Nexalyt.iss' = '1C040A5E6298D7EA65620FFF6DFEB21BBD7BFCD25A0EF41F926B809779F1A508'
+    'scripts/sign-update.ps1' = 'BB0C7BAE428874ED9C8903868C6731534A717456A501F282134104550D6FE17C'
+}
+foreach ($item in $updatePins.Keys) {
+    $canonical = [IO.File]::ReadAllText((Join-Path $root $item)).Replace("`r`n","`n")
+    if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonical))) -cne $updatePins[$item]) {
+        throw "Review the signed update and recovery boundary before changing $item."
+    }
+}
 $manifest = [xml][IO.File]::ReadAllText((Join-Path $root 'src/Nexalyt.Desktop/app.manifest'))
 if ($manifest.SelectSingleNode('//*[local-name()="requestedExecutionLevel"]').level -ne 'asInvoker') { throw 'Manifest must remain asInvoker.' }
 if ($manifest.SelectSingleNode('//*[local-name()="assemblyIdentity"]').name -cne 'Nexalyt') { throw 'Manifest brand mismatch.' }
