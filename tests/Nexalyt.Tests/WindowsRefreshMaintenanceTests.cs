@@ -11,6 +11,108 @@ public sealed class WindowsRefreshMaintenanceTests
         { Maintenance = new("NotNeeded", "No cleanup recommended", false) };
 
     [TestMethod]
+    public async Task PersistedScopeRoundTripsWithoutGrantingAnyFutureConsent()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var calls = 0;
+            var prompts = 0;
+            var allow = false;
+            WindowsRefreshViewModel Open()
+            {
+                var vm = new WindowsRefreshViewModel(() => null, (_, _) => throw new AssertFailedException());
+                vm.ConfigureBundle((plan, options, _, _) =>
+                {
+                    calls++;
+                    Assert.AreEqual(new RefreshPlan(false, true, true), plan);
+                    Assert.IsTrue(options.AllTemp && options.Temp && options.Ip && options.Schedule && options.OnlineScan && !options.Volume);
+                    return Task.FromResult(VerifiedCore());
+                }, root, text => { prompts++; Assert.Contains("TCP/IP", text); return allow; });
+                return vm;
+            }
+            using (var first = Open())
+            {
+                first.Network = false; first.Store = first.Policies = first.Ip = first.AllTemp = true;
+                first.Volume = true;
+                first.Schedule = true;
+                Assert.IsFalse(first.Volume);
+            }
+            using (var second = Open())
+            {
+                Assert.IsTrue(second.Store && second.Policies && second.AllTemp && second.Schedule && !second.Network);
+                await second.RunAsync();
+                Assert.AreEqual(0, calls);
+                allow = true;
+                await second.RunAsync();
+                Assert.IsTrue(second.Store && second.AllTemp);
+            }
+            allow = false;
+            using var third = Open();
+            await third.RunAsync();
+            Assert.AreEqual(1, calls);
+            Assert.AreEqual(3, prompts);
+            File.WriteAllText(Path.Combine(root, "refresh-scope-v1.json"), "{broken");
+            using var fallback = Open();
+            Assert.IsTrue(fallback.Network && fallback.Temp && !fallback.Store && !fallback.AllTemp && !fallback.Ip);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    public async Task LostStoreExitStillAllowsSelectedReadOnlyReportButNeverBypassesStopOrJournal()
+    {
+        var initial = WindowsRefreshPlan.Attach(VerifiedCore(), new(Store: true, Policies: true));
+        var calls = 0;
+        Task<RepairResult> Run(WindowsRepairTask task)
+        {
+            calls++;
+            if (task == WindowsRepairTask.ResetStoreCache) { throw new IOException("fixture"); }
+            Assert.AreEqual(WindowsRepairTask.UserPolicyReport, task);
+            return Task.FromResult(WindowsRepair.Interpret(task, 0, "owned"));
+        }
+        var result = await WindowsRefreshPlan.RunPhaseAsync(initial, false, Run, _ => { }, new Updates(), () => true, Idle, default, true);
+        Assert.AreEqual(2, calls);
+        Assert.IsTrue(result.Followthrough!.Tools is [{ State: "Unverified", ExitCode: null }, { State: "Read" }]);
+        WindowsRefreshPlan.Validate(result);
+        using var model = new WindowsRefreshViewModel(() => null, (_, _) => throw new AssertFailedException());
+        model.AcceptLatest(result);
+        Assert.Contains("Store", model.DisplaySteps.Last().Description);
+        Assert.IsFalse(model.VerifiedFinish);
+        calls = 0;
+        var stopped = await WindowsRefreshPlan.RunPhaseAsync(initial, false, Run, _ => { }, new Updates(), () => calls == 0, Idle, default, true);
+        Assert.AreEqual(1, calls);
+        Assert.AreEqual("Disconnected", stopped.Followthrough!.Reason);
+        calls = 0;
+        await Assert.ThrowsExactlyAsync<IOException>(() => WindowsRefreshPlan.RunPhaseAsync(initial, false, Run,
+            _ => { if (calls > 0) { throw new IOException("journal"); } }, new Updates(), () => true, Idle, default, true));
+        Assert.AreEqual(1, calls);
+    }
+
+    [TestMethod]
+    public void RetainedFilesHaveDistinctOutcomeFromIncompleteScanFailureAndCancellation()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            using var model = new WindowsRefreshViewModel(() => null, (_, _) => throw new AssertFailedException());
+            var core = VerifiedCore();
+            var kept = new RefreshEffect(RefreshAction.SystemTemp, "Partial", 1, 32, 1) { KeptOnly = true, TempCounts = new(true, 0, 0, 0) { Locked = 1 } };
+            RefreshBatch.Record(root, core.Operation, [kept.Action], null);
+            RefreshBatch.Record(root, core.Operation, [kept.Action], new([kept]));
+            model.AcceptLatest(RefreshBatch.Reopen(root, core));
+            Assert.IsFalse(model.VerifiedFinish);
+            var headlines = new HashSet<string> { model.Headline };
+            foreach (var state in new[] { "Partial", "Failed", "Cancelled", "Completed" })
+            {
+                model.AcceptLatest(core with { State = state == "Completed" ? state : "Partial", Batch = new([new(kept.Action, state)]) });
+                Assert.IsTrue(headlines.Add(model.Headline), model.Headline);
+            }
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
     public async Task PreflightRestartDoesNotConsumeTheNextFullRun()
     {
         var blocked = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), _ => throw new AssertFailedException(),
@@ -108,6 +210,7 @@ public sealed class WindowsRefreshMaintenanceTests
             var expanded = await Sweep(true);
             Assert.IsTrue(File.Exists(original) && !Directory.Exists(folder), expanded.Describe());
             Assert.IsTrue(expanded.Held >= 1);
+            Assert.IsTrue(expanded.KeptOnly, expanded.Describe());
         }
         finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
     }

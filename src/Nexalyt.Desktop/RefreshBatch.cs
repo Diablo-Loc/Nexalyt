@@ -75,6 +75,12 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public TempScopeCounts? TempCounts { get; init; }
+    // Only a completed traversal can report ordinary retention. Earlier receipts remain conservative.
+    [JsonPropertyName("k"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool KeptOnly { get; init; }
+    internal bool IsFileGroup => Action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent or
+        RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Reports or RefreshAction.Dumps;
+    internal bool Passed => State is "Completed" or "NotNeeded";
     internal static string Label(RefreshAction action) => action switch
     {
         RefreshAction.Thumbnails => WindowsRefreshViewModel.Text("Bộ nhớ đệm ảnh thu nhỏ", "Thumbnail cache"),
@@ -101,6 +107,8 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
         "NotNeeded" when TempCounts is not null => WindowsRefreshViewModel.Text("Không có tệp thuộc phạm vi đã chọn", "No files in the selected scope"),
         "NotNeeded" => WindowsRefreshViewModel.Text("Không cần chạy", "Not needed"),
         "Completed" => WindowsRefreshViewModel.Text("Hoàn tất", "Completed"),
+        "Partial" when KeptOnly => WindowsRefreshViewModel.Text("Hoàn tất, có mục giữ lại", "Finished with retained items"),
+        "Partial" when ExitCode == 0 => WindowsRefreshViewModel.Text("Đã chạy, cần kiểm tra hiệu lực", "Ran, verify the effect"),
         "Partial" => WindowsRefreshViewModel.Text("Một phần", "Partial"),
         "Blocked" => WindowsRefreshViewModel.Text("Bị chặn", "Blocked"),
         "Cancelled" => WindowsRefreshViewModel.Text("Đã dừng", "Stopped"),
@@ -108,24 +116,45 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
         "Failed" => WindowsRefreshViewModel.Text("Lỗi", "Failed"),
         _ => WindowsRefreshViewModel.Text("Cần kiểm tra", "Review required")
     };
+    private string Explanation => (State, Action) switch
+    {
+        ("Skipped", RefreshAction.Ip) when Reason.Length == 0 => WindowsRefreshViewModel.Text("Winsock chưa thành công", "Winsock did not succeed"),
+        ("Skipped", RefreshAction.Schedule) when Reason.Length == 0 => WindowsRefreshViewModel.Text("Chưa có kết quả quét ổ phù hợp", "No qualifying scan result"),
+        ("Partial", RefreshAction.Policy) when ExitCode == 0 => WindowsRefreshViewModel.Text("GPUpdate trả mã 0. Kiểm tra chính sách sau khi đăng nhập lại.", "GPUpdate returned 0. Verify policies after signing in again."),
+        ("Partial", _) when KeptOnly && TempCounts is null => WindowsRefreshViewModel.Text("Giữ mục bị khóa, được bảo vệ hoặc đã thay đổi", "Locked, protected or changed items retained"),
+        ("RecoveryRequired", _) => WindowsRefreshViewModel.Text("Dừng để kiểm tra nhật ký trước khi chạy lại", "Stopped. Check the journal before retrying"),
+        ("Unverified", _) when ExitCode is null => WindowsRefreshViewModel.Text("Không nhận được kết quả xác nhận", "No confirmed result received"),
+        ("Blocked", _) when Reason.Length == 0 => WindowsRefreshViewModel.Text("Chưa đạt điều kiện an toàn", "Safety prerequisites not met"),
+        ("Skipped", _) when Reason.Length == 0 => WindowsRefreshViewModel.Text("Đã dừng hoặc thiếu điều kiện chạy", "Stopped or prerequisite missing"),
+        _ => ""
+    };
     internal string Describe() => $"{Label(Action)} · {StateText}" +
         (ExitCode.HasValue ? $" · Exit={ExitCode}" : "") +
         (Action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent or RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Reports or RefreshAction.Dumps
             ? WindowsRefreshViewModel.Text($" · Đã xóa {Deleted:N0} ({MaintenanceInspection.Size(Bytes)}) · Giữ {Held:N0}",
                 $" · Removed {Deleted:N0} ({MaintenanceInspection.Size(Bytes)}) · Kept {Held:N0}") : "") +
-        (TempCounts?.Describe() ?? "") + (Reason.Length == 0 ? "" : " · " + Reason);
+        (TempCounts?.Describe() ?? "") + (Explanation.Length == 0 ? "" : " · " + Explanation) + (Reason.Length == 0 ? "" : " · " + Reason);
 }
 internal sealed record RefreshBatchReport(IReadOnlyList<RefreshEffect> Results)
 {
     internal long Excluded => Results.Sum(r => (r.TempCounts?.Recent ?? 0) + (r.TempCounts?.Other ?? 0));
-    internal string Summary => Counts + " · " + FilesSummary + (Excluded > 0
+    internal string Summary => Counts + (Results.Any(r => r.IsFileGroup) ? " · " + FilesSummary : "") + (Excluded > 0
         ? WindowsRefreshViewModel.Text($" · Ngoài phạm vi {Excluded:N0}", $" · Out of scope {Excluded:N0}") : "");
-    private string Counts => WindowsRefreshViewModel.Text(
-        $"Đạt {Results.Count(r => r.State is "Completed" or "NotNeeded")}/{Results.Count} · Bỏ qua {Results.Count(r => r.State is "Blocked" or "Skipped")}",
-        $"OK {Results.Count(r => r.State is "Completed" or "NotNeeded")}/{Results.Count} · Skipped {Results.Count(r => r.State is "Blocked" or "Skipped")}");
-    private string FilesSummary => !Results.Any(r => r.Action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent or RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Reports or RefreshAction.Dumps)
-        ? WindowsRefreshViewModel.Text($"Cần xem {Results.Count(r => r.State is not ("Completed" or "NotNeeded" or "Skipped" or "Blocked"))}", $"Review {Results.Count(r => r.State is not ("Completed" or "NotNeeded" or "Skipped" or "Blocked"))}")
-        : WindowsRefreshViewModel.Text(
+    private string Counts
+    {
+        get
+        {
+            var passed = Results.Count(r => r.Passed);
+            var kept = Results.Count(r => r.KeptOnly);
+            var skipped = Results.Count(r => r.State is "Skipped" or "Blocked");
+            var review = Results.Count - passed - kept - skipped;
+            return WindowsRefreshViewModel.Text($"Nhóm bổ sung · Đạt {passed}/{Results.Count}", $"Extra groups · OK {passed}/{Results.Count}") +
+                (kept > 0 ? WindowsRefreshViewModel.Text($" · Có giữ lại {kept}", $" · Retained items in {kept}") : "") +
+                (skipped > 0 ? WindowsRefreshViewModel.Text($" · Bỏ qua {skipped}", $" · Skipped {skipped}") : "") +
+                (review > 0 ? WindowsRefreshViewModel.Text($" · Cần xem {review}", $" · Review {review}") : "");
+        }
+    }
+    internal string FilesSummary => WindowsRefreshViewModel.Text(
         $"Đã xóa {Results.Sum(r => r.Deleted):N0} mục · {MaintenanceInspection.Size(Results.Sum(r => r.Bytes))} · Giữ {Results.Sum(r => r.Held):N0}",
         $"Removed {Results.Sum(r => r.Deleted):N0} items · {MaintenanceInspection.Size(Results.Sum(r => r.Bytes))} · Kept {Results.Sum(r => r.Held):N0}");
 }
@@ -165,6 +194,8 @@ internal static class RefreshBatch
         if (expected is not { Length: > 0 and <= 17 } || expected.Distinct().Count() != expected.Length ||
             saved is null || saved.Length != expected.Length || saved.Where((r, i) => r is null || !Enum.IsDefined(r.Action) || r.Action != expected[i] ||
             r.State is not ("Completed" or "Partial" or "Skipped" or "Failed" or "RecoveryRequired" or "Blocked" or "Cancelled" or "Unverified" or "NotNeeded") ||
+            r.KeptOnly && (!r.IsFileGroup || r.State != "Partial" || r.Restart || r.ExitCode is not null ||
+                r.Held == 0 && r.TempCounts is not ({ ScanSkipped: > 0 } or { Protected: > 0 } or { Denied: > 0 })) ||
             r.TempCounts is { } counts && (!counts.Valid || r.Action is not (RefreshAction.Account or RefreshAction.SystemTemp)) ||
             r.Deleted is < 0 or > 1000000000 || r.Bytes is < 0 or > (1L << 58) || r.Held is < 0 or > 1000000000 || r.Reason != "").Any())
         { throw new IOException("InvalidRefreshBatch"); }
@@ -592,9 +623,12 @@ internal sealed partial class MaintenanceViewModel
                 }
                 if (total >= 0) { remaining = total; }
             }
-            if (row.PartialInventory) { return End("Partial", WindowsRefreshViewModel.Text("Có vị trí chưa đọc hết", "Incomplete scan")); }
-            if (held > 0 || scanSkipped > 0 || source is null && all && row.ScanCursors.Any(c => c.ProtectedFiles > 0))
-            { return End("Partial"); }
+            if (row.HasMore || row.SourceIssues.Count != 0 || row.ScanCursors.Any(c =>
+                c.Coverage.Interrupted || c.Coverage.Inaccessible > c.AccessDenied || c.Coverage.Offline > 0 ||
+                c.Coverage.PathLimited > 0 || c.Coverage.DepthLimited > 0 || c.Coverage.Unsupported > 0))
+            { return End("Partial", WindowsRefreshViewModel.Text("Có vị trí chưa đọc hết", "Incomplete scan")); }
+            if (held > 0 || scanSkipped > 0 || row.ScanCursors.Any(c => c.AccessDenied > 0 || c.Coverage.Linked > 0 || source is null && all && c.ProtectedFiles > 0))
+            { return End("Partial") with { KeptOnly = true }; }
             return End(deleted == 0 && source is null ? "NotNeeded" : "Completed");
         }
         catch (OperationCanceledException) { return End("Cancelled"); }

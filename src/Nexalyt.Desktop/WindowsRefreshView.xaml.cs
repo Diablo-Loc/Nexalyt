@@ -339,7 +339,7 @@ public partial class WindowsRefreshView : UserControl
             "Windows is always checked; selections apply to this run only. Policy output may identify accounts/domains; kept in this session, never saved/sent. Go back, then press Check and maintain.");
         if (Model.HasBundle)
         {
-            PlanTitle.Text = WindowsRefreshViewModel.Text("Phạm vi lượt này", "This run");
+            PlanTitle.Text = WindowsRefreshViewModel.Text("Phạm vi làm mới", "Refresh scope");
             NetworkLabel.Text = WindowsRefreshViewModel.Text("Làm mới cache DNS · giữ cấu hình mạng", "Flush DNS cache · keep network settings");
             UpdateSection.Text = WindowsRefreshViewModel.Text("Windows Update và ổ đĩa", "Windows Update and disk");
             ConnectionSection.Text = WindowsRefreshViewModel.Text("Chính sách và mạng", "Policies and network");
@@ -361,7 +361,7 @@ public partial class WindowsRefreshView : UserControl
             AutomationProperties.SetName(ScheduleChoice, ScheduleLabel.Text);
             TempSection.Text = WindowsRefreshViewModel.Text("Dọn dẹp", "Cleanup");
             AllTempSection.Text = WindowsRefreshViewModel.Text("Tùy chọn · không hoàn tác", "Optional · cannot be undone");
-            PlanNote.Text = WindowsRefreshViewModel.Text("DISM và SFC tự sửa khi phát hiện lỗi. Báo cáo chính sách chỉ xem trong phiên. Chọn xong, quay lại và bấm Chạy làm mới.", "DISM and SFC repair detected issues. Policy results stay in this session. Go back and select Run refresh.");
+            PlanNote.Text = WindowsRefreshViewModel.Text("Tự lưu lựa chọn theo tài khoản. Mục có tác động lớn cần xác nhận mỗi lượt. Báo cáo chính sách chỉ xem trong phiên.", "Selections are saved per account. Sensitive actions require confirmation each run. Policy reports stay in this session.");
             TempLabel.Text = WindowsRefreshViewModel.Text("Dọn Temp cũ · .tmp, .temp, .cache từ 7 ngày", "Old Temp · .tmp, .temp, .cache at least 7 days old");
             AutomationProperties.SetName(TempChoice, TempLabel.Text);
             AllTempLabel.Text = WindowsRefreshViewModel.Text("Toàn bộ Temp đủ quyền · gồm tệp mới và thư mục rỗng. Đóng ứng dụng trước.", "All Temp · includes recent files and empty folders. Close apps first.");

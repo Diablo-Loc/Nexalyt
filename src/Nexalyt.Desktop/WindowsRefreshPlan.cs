@@ -96,34 +96,46 @@ internal static class WindowsRefreshPlan
             if (StopForConditions()) { return Finish(true); }
             tools[index] = tool with { State = "Running" }; Persist("Running");
             progress.Report(new(3, "Running", "Running selected troubleshooting tool.", tool.Task));
-            try
+            // Journal and guard failures must never be mistaken for an isolated tool error.
+            if (StopForConditions())
+            { tools[index] = tool with { State = "Skipped" }; return Finish(true); }
+            RepairResult result;
+            try { result = await run(tool.Task); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
+                OperationCanceledException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or TimeoutException or InvalidDataException)
             {
-                // Recheck after the durable pre-effect checkpoint; never start another tool on cancellation.
-                if (StopForConditions())
-                { tools[index] = tool with { State = "Skipped" }; return Finish(true); }
-                var result = await run(tool.Task);
-                var state = result.ExitCode != 0 || result.State == "Failed" ? "Failed" : result.State == "Unverified" ? "Unverified" : tool.Task switch
+                tools[index] = new(tool.Task, "Unverified");
+                follow = follow with { Reason = error is OperationCanceledException ? "Cancelled" : "ToolUnverified" };
+                // Only GPResult (read-only) can follow Store. It rechecks the installed app,
+                // standard token, tool identity and servicing state before starting.
+                if (independentUserTools && !helper && tool.Task == WindowsRepairTask.ResetStoreCache &&
+                    error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or TimeoutException or InvalidDataException &&
+                    !StopForConditions())
                 {
-                    WindowsRepairTask.FlushDns when result.State == "Partial" => "Completed",
-                    WindowsRepairTask.ResetStoreCache when result.State == "Partial" => "NeedsCheck",
-                    WindowsRepairTask.UserPolicyReport when result.State == "Partial" && result.Output.Length > 0 => "Read",
-                    _ => "Unverified"
-                };
-                tools[index] = new(tool.Task, state, result.ExitCode) { Output = tool.Task == WindowsRepairTask.UserPolicyReport ? result.Output[..Math.Min(result.Output.Length, 8000)] : "",
-                    Truncated = tool.Task == WindowsRepairTask.UserPolicyReport && result.Output.Length > 8000 };
-                Persist("Running");
-                progress.Report(new(3, state is "Completed" or "Read" ? "Completed" : "Partial", "Selected tool finished; functional results are separate.", tool.Task));
-                if (state is "Failed" or "Unverified" || result.Restart)
-                {
-                    follow = follow with { Reason = result.Restart ? "RestartRequired" : state == "Failed" ? "ToolFailed" : "ToolUnverified" };
-                    if (result.Restart) { current = current with { RestartRequired = true }; }
-                    // Only the explicitly selected, standard-account Store/report phase
-                    // may continue after a conclusive tool exit. Never replay a failed task.
-                    if (!independentUserTools || result.Restart || token.IsCancellationRequested || !canContinue()) { return Finish(true); }
+                    Persist("Running");
+                    continue;
                 }
+                return Finish(true);
             }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or OperationCanceledException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
-            { tools[index] = new(tool.Task, "Unverified"); follow = follow with { Reason = "ToolUnverified" }; return Finish(true); }
+            var state = result.ExitCode != 0 || result.State == "Failed" ? "Failed" : result.State == "Unverified" ? "Unverified" : tool.Task switch
+            {
+                WindowsRepairTask.FlushDns when result.State == "Partial" => "Completed",
+                WindowsRepairTask.ResetStoreCache when result.State == "Partial" => "NeedsCheck",
+                WindowsRepairTask.UserPolicyReport when result.State == "Partial" && result.Output.Length > 0 => "Read",
+                _ => "Unverified"
+            };
+            tools[index] = new(tool.Task, state, result.ExitCode) { Output = tool.Task == WindowsRepairTask.UserPolicyReport ? result.Output[..Math.Min(result.Output.Length, 8000)] : "",
+                Truncated = tool.Task == WindowsRepairTask.UserPolicyReport && result.Output.Length > 8000 };
+            Persist("Running");
+            progress.Report(new(3, state is "Completed" or "Read" ? "Completed" : "Partial", "Selected tool finished; functional results are separate.", tool.Task));
+            if (state is "Failed" or "Unverified" || result.Restart)
+            {
+                follow = follow with { Reason = result.Restart ? "RestartRequired" : state == "Failed" ? "ToolFailed" : "ToolUnverified" };
+                if (result.Restart) { current = current with { RestartRequired = true }; }
+                // Only the explicitly selected, standard-account Store/report phase
+                // may continue after a conclusive tool exit. Never replay a failed task.
+                if (!independentUserTools || result.Restart || StopForConditions()) { return Finish(true); }
+            }
         }
         return Finish();
     }

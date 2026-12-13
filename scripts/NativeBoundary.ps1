@@ -215,8 +215,8 @@ function Assert-NexalytNativeSource {
         # Separate consent for NTFS scan and dirty-only chkntfs /c on Windows volume. No force restart, service stop,
         # arbitrary arguments, update store removal or ACL change. Recovery requires recent download failure, protected
         # system components and guarded Delivery Optimization. No new imports. Fixed source and fixture review only.
-        'src/Nexalyt.Desktop/RefreshBatch.cs' = 'C41CCA4123A8961C6310863737988C76B024D08863F096DE347EFDB71D13D825'
-        'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '4D7B632C46E0B49F099A05BF07A4BD420CAF556DE2B8D03959D3EAAD16311463'
+        'src/Nexalyt.Desktop/RefreshBatch.cs' = '2B4BBDC47878933A5A29731F3896692FAB07FE96E25FD483CF2D42E3EB69EF88'
+        'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '485018A65C2EBBA8430BC14461016E1140464147CF5EEBA69E8AB3E994FE8B8F'
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '00271B9AE2BAC8F0BE7A9987E87B02B8ADAD5B9827F548E1FAA69BE7E46A8A33'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '2882F0133E3D26326FA173DAF88B297ED4B71A53D8BC7419D7790FD3500EB338'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
