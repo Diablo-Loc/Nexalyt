@@ -1,6 +1,8 @@
 # Automatic updates from 1.0.4
 
-The first install is manual. The old 1.0.3 notification client cannot be retrofitted remotely. A normal launch checks the fixed GitHub Stable endpoint before starting Live or any job. Disable automatic updates in Settings. About retains manual checking and a link to the official releases. A failed or deferred installation has a 12-hour cooldown. A rolled-back version is excluded from subsequent automatic attempts. No resident service, scheduled task or separate telemetry is required.
+The first install is manual. The old 1.0.3 notification client cannot be retrofitted remotely. A normal launch checks the fixed GitHub Stable endpoint before starting Live or any job. Disable automatic updates in Settings. About retains manual checking and a link to the official releases. A failed or deferred installation has a 12-hour cooldown. From 1.0.5, both a verified rollback (10) and an unverified installation (12) block automatic retries of that version while its receipt remains. Later versions are still eligible. If verification failed, check the installation using the official setup. No resident service, scheduled task or separate telemetry is required.
+
+Normal 1.0.5 desktop launches share one window per Windows user and session. Reopening Nexalyt signals the running window before a second update check, support journal or Live collector can start. The support journal begins only after the update handoff has been declined or skipped. Helper processes and the runtime health probe have their own entry points.
 
 ## Trust and installation
 

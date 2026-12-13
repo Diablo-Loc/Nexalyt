@@ -7,6 +7,33 @@ namespace Nexalyt.Desktop;
 public partial class App : Application
 {
     private DevelopmentLab? _lab;
+    // One interactive window per user/session. Helpers and health probes must run independently.
+    internal static EventWaitHandle? ClaimDesktop(string name)
+    {
+        var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name, out var created);
+        if (created) { return signal; }
+        using (signal) { signal.Set(); }
+        return null;
+    }
+
+    private bool OwnDesktop()
+    {
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var signal = ClaimDesktop(@"Local\Nexalyt.Show." + identity.User?.Value);
+        if (signal is null) { return false; }
+        var registration = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
+        {
+            _ = Dispatcher.InvokeAsync(() =>
+            {
+                if (MainWindow is not { IsLoaded: true, IsVisible: true } current) { return; }
+                if (current.WindowState == WindowState.Minimized) { current.WindowState = WindowState.Normal; }
+                current.Activate();
+            });
+        }, null, Timeout.Infinite, false);
+        Exit += (_, _) => { registration.Unregister(null); signal.Dispose(); };
+        return true;
+    }
+
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -224,6 +251,12 @@ public partial class App : Application
             await modelCheck.DisposeAsync();
             Shutdown(check.IsInitialized ? 0 : 1);
             return;
+        }
+        if (e.Args.Length == 0 && DevelopmentLab.IsProductBuild)
+        {
+            try { if (!OwnDesktop()) { Shutdown(0); return; } }
+            catch (Exception error) when (error is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException)
+            { Shutdown(2); return; }
         }
         // Handoff is a normal exit before there is a main window. Opening a support
         // journal here would leave it marked running and report a crash on relaunch.

@@ -8,6 +8,30 @@ namespace Nexalyt.Tests;
 public sealed class ReleaseDistributionTests
 {
     [TestMethod]
+    public void SecondLaunchSignalsOriginalAndReleasesOnExit()
+    {
+        var name = @"Local\Nexalyt.Owned.Test." + Guid.NewGuid().ToString("N");
+        using (var first = App.ClaimDesktop(name))
+        {
+            Assert.IsNotNull(first);
+            using var duplicate = App.ClaimDesktop(name);
+            Assert.IsNull(duplicate);
+            Assert.IsTrue(first.WaitOne(0));
+            Assert.IsFalse(first.WaitOne(0));
+        }
+        using var reopened = App.ClaimDesktop(name);
+        Assert.IsNotNull(reopened);
+    }
+
+    [TestMethod]
+    public void CancelWinsEvenWhenUpdateHelperIsReady()
+    {
+        using var ready = new ManualResetEvent(true);
+        Assert.IsFalse(StartupUpdate.WaitForHandoff(ready, new CancellationToken(true)));
+        Assert.IsTrue(StartupUpdate.WaitForHandoff(ready, CancellationToken.None));
+    }
+
+    [TestMethod]
     public void RollbackKeepsFuturePreferenceFieldsAndDoesNotReplaceWithUnreadableSettings()
     {
         var folder = Directory.CreateTempSubdirectory("nx-owned-rollback-");
@@ -72,6 +96,8 @@ public sealed class ReleaseDistributionTests
     {
         var now = DateTimeOffset.UnixEpoch.AddDays(1);
         Assert.IsFalse(StartupUpdate.CanAttempt("1.0.5", "1.0.5|10", null, now));
+        Assert.IsFalse(StartupUpdate.CanAttempt("1.0.5", "1.0.5|12", now.AddDays(-2), now));
+        Assert.IsTrue(StartupUpdate.CanAttempt("1.0.6", "1.0.5|12", null, now));
         Assert.IsTrue(StartupUpdate.CanAttempt("1.0.6", "1.0.5|10", null, now));
         Assert.IsFalse(StartupUpdate.CanAttempt("1.0.5", "1.0.5|11", now.AddMinutes(-1), now));
         Assert.IsTrue(StartupUpdate.CanAttempt("1.0.5", "1.0.5|11", now.AddHours(-12), now));

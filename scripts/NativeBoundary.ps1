@@ -21,7 +21,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/HardwareGpu.cs' = 'D7AAB3F03AE163901F102C1A89E5642E486127A840972D5273FE7C1EFAAE8923'
         'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'B8225CC11DF1A8D789D977024C4D3DF6C418C6153D5F4C25C4AC5E9611A26D23'
         'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0C6456E869B6050860EFB9D5DA66B95466EBC2E79CA4CD87FAA598CBA53B7D46'
-        'src/Nexalyt.Desktop/App.xaml.cs' = '84047F0330D68E018D2DCFBF6D2B955F71C394CBA17B9AEC447BC3A892CCCAA9'
+        'src/Nexalyt.Desktop/App.xaml.cs' = '600C2C692CEF0B59B914D3E40D45091C2B585A2F33BB7ACDCA5E0EF08F5C94B4'
     }
     if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
@@ -76,7 +76,7 @@ function Assert-NexalytNativeSource {
     # versioned helper can accept a signed ticket. See docs/AUTOMATIC-UPDATES.md.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/StartupUpdate.cs') {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
-        if ($actual -cne 'C1FFC9A673C887D70333BBFA6EFE89A41C20785459315C1A5E31D99883A43947') { throw 'Review signed update endpoints, bounds, opt-out and handoff.' }
+        if ($actual -cne '73F7CE759EB5E06B553B8B0B4A0481B8198CD69112DCB051E465DF69884B86BF') { throw 'Review signed update endpoints, bounds, opt-out and handoff.' }
         return
     }
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/ReleaseDistribution.cs') {

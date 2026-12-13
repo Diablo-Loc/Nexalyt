@@ -32,7 +32,7 @@ public partial class MainWindow : Window
     };
     private readonly CancellationTokenSource _windowLifetime = new();
     private bool _loaded;
-    private bool _closing;
+    private volatile bool _closing;
     private bool _allowClose;
     private bool _powerSubscribed;
     private bool _themeSubscribed;
@@ -1271,21 +1271,22 @@ public partial class MainWindow : Window
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode is not (PowerModes.Suspend or PowerModes.Resume)) { return; }
+        if (_closing || Dispatcher.HasShutdownStarted || e.Mode is not (PowerModes.Suspend or PowerModes.Resume)) { return; }
         // This event can arrive off Dispatcher: fence the transport before queueing UI completion.
         _ = _viewModel.RetireForPowerTransition();
         if (Interlocked.Exchange(ref _powerPosted, 1) != 0) { return; }
         _ = Dispatcher.InvokeAsync(async () =>
         {
+            if (_closing || Dispatcher.HasShutdownStarted) { return; }
             _freshnessTimer.Stop();
             await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
+            if (_closing) { return; }
             _gamingLabPage?.StopForPowerTransition();
             _diagnosticsPage?.CancelLatency();
             var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
             _acerStop?.Cancel();
-            try { await _viewModel.StopForPowerTransitionAsync(); }
-            catch (System.IO.IOException) { /* StopAsync leaves explicit cleanup-unconfirmed state. */ }
-            await cpuStop;
+            if (!await DrainForCloseAsync(cpuStop, _viewModel.StopForPowerTransitionAsync()))
+            { SupportSession.Current?.Record("close-pending"); }
         });
     }
 
@@ -1294,6 +1295,28 @@ public partial class MainWindow : Window
         if (!_powerSubscribed) { return; }
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         _powerSubscribed = false;
+    }
+
+    internal static async Task<bool> DrainForCloseAsync(params Task[] tasks)
+    {
+        // Await every owner even on failure. WhenAll throws only the first error, so
+        // inspect the entire set before classifying a failure as safe to retry.
+        var all = Task.WhenAll(tasks);
+        try { await all; return true; }
+        catch (Exception error) when (Retryable(error) &&
+            (all.Exception is null || all.Exception.Flatten().InnerExceptions.All(Retryable)))
+        { return false; }
+
+        static bool Retryable(Exception error) => error is System.IO.IOException or System.IO.InvalidDataException
+            or OperationCanceledException or TimeoutException or UnauthorizedAccessException;
+    }
+
+    private async Task StopOptionalGpuAsync()
+    {
+        if (_intelUhdWorker is not { } optional) { return; }
+        try { await optional.StopAsync(); }
+        catch (System.IO.IOException) { _intelUhdFailed = true; }
+        if (optional.CleanupPending) { throw new System.IO.IOException("IntelUhdCleanupUnconfirmed"); }
     }
 
     private async void OnClosing(object? sender, CancelEventArgs e)
@@ -1336,44 +1359,19 @@ public partial class MainWindow : Window
         _acerStop?.Cancel();
         var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
         // Close/publication fence must precede guard cancellation; keep ownership while both drain.
-        try
+        SetValue(ActivityLabelProperty, "Đang đóng · dừng bộ đo và hoàn tất phiên ghi");
+        var acerStop = StopAcerSnapshotAsync();
+        var drained = await DrainForCloseAsync(stop, trialCancel, maintenanceStop, cpuStop,
+            gamingStop, diagnosticsStop, StopOptionalGpuAsync(), acerStop, _developmentTrialTask ?? Task.CompletedTask);
+        if (!drained || _portableSensorExitUnconfirmed || !await acerStop)
         {
-            await trialCancel;
-            await maintenanceStop;
-            SetValue(ActivityLabelProperty, "Đang đóng · dừng bộ đo");
-            if (_intelUhdWorker is { } optional)
-            {
-                try { await optional.StopAsync(); }
-                catch (System.IO.IOException) { _intelUhdFailed = true; }
-                if (optional.CleanupPending) { throw new System.IO.IOException("IntelUhdCleanupUnconfirmed"); }
-            }
-            await stop;
-        }
-        catch (System.IO.IOException)
-        {
-            // Even a failed maintenance drain must observe the already-owned Live stop.
-            try { await stop; } catch (System.IO.IOException) { }
-            // A failed owned-collector cleanup stays visible; do not claim shutdown or abandon its worker.
             SupportSession.Current?.Record("close-pending");
+            SetValue(ActivityLabelProperty, AppPreferences.Current.Language == "en"
+                ? "Shutdown unconfirmed · Close again to retry" : "Chưa xác nhận dừng hết tác vụ · Nhấn đóng để thử lại");
             _closing = false;
             return;
         }
-        SetValue(ActivityLabelProperty, "Đang đóng · chờ cảm biến kết thúc");
-        await cpuStop;
-        SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất phiên ghi");
-        await gamingStop;
-        await diagnosticsStop;
         _diagnosticsPage?.Dispose();
-        if (_portableSensorExitUnconfirmed) { _closing = false; return; }
-        SetValue(ActivityLabelProperty, "Đang đóng · chờ helper kết thúc");
-        var acerExited = await StopAcerSnapshotAsync();
-        if (!acerExited)
-        {
-            _viewModel.SetAcerSnapshot(null, "Chưa xác nhận helper Acer đã thoát.");
-            _closing = false;
-            return;
-        }
-        if (_developmentTrialTask is { } trial) { SetValue(ActivityLabelProperty, "Đang đóng · hoàn tất phiên kiểm tra"); await trial; }
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
         _allowClose = true;
