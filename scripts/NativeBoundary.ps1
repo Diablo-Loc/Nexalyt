@@ -211,7 +211,7 @@ function Assert-NexalytNativeSource {
         # Separate consent for NTFS scan and dirty-only chkntfs /c on Windows volume. No force restart, service stop,
         # arbitrary arguments, update store removal or ACL change. Recovery requires recent download failure, protected
         # system components and guarded Delivery Optimization. No new imports. Fixed source and fixture review only.
-        'src/Nexalyt.Desktop/RefreshBatch.cs' = '9B2C0A92BC6F5F85A1CC66654703B46EA315C735A1B6B3450A8E5BD0E2E05728'
+        'src/Nexalyt.Desktop/RefreshBatch.cs' = 'C41CCA4123A8961C6310863737988C76B024D08863F096DE347EFDB71D13D825'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '4D7B632C46E0B49F099A05BF07A4BD420CAF556DE2B8D03959D3EAAD16311463'
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '00271B9AE2BAC8F0BE7A9987E87B02B8ADAD5B9827F548E1FAA69BE7E46A8A33'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '2882F0133E3D26326FA173DAF88B297ED4B71A53D8BC7419D7790FD3500EB338'
@@ -292,11 +292,11 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/BrowserCleanupSources.cs' = '6E2D920AEB72A72FFA2B045CE14499AFD3CC0F36B02826342F91DBAFE80DF939'
         'src/Nexalyt.Desktop/UninstallFileRecovery.cs' = '1BEF8E8F1ECD1C01A3CB5790618EF5FDF9E4429AAC03F6F01249FD17F1FF422C'
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
-        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '1A7A4D69E1B806128609E62BAAF0C1D73746FA3B2C61ADE27D9328967AB35F98'
+        'src/Nexalyt.Desktop/CleanerFileAccess.cs' = 'CA35356CF3197A83874C4FB1FC83C67D16A1C92BD5D548E3FBF7CEA602ADB194'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'F670B1D4B863130D63BF772BBA8624D5AE65DF95B3B4C4A6B1E527D0B560C8D4'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '6F84FDEA2476729EAD06966E3E391B9D1BDFC0D498263336D5304EEB0827517E'
         # Manual Temp only: batch intent hashes and outcome receipts. Held leaves and reviewed empty subfolders only, no recursive deletes.
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '3212F021950C4696DF93ABC938512D1916857A39E6DB74ACE9DF3049361B73D0'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '44DB69CEFD8102613EA32E76E3E57063E30E7FE3F5B48625DED07D2BB3A9161F'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)

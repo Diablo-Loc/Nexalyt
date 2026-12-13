@@ -1,5 +1,13 @@
 # Nexalyt — current progress
 
+## Refresh Windows · private 1.0.3-rc.6 · 2026-12-13
+
+Full Temp on installed rc.5 removed 197 entries. It retained an owned empty
+directory tree under Windows Temp. The fix checks the exact inherited
+child-creation rule only for owned directories under that fixed source.
+See [evidence and restrictions](docs/plans/maintenance-in-app-20261203.md).
+No public release.
+
 ## Refresh Windows · private 1.0.3-rc.5 · 2026-12-13
 
 The verified same-account helper now handles the fixed Windows Temp root.

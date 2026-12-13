@@ -160,6 +160,35 @@ public sealed class SafeCleanerTests
     }
 
     [TestMethod]
+    public void WindowsTempCreateOnlyRuleIsDirectoryScopedAndBoundToTrustedParent()
+    {
+        var user = new SecurityIdentifier("S-1-5-21-100-200-300-1001");
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+        const AceFlags inherited = AceFlags.Inherited | AceFlags.ContainerInherit;
+        RawSecurityDescriptor Descriptor(SecurityIdentifier owner, AceFlags flags, int mask = 0x100026, SecurityIdentifier? principal = null)
+        {
+            var sd = AclFixture(owner, user);
+            sd.DiscretionaryAcl!.InsertAce(1, new CommonAce(flags, AceQualifier.AccessAllowed, mask, principal ?? users, false, null));
+            return sd;
+        }
+        var root = Descriptor(system, AceFlags.ContainerInherit);
+        var directory = Descriptor(user, inherited);
+        const CleanerFileAccess.SecurityPurpose cleanup = CleanerFileAccess.SecurityPurpose.CleanupTarget;
+        CleanerFileAccess.ValidateSecurityDescriptor(directory, user, cleanup, systemTempDirectory: root);
+        Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(directory, user, cleanup));
+        Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(directory, user, CleanerFileAccess.SecurityPurpose.PrivateData, systemTempDirectory: root));
+        foreach (var denied in new[] { Descriptor(system, inherited), Descriptor(user, AceFlags.ContainerInherit),
+            Descriptor(user, inherited | AceFlags.ObjectInherit), Descriptor(user, inherited, 0x100066),
+            Descriptor(user, inherited, 0x110026), Descriptor(user, inherited, 0x140026),
+            Descriptor(user, inherited, principal: new SecurityIdentifier(WellKnownSidType.WorldSid, null)) })
+        { Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(denied, user, cleanup, systemTempDirectory: root)); }
+        foreach (var invalid in new[] { Descriptor(user, AceFlags.ContainerInherit), Descriptor(system, AceFlags.None),
+            Descriptor(system, AceFlags.ContainerInherit, 0x100066), AclFixture(system, user) })
+        { Assert.ThrowsExactly<IOException>(() => CleanerFileAccess.ValidateSecurityDescriptor(directory, user, cleanup, systemTempDirectory: invalid)); }
+    }
+
+    [TestMethod]
     public void ManualTempIncludesHiddenAndCompressedButKeepsProtectedObjects()
     {
         var file = new CleanerFileAccess.Facts(1, 2, 3, 1024, 512, 1, 1, (uint)(FileAttributes.Hidden | FileAttributes.Compressed), 1, false, false);

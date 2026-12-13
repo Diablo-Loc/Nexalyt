@@ -592,7 +592,10 @@ internal sealed partial class MaintenanceViewModel
                 }
                 if (total >= 0) { remaining = total; }
             }
-            return row.PartialInventory ? End("Partial", WindowsRefreshViewModel.Text("Có vị trí chưa đọc hết", "Incomplete scan")) : End(held > 0 || scanSkipped > 0 ? "Partial" : deleted == 0 && source is null ? "NotNeeded" : "Completed");
+            if (row.PartialInventory) { return End("Partial", WindowsRefreshViewModel.Text("Có vị trí chưa đọc hết", "Incomplete scan")); }
+            if (held > 0 || scanSkipped > 0 || source is null && all && row.ScanCursors.Any(c => c.ProtectedFiles > 0))
+            { return End("Partial"); }
+            return End(deleted == 0 && source is null ? "NotNeeded" : "Completed");
         }
         catch (OperationCanceledException) { return End("Cancelled"); }
         catch (Exception error) when (error is IOException or System.Security.SecurityException or UnauthorizedAccessException or ArgumentException)

@@ -151,7 +151,7 @@ internal static class SafeCleaner
                 try
                 {
                     using var parent = TempParent(row.Group, row.Name, resolveRoot, administrative);
-                    using var folder = parent.EmptyDirectory(Path.GetFileName(row.Name), false, row.Group == ManualTempGroup);
+                    using var folder = parent.EmptyDirectory(Path.GetFileName(row.Name), false, row.Group == ManualTempGroup, administrative && row.Group == WindowsTempGroup);
                     var snapshot = CleanerFileAccess.Query(folder.Handle);
                     targets.Add(new(row.Group, row.Name, parent.Identity, snapshot with { Length = 0, Allocation = 0 }));
                 }
@@ -290,7 +290,7 @@ internal static class SafeCleaner
                 {
                     using var parent = TempParent(target.Group, target.Name, resolveRoot, administrative);
                     openingSource = false;
-                    using var folder = parent.EmptyDirectory(Path.GetFileName(target.Name), true, target.Group == ManualTempGroup);
+                    using var folder = parent.EmptyDirectory(Path.GetFileName(target.Name), true, target.Group == ManualTempGroup, administrative && target.Group == WindowsTempGroup);
                     var facts = CleanerFileAccess.Query(folder.Handle);
                     // Removing approved children may change timestamps and directory metadata size.
                     // Require the same parent chain, volume, file ID, attributes and link count.

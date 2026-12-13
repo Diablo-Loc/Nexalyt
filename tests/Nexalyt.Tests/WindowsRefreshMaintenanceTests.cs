@@ -287,6 +287,26 @@ public sealed class WindowsRefreshMaintenanceTests
         Assert.AreEqual("Completed", result.State);
     }
     [TestMethod]
+    public async Task ProtectedOnlyTempCannotBeReportedAsEmpty()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var file = Path.Combine(root, "Nexalyt-owned.dat");
+            File.WriteAllText(file, "owned");
+            var row = new CleanupGroup(CleanupKind.UserTemp, "owned", "", "", () => false);
+            row.ScanCursors.Add(new(SafeCleaner.ManualTempGroup, root, true));
+            var result = await MaintenanceViewModel.ProcessRefreshFilesAsync(RefreshAction.Account, row, true, false,
+                new Updates(), _ => root, ledger, default);
+            Assert.AreEqual("Partial", result.State);
+            Assert.AreEqual(1L, result.TempCounts!.Protected);
+            Assert.AreEqual(0L, result.Deleted);
+            Assert.AreEqual("owned", File.ReadAllText(file));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+    [TestMethod]
     public void ElevatedTempRejectsAccountConfiguredAndMixedSourcesBeforeResolution()
     {
         foreach (var group in new[] { SafeCleaner.ManualTempGroup, CleanupSources.ConfiguredTemp, CleanupSources.RecentLinks })

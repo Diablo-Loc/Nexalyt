@@ -1,5 +1,23 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Full Temp and Windows directory rules · 2026-12-13
+
+- In an owner-initiated full run on installed rc.5, 12 terminal batch
+  receipts confirmed 191 account entries and 6 Windows entries removed,
+  54,816,765 logical bytes in total. All six new fixture files disappeared.
+  The exclusive file was intact before its test handle closed. Two user
+  branches denied access. Four empty Windows fixture directories remained.
+- The directories inherited a built-in Users container-only grant for
+  creating children, traversal and synchronization (0x100026). On rc.6
+  the elevated Windows Temp folder path checks the held root's owner
+  and matching rule, inheritance, caller ownership and exact rights.
+  No exception for files, other owners, ACL changes, delete-child,
+  explicit grants, arbitrary roots, uninstall or journal paths.
+  The kernel must still confirm emptiness. No permissions are changed.
+- Full Temp with only protected files reports partial coverage. The
+  focused Release suite passed 158 tests including the ACL matrix and
+  protected-only replay case.
+
 ## Private rc.5 · 2026-12-13
 
 - The installed rc.4 run passed both integrity tools. The two worker
