@@ -294,7 +294,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/AutoMaintenance.cs' = '1F0E407FD639C8DBE9D8725833413F1F605D89AB2EB6D9652B41669F9D25AD76'
         'src/Nexalyt.Desktop/CleanerFileAccess.cs' = '27F41F93424BCCBCC1D89B169A81F921197846334C937EC3355E60430EC41EFC'
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'F670B1D4B863130D63BF772BBA8624D5AE65DF95B3B4C4A6B1E527D0B560C8D4'
-        'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '932B545DF05F86B0B9BCBFA16ADC5C29AD48AE9EF213218DA8B204E759FE6146'
+        'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '6F84FDEA2476729EAD06966E3E391B9D1BDFC0D498263336D5304EEB0827517E'
         # Manual Temp only: batch intent hashes and outcome receipts. Held leaves and reviewed empty subfolders only, no recursive deletes.
         'src/Nexalyt.Desktop/SafeCleaner.cs' = 'F79D5D3C93B1CB66840A6A8D73CC9275299F833EC5BCF93538E1E24E84082EA6'
     }

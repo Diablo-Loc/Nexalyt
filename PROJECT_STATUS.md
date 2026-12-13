@@ -1,5 +1,13 @@
 # Nexalyt — current progress
 
+## Maintenance cleanup · private 1.0.3-rc.3 · 2026-12-13
+
+The cleanup queue now retires reviewed Windows groups and shows the
+validated Recycle Bin remainder, including partial and cancelled outcomes.
+A successful Windows step and reclaimed disk space have separate evidence.
+The [maintenance plan](docs/plans/maintenance-in-app-20261203.md) records
+the local checks and outstanding live qualification. No public release.
+
 ## Refresh Windows · private 1.0.3-rc.2 · 2026-12-13
 
 The maintenance view now presents a layered vector scan and a per-tool

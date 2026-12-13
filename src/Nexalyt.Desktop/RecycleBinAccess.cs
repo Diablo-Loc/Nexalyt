@@ -5,6 +5,7 @@ using System.Security.Principal;
 namespace Nexalyt.Desktop;
 
 internal sealed record RecycleSnapshot(string Drive, long Items, long Bytes, DateTimeOffset At);
+internal sealed record RecycleOutcome(string State, string Evidence, RecycleSnapshot? After = null);
 // Shell owns its account-specific Recycle Bin. No enumeration/deletion of $Recycle.Bin paths.
 internal static class RecycleBinAccess
 {
@@ -22,9 +23,9 @@ internal static class RecycleBinAccess
         if (code != 0 || info.Bytes < 0 || info.Items < 0 || info.Items == 0 && info.Bytes != 0) { throw new IOException($"Windows không trả được số đo Recycle Bin (0x{code:X8})."); }
         return new(drive, info.Items, info.Bytes, DateTimeOffset.UtcNow);
     }
-    internal static Task<MaintenanceHistoryEntry> EmptyAsync(RecycleSnapshot selected, nint owner, CancellationToken token)
+    internal static Task<RecycleOutcome> EmptyAsync(RecycleSnapshot selected, nint owner, CancellationToken token)
     {
-        var completion = new TaskCompletionSource<MaintenanceHistoryEntry>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<RecycleOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             try { completion.SetResult(Empty(selected, owner, token)); }
@@ -33,10 +34,10 @@ internal static class RecycleBinAccess
         { IsBackground = true, Name = "Nexalyt.RecycleBin" };
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); return completion.Task;
     }
-    private static MaintenanceHistoryEntry Empty(RecycleSnapshot selected, nint owner, CancellationToken token) =>
+    private static RecycleOutcome Empty(RecycleSnapshot selected, nint owner, CancellationToken token) =>
         EmptyCore(selected, owner, MaintenanceJournal.DefaultRoot, Query, (window, drive) => SHEmptyRecycleBinW(window, drive, 0), token);
     // Production uses the fixed Shell bindings above. Tests inject an isolated simulated bin, never the user's bin.
-    internal static MaintenanceHistoryEntry EmptyCore(RecycleSnapshot selected, nint owner, string journalRoot,
+    internal static RecycleOutcome EmptyCore(RecycleSnapshot selected, nint owner, string journalRoot,
         Func<string, RecycleSnapshot> query, Func<nint, string, int> empty, CancellationToken token = default)
     {
         ValidateDrive(selected.Drive);
@@ -49,7 +50,7 @@ internal static class RecycleBinAccess
         var fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"Recycle/v1|{operation:N}|{selected}")));
         using var journal = new MaintenanceJournal(journalRoot, operation, "Dọn Recycle Bin " + selected.Drive, fingerprint);
         journal.Append("Authorized", $"Chọn toàn bộ Recycle Bin của tài khoản trên {selected.Drive}; {selected.Items} mục; {selected.Bytes} bytes. Windows còn yêu cầu xác nhận. Không có Undo.");
-        if (token.IsCancellationRequested) { journal.Append("Cancelled", "Đã hủy trước khi gọi Windows; chưa yêu cầu xóa."); return new(DateTimeOffset.UtcNow, "Recycle Bin", "Cancelled", "Đã hủy trước tác động."); }
+        if (token.IsCancellationRequested) { journal.Append("Cancelled", "Đã hủy trước khi gọi Windows; chưa yêu cầu xóa."); return new("Cancelled", "Đã hủy trước tác động."); }
         journal.Append("Started", "Yêu cầu Windows dọn; không tắt hộp thoại xác nhận, tiến trình hoặc âm thanh của Windows.");
         int code; RecycleSnapshot after;
         try
@@ -60,14 +61,14 @@ internal static class RecycleBinAccess
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
             const string unknown = "Windows đã được gọi nhưng chưa lấy/xác minh được kết quả. Không suy ra thùng rác rỗng hay số byte đã thu hồi; không tự thử lại.";
-            journal.Append("RecoveryRequired", unknown); return new(DateTimeOffset.UtcNow, "Recycle Bin " + selected.Drive, "RecoveryRequired", unknown);
+            journal.Append("RecoveryRequired", unknown); return new("RecoveryRequired", unknown);
         }
         var unchanged = after.Items == selected.Items && after.Bytes == selected.Bytes;
         var cancelled = code is unchecked((int)0x80004004) or unchecked((int)0x800704C7);
         var state = cancelled && unchanged ? "Cancelled" : code == 0 && after.Items == 0 ? "Completed" : code != 0 && unchanged && !cancelled ? "Failed" : "Partial";
         var evidence = $"Windows 0x{code:X8}; Recycle Bin {selected.Drive}: {selected.Items} → {after.Items} mục, {MaintenanceInspection.Size(selected.Bytes)} → {MaintenanceInspection.Size(after.Bytes)}. " +
             "Đây là số đo Recycle Bin trước/sau, không phải số byte toàn ổ chắc chắn thu hồi; có thể có thay đổi đồng thời. Không có Undo.";
-        journal.Append(state, evidence); return new(DateTimeOffset.UtcNow, "Recycle Bin " + selected.Drive, state, evidence);
+        journal.Append(state, evidence); return new(state, evidence, after);
     }
     private static void ValidateSnapshot(RecycleSnapshot snapshot, string drive)
     {

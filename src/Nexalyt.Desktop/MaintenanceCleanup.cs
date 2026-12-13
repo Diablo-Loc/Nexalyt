@@ -78,6 +78,12 @@ internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
     private CleanupQueueAdmission? _admissionStop;
     internal void Start(int step) => _active = step;
     internal void FileFinished(int step, CleanerResult result) { _entries.Add(new(step, result, result.State, result.State + " · " + result.Summary + "\n" + result.Details)); _active = null; }
+    internal RecycleSnapshot? RecycleAfter { get; private set; }
+    internal void RecycleFinished(int step, RecycleOutcome result)
+    {
+        ExternalFinished(step, result.State, result.State + " · " + result.Evidence);
+        RecycleAfter = result.After;
+    }
     internal void ExternalFinished(int step, string state, string details) { _entries.Add(new(step, null, state, details)); _active = null; }
     internal void NoEligibleFiles(int step, string details)
     {
@@ -132,7 +138,9 @@ internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
             var review = external.Any(entry => entry.Uncertain || entry.State is "Failed" or "Unverified" or "RecoveryRequired");
             return Format(display, review ? "{0} nhóm Windows · Chưa xác minh dung lượng · Xem kết quả" : "{0} nhóm Windows · Chưa xác minh dung lượng", external.Length);
         }
-        var brief = Format(display, _steps.Any(step => !step.Files.HasValue)
+        var windows = _steps.Count(step => !step.Files.HasValue);
+        var completed = windows > 0 && _entries.Count(e => !_steps[e.Step].Files.HasValue && e.State == "Completed" && !e.Uncertain) == windows;
+        var brief = Format(display, completed ? "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2} · Windows báo hoàn tất" : windows > 0
             ? "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2} · Có tác vụ Windows chưa xác minh"
             : "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2}", Count(Deleted), Count(Kept), Count(Failed));
         return _entries.Any(entry => entry.State is "Blocked" or "Cancelled") || HasPending
@@ -179,8 +187,28 @@ internal sealed class CleanupRunReport(IEnumerable<CleanupReportStep> steps)
                 (pending > 0 ? Format(display, folders ? "Còn {0} lô chưa thực hiện ({1} mục trong xem trước)." : "Còn {0} lô chưa thực hiện ({1} tệp trong xem trước).", pending, Count(indexes.Where(i => !_entries.Any(e => e.Step == i)).Sum(i => _steps[i].Files ?? 0))) : "");
         }
         var state = entries.LastOrDefault()?.State;
-        var label = state switch { "Completed" => "Windows báo hoàn tất", "Partial" => "Kết quả một phần", "Cancelled" => "Đã hủy", "Blocked" or "NotNeeded" or "Skipped" => "Giữ nguyên", "Failed" => "Có lỗi", "Unverified" => "Chưa xác minh", _ => "Chưa thực hiện" };
+        var label = ExternalLabel(state);
         return Format(display, "{0}: {1}.", name, Text(display, label)) + " " + Text(display, entries.Length > 0 ? "Chưa xác minh dung lượng thu hồi." : "Không coi dung lượng chưa biết là 0 byte.");
+    }
+    private static string ExternalLabel(string? state) => state switch { "Completed" => "Windows báo hoàn tất", "Partial" => "Kết quả một phần", "Cancelled" => "Đã hủy", "Blocked" or "NotNeeded" or "Skipped" => "Giữ nguyên", "Failed" => "Có lỗi", "Unverified" or "RecoveryRequired" => "Chưa xác minh", null => "Chưa thực hiện", _ => "Chưa xác minh" };
+    internal void ApplyExternalResults(IReadOnlyList<CleanupGroup> groups, string drive)
+    {
+        // A post-read is display evidence only. Never reuse it as a new preview.
+        foreach (var step in _steps.Where(s => !s.Files.HasValue))
+        {
+            var row = groups.Single(g => g.Kind == step.Kind);
+            var entry = _entries.LastOrDefault(e => _steps[e.Step].Kind == step.Kind);
+            row.Reset();
+            row.State = ExternalLabel(entry?.State);
+            row.Details = entry?.Details ?? row.State;
+            if (row.IsRecycle && RecycleAfter is { } after && string.Equals(after.Drive, drive, StringComparison.OrdinalIgnoreCase))
+            {
+                row.Bytes = after.Bytes;
+                row.At = after.At;
+                if (after.Items == 0 && entry?.State == "Completed") { row.State = "Không có mục"; }
+            }
+            row.Refresh();
+        }
     }
     internal string Details => BuildDetails(false);
     internal string DisplayDetails => BuildDetails(true);
@@ -324,7 +352,7 @@ internal sealed partial class MaintenanceViewModel
     {
         if (!CanScan || continueRemaining && !CanContinueCleanup) { return; }
         _cleanupConsumed = false; _cleanupGeneration++;
-        if (!continueRemaining) { _cleanupCoverage.Reset(); foreach (var row in CleanupGroups) { row.Reset(); } }
+        if (!continueRemaining) { Recycle = null; Changed(nameof(RecycleStatus)); _cleanupCoverage.Reset(); foreach (var row in CleanupGroups) { row.Reset(); } }
         else { foreach (var row in CleanupGroups.Where(group => !group.HasMore && group.CurrentPart > 0 && group.CompletedPart == group.CurrentPart)) { row.Ready = false; row.Candidates = []; row.TempFolders = []; row.Bytes = null; row.State = "Phần này đã xử lý"; row.Refresh(); } }
         var scope = CleanupGroups.Where(row => !continueRemaining || row.HasMore).ToArray();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop;
@@ -578,7 +606,7 @@ internal sealed partial class MaintenanceViewModel
             {
                 report.Start(index); latestProgress = "";
                 Status = "Đang chờ xác nhận Thùng rác của Windows…"; Changed(nameof(Status));
-                var result = await RecycleBinAccess.EmptyAsync(bin, owner, stop.Token); report.ExternalFinished(index++, result.State, result.State + " · " + result.Evidence);
+                var result = await RecycleBinAccess.EmptyAsync(bin, owner, stop.Token); report.RecycleFinished(index++, result);
                 if (result.State is not ("Completed" or "Partial")) { stop.Cancel(); return; }
             }
             foreach (var task in preview.SystemTasks)
@@ -593,7 +621,7 @@ internal sealed partial class MaintenanceViewModel
                 RepairActive = false; if (result.State is "Cancelled" or "Failed" or "Unverified" || result.Restart) { stop.Cancel(); return; }
             }
         }
-        try { var work = Execute(); _active = work; await work; Status = report.NeedsFreshScan ? "Đã dừng trước lô tiếp theo. Quét lại toàn bộ để xem trước và xác nhận phần còn lại." : stop.IsCancellationRequested || report.HasPending ? "Đã dừng. Xem kết quả từng nhóm; không tự chạy lại." : "Lượt dọn kết thúc. Xem kết quả từng nhóm, mục giữ lại và phần chưa xác minh."; }
+        try { var work = Execute(); _active = work; await work; Status = report.NeedsFreshScan ? "Đã dừng trước lô tiếp theo. Quét lại toàn bộ để xem trước và xác nhận phần còn lại." : stop.IsCancellationRequested || report.HasPending ? "Đã dừng. Xem kết quả từng nhóm; không tự chạy lại." : "Lượt dọn đã kết thúc. Quét lại trước lượt tiếp theo."; }
         catch (CleanerPreEffectRejectionException error)
         {
             report.AdmissionStopped(index, error.Reason switch
@@ -606,7 +634,13 @@ internal sealed partial class MaintenanceViewModel
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException or System.Security.Cryptography.CryptographicException)
         { Status = "Chưa hoàn tất/xác minh lượt dọn. Không tự thử lại; xem lịch sử trước khi tiếp tục."; report.Interrupted(Status + "\n" + e.GetType().Name + ": " + e.Message + "\n" + latestProgress); }
-        finally { CompleteCleanupCoverage(report, steps.Where(step => step.Files.HasValue).Select(step => step.Kind).Distinct()); RecordCleanupResult(report); RepairActive = false; CleanupQueueActive = false; _active = null; _scan = null; SetBusy(false); CleanupFeedbackChanged(Status, report.NeedsFreshScan ? "Cần quét lại" : "Lượt dọn đã kết thúc", result: true); Changed(nameof(CleanupResultSummary)); Changed(nameof(HasCleanupResult)); Notify(); CleanupNotify(); }
+        finally
+        {
+            if (preview.Recycle is not null) { Recycle = null; Changed(nameof(RecycleStatus)); }
+            report.ApplyExternalResults(CleanupGroups, RecycleDrive);
+            CompleteCleanupCoverage(report, steps.Where(step => step.Files.HasValue).Select(step => step.Kind).Distinct());
+            RecordCleanupResult(report); RepairActive = false; CleanupQueueActive = false; _active = null; _scan = null; SetBusy(false); CleanupFeedbackChanged(Status, report.NeedsFreshScan ? "Cần quét lại" : "Lượt dọn đã kết thúc", result: true); Changed(nameof(CleanupResultSummary)); Changed(nameof(HasCleanupResult)); Notify(); CleanupNotify();
+        }
         await LoadHistoryAsync();
     }
     internal static CleanupQueueAdmission QueueAdmission(DateTimeOffset at, int used, DateTimeOffset now) => used != 0 ? CleanupQueueAdmission.AlreadyUsed : at > now || now - at > TimeSpan.FromMinutes(5) ? CleanupQueueAdmission.Expired : CleanupQueueAdmission.Ready;

@@ -2006,6 +2006,7 @@
   "Tải danh sách hoặc xem chi tiết trạng thái": "Load the list or read status details",
   "Sao chép": "Copy",
   "Unicode kết hợp quá dài được hiển thị bằng mã. Sao chép để lấy bản gốc.": "Unusually long combined Unicode is shown as escapes. Copy to get the original text.",
+  "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2} · Windows báo hoàn tất": "Deleted {0} · Kept {1} · Errors/unverified {2} · Windows reported completion",
   "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2} · Có tác vụ Windows chưa xác minh": "Deleted {0} · Kept {1} · Errors/unverified {2} · Windows tasks have unverified results",
   "Đã xóa {0} · Giữ {1} · Lỗi/chưa xác minh {2}": "Deleted {0} · Kept {1} · Errors/unverified {2}",
   "Đã xác nhận xóa {0} tệp · {1}; giữ lại {2}; lỗi/chưa xác minh {3}.": "Confirmed deleted files: {0} · {1}; kept: {2}; errors/unverified: {3}.",

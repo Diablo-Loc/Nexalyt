@@ -1,5 +1,21 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Cleanup queue reconciliation · 2026-12-13
+
+- Return the validated Shell post-read after the terminal journal append.
+  The selected drive, native confirmation and pre-effect checks stay intact.
+  The result is for display only. Unknown space stays unknown. End-of-run
+  processing clears stale bin and system selections even on interruption.
+  Component and delivery analysis must be renewed before another cleanup.
+- Isolated tests cover completed, partial, cancelled, failed and invalid
+  post-reads plus a mixed queue with interrupted and unstarted tasks.
+  ReleaseReview passed 1,849 regular and 3 recovery-scale tests plus
+  27 packaging checks. The safe scope excludes the live power plan test.
+- Still open for separately approved testing on disposable Windows data
+  are real Shell emptying, live servicing and restart, network changes
+  and startup changes. No real user data cleanup or Windows repair in this
+  qualification. Check visual timing and DPI interactively on the test build.
+
 ## Refresh Windows · layered progress and estimates · 2026-12-13
 
 - Native WPF vectors use transform clocks with a requested 30 fps ceiling.
