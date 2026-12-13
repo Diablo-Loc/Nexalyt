@@ -1,5 +1,17 @@
 # Nexalyt — current progress
 
+## Refresh Windows · private 1.0.3-rc.2 · 2026-12-13
+
+The maintenance view now presents a layered vector scan and a per-tool
+progress bar. The fifth presentation row separates extra tasks from the
+four integrity steps. Estimates identify the current step or an approximate
+full run based on comparable local history. The app stores no new telemetry.
+No automatic Windows actions, installer launch or publication. See
+[the maintenance plan](docs/plans/maintenance-in-app-20261203.md) for the
+evidence and remaining machine checks. Release review passed 1,848 regular
+and 3 recovery tests, with 27 packaging regressions. The explicit real
+power plan mutation was excluded. Offscreen captures used fixture input.
+
 ## Refresh Windows · private 1.0.3-rc.1 · 2026-12-13
 
 This entry supersedes the 12 December scope table below. One explicit run

@@ -65,7 +65,15 @@ public partial class WindowsRefreshView : UserControl
         if (_historyRead || !_loadHistory || Window.GetWindow(this) is null) { return; }
         _historyRead = true;
         var generation = Model.Generation;
-        try { Model.AcceptLatest(await Task.Run(() => WindowsRefresh.ReadLatest()), generation); }
+        try
+        {
+            var last = await Task.Run(() =>
+            {
+                var result = WindowsRefresh.ReadLatest();
+                return (Result: result, Duration: RefreshBatch.PreviousDuration(MaintenanceJournal.DefaultRoot, result));
+            });
+            Model.AcceptLatest(last.Result, generation, last.Duration);
+        }
         catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or System.Text.Json.JsonException)
         { Model.LatestUnavailable(generation); }
     }
@@ -90,19 +98,24 @@ public partial class WindowsRefreshView : UserControl
         Model.RequestStop();
         StopRun.IsEnabled = false;
     }
-    private void UpdateBar()
-    {
-        var value = Model.ToolPercent;
-        ToolScale.ScaleX = (value ?? 0) / 100;
-        ProgressBeam.Visibility = value.HasValue || !MotionEnabled ? Visibility.Collapsed : Visibility.Visible;
-    }
+    private bool _wasRunning;
     private void ModelChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(WindowsRefreshViewModel.IsBusy)) { if (Model.IsBusy) { _toolDetails = ""; StopRun.IsEnabled = true; } UpdateMotion(); RefreshLayout(); }
-        if (args.PropertyName == nameof(WindowsRefreshViewModel.ToolPercent)) { UpdateBar(); }
+        if (args.PropertyName == nameof(WindowsRefreshViewModel.IsBusy))
+        {
+            if (Model.IsBusy) { _toolDetails = ""; StopRun.IsEnabled = !Model.StopPending; }
+            RefreshLayout();
+            UpdateMotion();
+        }
+        if (args.PropertyName == nameof(WindowsRefreshViewModel.Activity) && !Model.IsBusy) { RefreshStepPage(); }
         if (args.PropertyName == nameof(WindowsRefreshViewModel.Headline))
         {
-            var active = Model.Steps.LastOrDefault(row => row.State == "Running");
+            var active = Model.ActiveStep;
+            if (Model.IsBusy)
+            {
+                StopRun.IsEnabled = !Model.StopPending;
+                if (_wasRunning) { SetRepair(Model.Repairing && !Model.StopPending, MotionEnabled); }
+            }
             if (active is not null) { _stepPage = active.Index / 2; }
             RefreshStepPage();
         }
@@ -123,7 +136,7 @@ public partial class WindowsRefreshView : UserControl
     }
     private void SystemMotionChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName == nameof(SystemParameters.ClientAreaAnimation)) { UpdateMotion(); }
+        if (args.PropertyName is nameof(SystemParameters.ClientAreaAnimation) or nameof(SystemParameters.HighContrast)) { UpdateMotion(); }
     }
     private void PreferencesChanged() => UpdateMotion();
     private void HostStateChanged(object? sender, EventArgs args) => UpdateMotion();
@@ -131,42 +144,80 @@ public partial class WindowsRefreshView : UserControl
     private void UpdateMotion()
     {
         if (_clock is null) { return; }
-        if (!IsVisible || !Workspace.IsEnabled || _hostWindow?.WindowState == WindowState.Minimized || !Model.IsBusy)
+        bool visible = IsVisible && Workspace.IsEnabled && _hostWindow?.WindowState != WindowState.Minimized;
+        bool animate = visible && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast &&
+            AppPreferences.Current.Performance != "economy" && SymbolArt.MaxHeight >= 60;
+        if (visible && Model.IsBusy)
         {
-            StopMotion();
-            _clock.Stop();
+            if (!_clock.IsEnabled) { Model.UpdateElapsed(); _clock.Start(); }
+            SetRunningMotion(animate);
             return;
         }
-        _clock.Start();
-        SetRunningMotion(SystemParameters.ClientAreaAnimation && AppPreferences.Current.Performance != "economy");
+        _clock.Stop();
+        StopMotion(animate && _wasRunning && !Model.IsBusy);
+    }
+
+    // Only transforms and opacity have clocks. No frame polling, layout animation or synthetic progress.
+    private static void Transition(Animatable target, DependencyProperty property, double value, bool animate)
+    {
+        var from = (double)target.GetValue(property);
+        target.BeginAnimation(property, null);
+        target.SetValue(property, value);
+        if (!animate || Math.Abs(from - value) < .01) { return; }
+        var motion = new DoubleAnimation(from, value, TimeSpan.FromMilliseconds(420))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop
+        };
+        Timeline.SetDesiredFrameRate(motion, 30);
+        target.BeginAnimation(property, motion);
+    }
+    private void SetRepair(bool active, bool animate)
+    {
+        var target = active ? -16d : 0d;
+        if (animate && (double)RepairOffset.GetAnimationBaseValue(TranslateTransform.XProperty) == target) { return; }
+        Transition(RepairOffset, TranslateTransform.XProperty, target, animate);
+        Transition(RepairOffset, TranslateTransform.YProperty, target, animate);
+        RepairTile.Opacity = active ? 1 : 0;
     }
     internal void SetRunningMotion(bool animate)
     {
-        StopMotion();
-        ScanArt.Visibility = Visibility.Visible;
-        UpdateBar();
-        if (!animate)
-        {
-            SweepPosition.Y = SweepLinePosition.Y = 34;
-            return;
-        }
-        SetValue(MotionEnabledKey, true);
-        UpdateBar();
-        ProgressOffset.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-48, Math.Max(120, ActivityPanel.ActualWidth),
-            TimeSpan.FromSeconds(1.8)) { RepeatBehavior = RepeatBehavior.Forever });
-        var animation = new DoubleAnimation(0, 62, TimeSpan.FromSeconds(1.6)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever };
-        SweepPosition.BeginAnimation(TranslateTransform.YProperty, animation);
-        SweepLinePosition.BeginAnimation(TranslateTransform.YProperty, animation);
-    }
-    private void StopMotion()
-    {
-        SetValue(MotionEnabledKey, false);
-        ProgressOffset.BeginAnimation(TranslateTransform.XProperty, null);
+        OutcomeBadge.Visibility = Visibility.Collapsed;
+        if (_wasRunning && animate == MotionEnabled) { SetRepair(Model.Repairing && !Model.StopPending, animate); return; }
+        _wasRunning = true;
+        SetValue(MotionEnabledKey, animate);
+        Transition(TopLayer, TranslateTransform.YProperty, -65, animate);
+        Transition(MiddleLayer, TranslateTransform.YProperty, -25, animate);
+        SetRepair(Model.Repairing && !Model.StopPending, animate);
+        ScanArt.Visibility = animate ? Visibility.Visible : Visibility.Collapsed;
         SweepPosition.BeginAnimation(TranslateTransform.YProperty, null);
-        SweepLinePosition.BeginAnimation(TranslateTransform.YProperty, null);
-        ScanArt.Visibility = Visibility.Collapsed;
+        if (!animate) { return; }
+        var sweep = new DoubleAnimation(-50, 198, TimeSpan.FromSeconds(1.65)) { RepeatBehavior = RepeatBehavior.Forever };
+        Timeline.SetDesiredFrameRate(sweep, 30);
+        SweepPosition.BeginAnimation(TranslateTransform.YProperty, sweep);
     }
-    private void FrameChanged(object sender, SizeChangedEventArgs args) => RefreshLayout();
+    private void StopMotion(bool finish = false)
+    {
+        _wasRunning = false;
+        SetValue(MotionEnabledKey, false);
+        SweepPosition.BeginAnimation(TranslateTransform.YProperty, null);
+        ScanArt.Visibility = Visibility.Collapsed;
+        SetRepair(false, false);
+        Transition(TopLayer, TranslateTransform.YProperty, 0, finish);
+        Transition(MiddleLayer, TranslateTransform.YProperty, 0, finish);
+        var verified = Model.VerifiedFinish;
+        OutcomeBadge.Visibility = !Model.IsBusy && Model.HasOutcome ? Visibility.Visible : Visibility.Collapsed;
+        SuccessMark.Visibility = verified ? Visibility.Visible : Visibility.Collapsed;
+        WarningMark.Visibility = verified ? Visibility.Collapsed : Visibility.Visible;
+        StatusDisc.Fill = verified ? Brushes.MediumAquamarine : Brushes.SandyBrown;
+        var reveal = finish && OutcomeBadge.Visibility == Visibility.Visible;
+        foreach (var axis in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty })
+        {
+            if (reveal) { Transition(BadgeScale, axis, .55, false); }
+            Transition(BadgeScale, axis, 1, reveal);
+        }
+    }
+
+    private void FrameChanged(object sender, SizeChangedEventArgs args) { RefreshLayout(); if (Model?.IsBusy == true) { UpdateMotion(); } }
     private void RefreshLayout()
     {
         if (Station is null || Model is null) { return; }
@@ -174,15 +225,27 @@ public partial class WindowsRefreshView : UserControl
         var tight = ActualHeight < 300;
         Surface.Padding = new Thickness(tight ? 4 : compact ? 10 : 24);
         Model.Compact = tight;
-        Resources["RefreshStepMargin"] = new Thickness(0, 0, 0, compact ? 6 : 16);
-        Resources["RefreshStepTitleSize"] = tight ? 12d : 14d; Resources["RefreshStepDetailSize"] = tight ? 11d : 12d;
-        SymbolArt.Height = tight ? 16 : compact ? 66 : 120; SymbolArt.Margin = new(0, 0, 0, tight ? 2 : compact ? 7 : 16);
-        TitleText.FontSize = tight ? 18 : compact || ActualWidth < 650 ? 22 : 28; TitleText.Margin = new(0, 0, 0, tight ? 5 : 10);
-        HeadlineText.FontSize = tight ? 16 : compact ? 18 : 23;
-        ScopeText.FontSize = tight ? 12 : 13; ScopeText.LineHeight = tight ? 18 : 20;
-        ScopeText.Margin = new(0, 0, 0, tight ? 7 : compact ? 10 : 22);
-        CaptionText.FontSize = tight ? 11 : 12; CaptionText.LineHeight = tight ? 16 : 18; CaptionText.Margin = new(0, tight ? 6 : 10, 0, 0);
-        HeadlineText.Margin = new(0, tight ? 6 : compact ? 10 : 20, 0, tight ? 8 : compact ? 10 : 18);
+        var wide = ActualWidth >= 1040 && ActualHeight >= 530;
+        var roomy = wide && ActualHeight >= 600;
+        Resources["RefreshStepMargin"] = new Thickness(0, 0, 0, compact ? 4 : wide ? 8 : 5);
+        Resources["RefreshRowInset"] = new Thickness(compact ? 1 : 9, compact ? 0 : roomy ? 9 : wide ? 6 : 2, compact ? 1 : 8, compact ? 0 : roomy ? 9 : wide ? 6 : 2);
+        Resources["RefreshStepTitleSize"] = tight ? 12d : wide ? 16d : 14d;
+        Resources["RefreshStepDetailSize"] = tight ? 11d : wide ? 14d : 12d;
+        SymbolArt.MaxHeight = tight ? 0 : compact ? 70 : Math.Clamp(ActualHeight - 280, 82, 306);
+        SymbolArt.Margin = new(0, 0, 0, tight ? 2 : compact ? 7 : 12);
+        HeadlineText.FontSize = tight ? 16 : compact || ActualWidth < 650 ? 19 : wide ? 28 : 23;
+        HeadlineText.Margin = new(0, 0, 0, tight ? 5 : 10);
+        ScopeText.FontSize = tight ? 12 : wide ? 16 : 13; ScopeText.LineHeight = tight ? 18 : wide ? 22 : 20;
+        ScopeText.Margin = new(0, 0, 0, tight ? 7 : compact ? 10 : 18);
+        CaptionText.FontSize = tight ? 11 : wide ? 14 : 12; CaptionText.LineHeight = tight ? 16 : wide ? 20 : 18;
+        CaptionText.Margin = new(0, tight ? 6 : 10, 0, 0);
+        ActivityTitle.FontSize = tight ? 14 : compact ? 16 : wide ? 21 : 18;
+        EstimateText.FontSize = tight ? 11 : wide ? 15 : 13;
+        ActivityHeader.Margin = new(0, 0, 0, compact ? 4 : 10);
+        ActivityHeader.Padding = new(0, 0, 0, compact ? 3 : 10);
+        RunButton.MaxWidth = StopRun.MaxWidth = 290;
+        RunButton.MinHeight = tight ? 30 : wide ? 48 : 40;
+        RunButton.Padding = tight ? new(6, 3, 6, 3) : new(12, 7, 12, 7);
         Station.Padding = new(ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12, ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12);
         ActivityPanel.Margin = new(ActualWidth < 650 ? 12 : 28, tight ? 8 : compact ? 10 : 18, 12, tight ? 6 : compact ? 8 : 16);
         DetailsButton.MinHeight = compact ? 28 : 34; DetailsButton.Padding = new(12, compact ? 4 : 8, 12, compact ? 4 : 8);
@@ -193,17 +256,22 @@ public partial class WindowsRefreshView : UserControl
     }
     private void TurnStepPage(object sender, RoutedEventArgs args)
     {
-        _stepPage = (sender as FrameworkElement)?.Tag as string == "-1" ? 0 : 1; RefreshStepPage();
+        _stepPage += (sender as FrameworkElement)?.Tag as string == "-1" ? -1 : 1; RefreshStepPage();
     }
     private void RefreshStepPage()
     {
         if (StepList is null || Model is null) { return; }
-        var paged = ActualHeight < 330 || Model.IsBusy && ActualHeight < 390;
+        var rows = Model.DisplaySteps.ToArray();
+        var paged = ActualHeight < 330 || Model.IsBusy && ActualHeight < 390 ||
+            rows.Length > 4 && (ActualHeight < 420 || ActualWidth < 730 && ActualHeight < 520);
+        var pages = (rows.Length + 1) / 2;
+        _stepPage = Math.Clamp(_stepPage, 0, pages - 1);
         StepPager.Visibility = paged ? Visibility.Visible : Visibility.Collapsed;
-        var visible = paged ? Model.Steps.Skip(_stepPage * 2).Take(2).ToArray() : Model.Steps.ToArray();
-        if (!StepList.Items.Cast<WindowsRefreshStep>().SequenceEqual(visible)) { StepList.ItemsSource = paged ? visible : Model.Steps; }
-        StepPageLabel.Text = (_stepPage + 1).ToString(System.Globalization.CultureInfo.CurrentCulture) + "/2";
-        PreviousSteps.IsEnabled = _stepPage > 0; NextSteps.IsEnabled = _stepPage < 1;
+        var visible = paged ? rows.Skip(_stepPage * 2).Take(2).ToArray() : rows;
+        for (int i = 0; i < visible.Length; i++) { visible[i].Connect(i > 0, i < visible.Length - 1); }
+        if (!StepList.Items.Cast<WindowsRefreshStep>().SequenceEqual(visible)) { StepList.ItemsSource = visible; }
+        StepPageLabel.Text = $"{_stepPage + 1}/{pages}";
+        PreviousSteps.IsEnabled = _stepPage > 0; NextSteps.IsEnabled = _stepPage < pages - 1;
         AutomationProperties.SetName(PreviousSteps, WindowsRefreshViewModel.Text("Hai bước trước", "Previous two steps"));
         AutomationProperties.SetName(NextSteps, WindowsRefreshViewModel.Text("Hai bước tiếp", "Next two steps"));
     }

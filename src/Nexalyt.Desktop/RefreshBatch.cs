@@ -134,6 +134,28 @@ internal static class RefreshBatch
         { throw new IOException("InvalidRefreshBatch"); }
         return Combine(core, saved);
     }
+    // Timing hints only. Never use a previous duration to authorize work or mark it complete.
+    internal static TimeSpan? PreviousDuration(string root, RefreshResult? result)
+    {
+        if (result is not { State: "Completed", VerificationOnly: false, RepairAttempted: false,
+            Maintenance.Attempted: false, RestartRequired: false, BatchJournalFailed: false }) { return null; }
+        try
+        {
+            var core = result.Followthrough?.CoreOperation ?? result.Operation;
+            var records = MaintenanceJournal.ReadOperation(root, core, WindowsRefresh.Action);
+            var last = result.Batch is not null
+                ? MaintenanceJournal.ReadOperation(root, new Guid(Key(result.Operation, true).AsSpan(0, 16)), BatchAction)
+                : result.Operation == core ? records : MaintenanceJournal.ReadOperation(root, result.Operation, WindowsRefresh.Action);
+            if (records.Count < 2 || last.Count == 0 || last[^1].State != "Completed") { return null; }
+            var age = DateTimeOffset.UtcNow - last[^1].At;
+            var duration = last[^1].At - records[0].At;
+            return age.TotalDays is >= 0 and <= 30 && duration.TotalSeconds is >= 15 and <= 5400 ? duration : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
+            System.Security.SecurityException or CryptographicException or JsonException or InvalidDataException)
+        { return null; }
+    }
+
     private static RefreshResult Combine(RefreshResult core, IReadOnlyList<RefreshEffect> results)
     {
         var restart = core.RestartRequired || results.Any(r => r.Restart);

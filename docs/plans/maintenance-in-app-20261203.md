@@ -1,5 +1,29 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Refresh Windows · layered progress and estimates · 2026-12-13
+
+- Native WPF vectors use transform clocks with a requested 30 fps ceiling.
+  Hide, unload, minimize and the modal overlays release running clocks.
+  Economy, system reduced motion and high contrast keep static indicators.
+  The progression is bound to the runner, never to the illustration.
+- Four integrity records remain authoritative. Selected tools and cleanup
+  get their own presentation row. Stop remains cooperative, with no new
+  cancellation authority. Only a verified outcome receives a green badge.
+- Per-tool extrapolation requires three advancing observations covering at
+  least five seconds and two percentage points. Suppress stale estimates,
+  reset on regressions or tool changes, and clear when stopping. A full-run
+  forecast can use an earlier successful run of comparable scope. It is
+  withdrawn for new repair or component cleanup. Reopened records identify
+  the action categories but do not describe exact file counts in advance.
+  Full Temp, repair sources and verification-only runs do not use this hint.
+- RefreshBatch gained a read-only timing lookup using existing exact journal
+  readers. It uses only operation times for the estimate and cannot grant
+  privileges, change completion or initiate a retry. Re-reviewed the file
+  digest for this change. All existing command/IPC and write guards remain.
+- Supplied runners and offscreen WPF captures exercise real presentation
+  code without any actual Windows servicing. A physical display, UAC,
+  real command timing and perceived smoothness still require user review.
+
 ## Refresh Windows · 2026-12-13 · private trial
 
 - Recheck servicing contention for up to a minute. Keep restart, identity,
