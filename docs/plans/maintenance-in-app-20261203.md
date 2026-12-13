@@ -20,6 +20,23 @@
   Separate physical machines, alternate hosts, privileged real deletion
   and public release remain outside these fixture results.
 
+### Installed qualification of 254019a · 2026-12-13
+
+- Safe ReleaseReview passed 1,860 regular tests, 3 recovery scale tests
+  and 27 packaging checks. Real power plan mutation was excluded.
+  Private setup exited 0 without restart. All 531 manifest entries matched.
+- Owner started one default run. Windows logged scan start at 09:28:09,
+  SFC verification through 09:29:40 and report-only analysis at 09:29:41.
+  Analysis finished at 09:29:51. The worker exited before DNS completed
+  at 09:31:54. All four commands returned 0. Both integrity checks passed
+  and component cleanup was not recommended. No repairs or restart.
+- Receipt chain verified through 09:31:56. Account Temp had 132 recent
+  files and 2 access denials. Windows Temp had 6 recent files and one
+  older file outside the default types, with zero scan skips. Observed
+  sizes before and after were unchanged. Partial coverage, zero deletions.
+  Live processes remained present and the servicing helper exited.
+  No live full Temp deletion, deliberate corruption or multi-host trial.
+
 ## Servicing handoff and Temp scope · 2026-12-13
 
 - A user-initiated rc.3 run passed ScanHealth and VerifyFiles. The worker
