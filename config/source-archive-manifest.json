@@ -2,6 +2,11 @@
   "schemaVersion": 1,
   "purpose": "Reviewed source-only allowlist; no runtime authorization",
   "files": [
+    "docs/AUTOMATIC-UPDATES.md",
+    "installer/UpdateHost.cs",
+    "installer/UpdateTicket.cs",
+    "scripts/sign-update.ps1",
+    "src/Nexalyt.Desktop/StartupUpdate.cs",
     "docs/RELEASE-1.0.1.md",
     "docs/GAMING-LAB-AUDIT.md",
     "tests/Nexalyt.Tests/AdministrationGeminiTests.cs",

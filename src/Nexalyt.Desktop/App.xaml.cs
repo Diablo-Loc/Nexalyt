@@ -10,8 +10,17 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        if (e.Args.Length == 0 && DevelopmentLab.IsProductBuild)
+        {
+            try
+            {
+                if (Mutex.TryOpenExisting(@"Global\Nexalyt.Update.Apply", out var updating))
+                { updating.Dispose(); Shutdown(0); return; }
+            }
+            catch (UnauthorizedAccessException) { Shutdown(0); return; }
+        }
         // Setup/uninstall detect a live UI or authenticated servicing helper; never force-close it.
-        var installLease = new Mutex(false, @"Global\Nexalyt.Install.Active");
+        var installLease = new Mutex(false, @"Global\Nexalyt.Install.Active", out var firstInstance);
         Exit += (_, _) => installLease.Dispose();
         // Published builds must not expose developer qualification commands. Real
         // product helpers below retain their authenticated, consented workflows.
@@ -205,6 +214,22 @@ public partial class App : Application
             catch (Exception error) when (error is not OutOfMemoryException) { Shutdown(7); }
             return;
         }
+        if (DevelopmentLab.IsProductBuild && e.Args is ["--update-health"])
+        {
+            // Exercise the private runtime and WPF package without Live, UAC or data migrations.
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var modelCheck = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
+            var check = new MainWindow(modelCheck);
+            check.Measure(new Size(1024, 768));
+            await modelCheck.DisposeAsync();
+            Shutdown(check.IsInitialized ? 0 : 1);
+            return;
+        }
+        // Handoff is a normal exit before there is a main window. Opening a support
+        // journal here would leave it marked running and report a crash on relaunch.
+        AppPreferences.Load(); UiText.SetLanguage(AppPreferences.Current.Language);
+        if (firstInstance && DevelopmentLab.IsProductBuild && e.Args.Length == 0 && await StartupUpdate.TryStartAsync())
+        { Shutdown(0); return; }
         SupportSession.StartProduct();
         DispatcherUnhandledException += (_, failureArgs) =>
         {
@@ -218,7 +243,6 @@ public partial class App : Application
         { SupportSession.Current?.Record("unhandled"); SupportSession.Current?.Capture("app-crash", failureArgs.ExceptionObject as Exception); };
         TaskScheduler.UnobservedTaskException += (_, failureArgs) =>
         { SupportSession.Current?.Record("background-error"); SupportSession.Current?.Capture("background-error", failureArgs.Exception); };
-        AppPreferences.Load(); UiText.SetLanguage(AppPreferences.Current.Language);
         Nexalyt.Contracts.IObservationProvider provider = new InactiveMeasurementProvider(TimeProvider.System);
         var product = DevelopmentLab.IsProductBuild;
         var defaultProductLaunch = product && e.Args.Length == 0;

@@ -55,7 +55,7 @@ The installer is currently **unsigned**. SHA256 verifies integrity, not publishe
 
 ### Updates and uninstall
 
-Nexalyt checks the official Stable feed at most once per 12 hours, deferring while benchmark/maintenance work is active. You can opt out or check manually in **About**. A new-version action opens the official download page; v1 does **not** silently download or install updates.
+Starting with the 1.0.4 installer, Nexalyt checks Stable at launch and installs authenticated updates before starting any work, then reopens. Windows may request administrator approval. Disable in **Settings** or check manually in **About**. Older clients need one manual upgrade. See [recovery and limits](docs/AUTOMATIC-UPDATES.md).
 
 Close the app and run the newer official installer. Settings, history and exported files are retained. Uninstall through **Windows Settings → Apps**; account-local data and exported files are kept. Active Windows servicing is not force-killed to close the app.
 

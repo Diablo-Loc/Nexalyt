@@ -44,7 +44,7 @@ Bộ cài hiện **chưa có chữ ký số thương mại**. SHA256 không thay
 
 ## Cập nhật & gỡ cài đặt
 
-App kiểm tra kênh Stable tối đa mỗi 12 giờ, tránh lúc benchmark/bảo trì. Có thể tắt trong Cài đặt hoặc kiểm tra thủ công ở Giới thiệu. Khi có bản mới, app mở trang tải; bạn đóng app rồi tự chạy Setup. v1 không tự cài cập nhật nền.
+Với bản cài từ 1.0.4, Nexalyt kiểm tra kênh Stable khi mở, xác thực chữ ký gói rồi cài và mở lại. Windows có thể hỏi quyền quản trị. Có thể hoãn hoặc tắt trong Cài đặt. Bản 1.0.3 trở về trước cần nâng cấp thủ công một lần. Xem [cơ chế khôi phục](docs/AUTOMATIC-UPDATES.md).
 
 Gỡ qua Windows Settings → Apps. Cấu hình, lịch sử và tệp xuất được giữ; không tự gỡ driver dùng chung hoặc xóa rộng dữ liệu tài khoản.
 

@@ -11,7 +11,8 @@ public partial class DistributionView : UserControl
         InitializeComponent(); var contact = ReleaseDistribution.Contact;
         ContactText.Text = contact.Publisher + (contact.HasEmail ? " · " + contact.Email : " · " + UiText.Translate("Kênh hỗ trợ chưa được nhà phát triển công bố."));
         CheckButton.IsEnabled = DownloadButton.IsEnabled = contact.HasRepository; EmailButton.IsEnabled = contact.HasEmail;
-        Status.Text = UiText.Translate(contact.HasRepository ? "Thông báo bản mới qua GitHub. Bạn tự chọn tải và chạy bộ cài; dữ liệu được giữ khi nâng cấp." : "Kênh phát hành chưa được công bố. Bạn vẫn có thể xuất gói báo lỗi trong Hỗ trợ & Góp ý.");
+        Status.Text = UiText.Translate(contact.HasRepository ? "Bật tự cập nhật trong Cài đặt để nâng cấp khi mở Nexalyt. Bạn cũng có thể tải thủ công." : "Kênh phát hành chưa được công bố. Bạn vẫn có thể xuất gói báo lỗi trong Hỗ trợ & Góp ý.");
+        if (StartupUpdate.Notice is { } notice) { Status.Text = notice + " · " + Status.Text; }
         Loaded += (_, _) => { if (ReleaseDistribution.LatestKnown is { } release && !ReferenceEquals(_latest, release)) { Present(release); } };
     }
     private void Present(ProductRelease? release)
@@ -19,6 +20,7 @@ public partial class DistributionView : UserControl
         _latest = release;
         Status.Text = UiText.Translate(release is null ? "Chưa có bản phát hành chính thức khả dụng; chưa thể xác minh phiên bản mới nhất."
             : ReleaseDistribution.IsNewer(release.Version, ReleaseDistribution.CurrentVersion) ? "Có bản mới: {0}. Mở trang tải, đóng Nexalyt rồi chạy bộ cài để nâng cấp." : "Không có bản ổn định mới hơn trong kênh chính thức.").Replace("{0}", release?.Version, StringComparison.Ordinal);
+        if (StartupUpdate.Notice is { } notice) { Status.Text = notice + " · " + Status.Text; }
         NotesPanel.Visibility = release is null ? Visibility.Collapsed : Visibility.Visible;
         Notes.Text = release?.Notes ?? "";
         if (Window.GetWindow(this) is MainWindow main) { main.PresentProductUpdate(release); }

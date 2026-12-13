@@ -8,6 +8,28 @@ namespace Nexalyt.Tests;
 public sealed class ReleaseDistributionTests
 {
     [TestMethod]
+    public void RollbackKeepsFuturePreferenceFieldsAndDoesNotReplaceWithUnreadableSettings()
+    {
+        var folder = Directory.CreateTempSubdirectory("nx-owned-rollback-");
+        var path = Path.Combine(folder.FullName, "product-v1.json");
+        try
+        {
+            File.WriteAllText(path, """{"CheckUpdatesAutomatically":false,"FutureSetting":{"Value":42}}""");
+            var prefs = AppPreferences.Read(folder.FullName);
+            AppPreferences.Write(folder.FullName, prefs with { Width = 1100 });
+            var saved = AppPreferences.Read(folder.FullName);
+            Assert.IsFalse(saved.CheckUpdatesAutomatically);
+            Assert.AreEqual(1100d, saved.Width);
+            Assert.AreEqual(42, saved.AdditionalSettings!["FutureSetting"].GetProperty("Value").GetInt32());
+            var before = File.ReadAllText(path);
+            saved.AdditionalSettings["Oversized"] = JsonSerializer.SerializeToElement(new string('x', 8192));
+            Assert.ThrowsExactly<IOException>(() => AppPreferences.Write(folder.FullName, saved));
+            Assert.AreEqual(before, File.ReadAllText(path));
+        }
+        finally { File.Delete(path); folder.Delete(); }
+    }
+
+    [TestMethod]
     public void StableProductRejectsDeveloperTrialsButKeepsNormalProductHelpers()
     {
         string[] trial = ["--owned-refresh-trial", "--owned-deep-recovery-trial", "--owned-uninstall-fixture-admin", "--storage-read-c-trial", "--real-gpu-hklm-effect-trial", "--service-maintenance-trial", "--cpu-ram-lab"];
@@ -43,6 +65,17 @@ public sealed class ReleaseDistributionTests
         Assert.IsFalse(ReleaseDistribution.ShouldCheckAutomatically(defaults with { LastUpdateAttemptUtc = now.AddHours(-11) }, now));
         Assert.IsTrue(ReleaseDistribution.ShouldCheckAutomatically(defaults with { LastUpdateAttemptUtc = now.AddHours(-12) }, now));
         Assert.IsTrue(ReleaseDistribution.ShouldCheckAutomatically(defaults with { LastUpdateAttemptUtc = now.AddHours(2) }, now));
+    }
+
+    [TestMethod]
+    public void RollbackBlocksOnlyThatReleaseAndPostponementExpires()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddDays(1);
+        Assert.IsFalse(StartupUpdate.CanAttempt("1.0.5", "1.0.5|10", null, now));
+        Assert.IsTrue(StartupUpdate.CanAttempt("1.0.6", "1.0.5|10", null, now));
+        Assert.IsFalse(StartupUpdate.CanAttempt("1.0.5", "1.0.5|11", now.AddMinutes(-1), now));
+        Assert.IsTrue(StartupUpdate.CanAttempt("1.0.5", "1.0.5|11", now.AddHours(-12), now));
+        Assert.IsFalse(StartupUpdate.CanAttempt("1.0.5", "", now, now));
     }
 
     [STATestMethod]
@@ -109,7 +142,19 @@ public sealed class ReleaseDistributionTests
         { tag_name = tag, html_url = page ?? "https://github.com/owned-fixture/distribution/releases/tag/" + tag, draft, prerelease, body = new string('a', 3000),
             assets = new[] { "Nexalyt-" + tag.TrimStart('v') + "-win-x64-setup.exe", "SHA256SUMS.txt" }.Select(name => new
             { name, state = "uploaded", size = 100, browser_download_url = "https://github.com/owned-fixture/distribution/releases/download/" + tag + "/" + name }) });
+        foreach (var tag in new[] { "v1.0.01", "v1.0.1\n", "v1.0.1-rc.0", "v1.0.1?file" })
+        { Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Response(tag), Owned)); }
         var valid = ReleaseDistribution.ParseRelease(Response(), Owned);
+        Assert.IsFalse(valid.SignedAssetListed);
+        var signed = System.Text.Json.Nodes.JsonNode.Parse(Response())!;
+        signed["assets"]!.AsArray().Add(new System.Text.Json.Nodes.JsonObject
+        {
+            ["name"] = "Nexalyt.update", ["state"] = "uploaded", ["size"] = 722,
+            ["browser_download_url"] = "https://github.com/owned-fixture/distribution/releases/download/v1.0.0/Nexalyt.update"
+        });
+        Assert.IsTrue(ReleaseDistribution.ParseRelease(JsonSerializer.SerializeToUtf8Bytes(signed), Owned).SignedAssetListed);
+        signed["assets"]![2]!["state"] = "pending";
+        Assert.IsFalse(ReleaseDistribution.ParseRelease(JsonSerializer.SerializeToUtf8Bytes(signed), Owned).SignedAssetListed);
         Assert.AreEqual("1.0.0", valid.Version); Assert.AreEqual(2400, valid.Notes.Length);
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Response(page: "https://evil.example/setup.exe"), Owned));
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Response(draft: true), Owned));
@@ -124,6 +169,45 @@ public sealed class ReleaseDistributionTests
         var foreignAsset = Encoding.UTF8.GetString(Response()).Replace("/releases/download/", "/foreign/download/", StringComparison.Ordinal);
         Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Encoding.UTF8.GetBytes(foreignAsset), Owned));
     }
+    [TestMethod]
+    public void UpdateCannotFollowAnArbitraryRedirectOrAcceptASubstituteKey()
+    {
+        Assert.IsTrue(StartupUpdate.TrustedRedirect(new("https://release-assets.githubusercontent.com/github-production-release-asset/1/xyz?sig=test")));
+        foreach (var url in new[] { "http://release-assets.githubusercontent.com/github-production-release-asset/a",
+            "https://release-assets.githubusercontent.com.example.org/github-production-release-asset/a",
+            "https://other@release-assets.githubusercontent.com/github-production-release-asset/a",
+            "https://release-assets.githubusercontent.com:8443/github-production-release-asset/a",
+            "https://release-assets.githubusercontent.com/other" })
+        { Assert.IsFalse(StartupUpdate.TrustedRedirect(new(url)), url); }
+        using var fake = System.Security.Cryptography.RSA.Create(3072);
+        var content = Encoding.ASCII.GetBytes("Nexalyt-win-x64-stable-v1|1.0.5|" + new string('0', 64) + "|" + new string('1', 64) + "|60000000");
+        var signature = fake.SignData(content, System.Security.Cryptography.HashAlgorithmName.SHA256,
+            System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        Assert.ThrowsExactly<InvalidDataException>(() => UpdateTicket.Verify(Convert.ToBase64String(content) + "." + Convert.ToBase64String(signature)));
+        Assert.ThrowsExactly<InvalidDataException>(() => UpdateTicket.Verify(new string('a', 1025)));
+    }
+
+    [TestMethod]
+    public async Task UpdateRequiresCompleteUnchangedPayloadAndHonorsCancellation()
+    {
+        var data = new byte[180000];
+        data[^1] = 1;
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data));
+        async Task Copy(long size, CancellationToken token = default)
+        {
+            using var input = new MemoryStream(data);
+            using var output = new MemoryStream();
+            await StartupUpdate.CopyVerifiedAsync(input, output, size, digest, new Progress<int>(), token);
+            CollectionAssert.AreEqual(data, output.ToArray());
+        }
+        await Copy(data.Length);
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Copy(data.Length - 1));
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Copy(data.Length + 1));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => Copy(data.Length, new CancellationToken(true)));
+        data[0]++;
+        await Assert.ThrowsExactlyAsync<InvalidDataException>(() => Copy(data.Length));
+    }
+
     [TestMethod]
     public void ContactRoutesCannotInjectArgumentsOrAnotherHost()
     {

@@ -15,7 +15,7 @@ internal sealed record DistributionContact(string Publisher, string Repository, 
     internal Uri? Releases => HasRepository ? new("https://github.com/" + Repository + "/releases") : null;
     internal Uri? Mail => HasEmail ? new("mailto:" + Email + "?subject=" + Uri.EscapeDataString("Nexalyt support")) : null;
 }
-internal sealed record ProductRelease(string Version, string Notes, Uri Page);
+internal sealed record ProductRelease(string Version, string Notes, Uri Page, bool SignedAssetListed = false);
 internal static class ReleaseDistribution
 {
     internal static ProductRelease? LatestKnown { get; private set; }
@@ -31,7 +31,7 @@ internal static class ReleaseDistribution
     }
     internal static (Version Core, int? Rc)? ParseVersion(string value)
     {
-        var match = Regex.Match(value, @"^v?(\d{1,5}\.\d{1,5}\.\d{1,5})(?:-rc\.(\d{1,5}))?$", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+        var match = Regex.Match(value, @"\Av?([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5})(?:-rc\.([0-9]{1,5}))?\z", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
         if (!match.Success || !Version.TryParse(match.Groups[1].Value, out var core)) { return null; }
         return (core, match.Groups[2].Success ? int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture) : null);
     }
@@ -51,11 +51,11 @@ internal static class ReleaseDistribution
             !root.TryGetProperty("html_url", out var page) || page.ValueKind != JsonValueKind.String)
         { throw new InvalidDataException("NotOfficialStableProductRelease"); }
         var tag = tagValue.GetString() ?? "";
-        if (ParseVersion(tag) is not { Rc: null }) { throw new InvalidDataException("NotOfficialStableProductRelease"); }
+        if (ParseVersion(tag) is not { Rc: null } stable || stable.Core.ToString() != tag.TrimStart('v')) { throw new InvalidDataException("NotOfficialStableProductRelease"); }
         var expected = new Uri(contact.Releases!.AbsoluteUri + "/tag/" + tag);
         if (page.GetString() != expected.AbsoluteUri) { throw new InvalidDataException("ForeignReleasePage"); }
         // A published tag without its uploaded installer/checksum is not a usable
-        // update. Validate routing only; this app never downloads or runs that EXE.
+        // update. Manual links stay usable for releases without a detached ticket.
         if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() > 32)
         { throw new InvalidDataException("ReleaseAssetsIncomplete"); }
         bool HasAsset(string name) => assets.EnumerateArray().Any(asset => asset.ValueKind == JsonValueKind.Object &&
@@ -68,14 +68,14 @@ internal static class ReleaseDistribution
         { throw new InvalidDataException("ReleaseAssetsIncomplete"); }
         var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
         notes = new string(notes.Take(2400).Where(c => !char.IsControl(c) || c is '\n' or '\r' or '\t').ToArray());
-        return new(tag.TrimStart('v'), notes, expected);
+        return new(tag.TrimStart('v'), notes, expected, tag.StartsWith('v') && HasAsset("Nexalyt.update"));
     }
     internal static async Task<ProductRelease?> CheckAsync(DistributionContact contact, CancellationToken token)
     {
         if (!contact.HasRepository) { throw new InvalidOperationException("OfficialReleaseChannelNotConfigured"); }
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(8)); token = deadline.Token;
-        using var handler = new HttpClientHandler { AllowAutoRedirect = false };
+        using var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false };
         using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 262144 };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Nexalyt/" + CurrentVersion);
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
