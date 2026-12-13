@@ -89,10 +89,11 @@ function Assert-NexalytNativeSource {
     # no redirects/cookies/credentials/SDK auto telemetry; exact reviewed envelope,
     # same-envelope attachments, 20s/16MiB request/4KiB reply, durable quota/dedup.
     # HTTP success AND matching remote ID required; failures remain uncertain, no auto retry.
+    # Release attribution uses the validated, reviewed incident version when present.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/SentryReportClient.cs') {
         $canonicalSupport = $Content.Replace("`r`n", "`n")
         $supportHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalSupport)))
-        if ($supportHash -cne 'E7B70758D2DB7891D92DFC7CE0E7C3743EF2253CB0D55B04900D675A76327470') { throw 'Support transport drift: review consent, data projection, destination, limits and receipt semantics.' }
+        if ($supportHash -cne '3C8F61A68A2154E14A07201FE2E2CDFFB644F6F71889BDC39006A2A5F68074CD') { throw 'Support transport drift: review consent, data projection, destination, limits and receipt semantics.' }
         return
     }
     # Phase05D owner scope: fixed HKCU preference catalog, durable pre-write receipt and exact restore;

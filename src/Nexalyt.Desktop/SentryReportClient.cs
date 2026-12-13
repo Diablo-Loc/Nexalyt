@@ -65,7 +65,7 @@ internal static class SentryReportClient
         var payload = new Dictionary<string, object?>
         {
             ["event_id"] = id, ["timestamp"] = root.GetProperty("CreatedUtc").GetDateTimeOffset().ToUnixTimeMilliseconds() / 1000d,
-            ["platform"] = "csharp", ["release"] = "Nexalyt@" + version, ["environment"] = "production",
+            ["platform"] = "csharp", ["release"] = "Nexalyt@" + (incident?.Version ?? version), ["environment"] = "production",
             ["level"] = kind == "feedback" ? "info" : "error",
             ["tags"] = new Dictionary<string, string> { ["nexalyt.report_kind"] = kind!, ["nexalyt.origin"] = incident?.Category ?? "manual" },
             ["extra"] = new { reviewed_report = root.Clone() },

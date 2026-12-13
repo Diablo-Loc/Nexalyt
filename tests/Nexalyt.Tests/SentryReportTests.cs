@@ -45,6 +45,106 @@ public sealed class SentryReportTests
     }
 
     [TestMethod]
+    public void SavedIconCrashRetainsItsOwnVersionAndTimeAcrossUpgrade()
+    {
+        var when = new DateTimeOffset(2026, 1, 12, 9, 30, 0, TimeSpan.Zero);
+        var incident = SupportIncident.Create("app-crash", new InvalidDataException("owned"), when) with
+        {
+            Version = "1.0.0", LastUtc = when.AddMinutes(2), Count = 2,
+            Frames = ["Nexalyt.Desktop.ApplicationIcons.FromResources",
+                "Nexalyt.Desktop.MaintenanceView+<AppIconLoaded>d__90.MoveNext"]
+        };
+        Assert.IsTrue(incident.Valid);
+        Assert.IsFalse(incident.CanPrompt(SupportSourceState.Current));
+        Assert.IsTrue((incident with { Version = ReleaseDistribution.CurrentVersion }).CanPrompt(SupportSourceState.Current));
+        Assert.IsTrue((incident with { Frames = [] }).CanPrompt(SupportSourceState.Current));
+        Assert.IsTrue((incident with { Version = "unknown" }).CanPrompt(SupportSourceState.Current));
+        Assert.IsTrue((incident with { ExceptionType = "System.OutOfMemoryException" }).CanPrompt(SupportSourceState.Current));
+
+        var package = SupportReport.Preview("problem", "owned", true, [], incident);
+        var text = SupportReport.Describe(package);
+        StringAssert.Contains(text, "1.0.0");
+        StringAssert.Contains(text, "2026-01-12T09:30:00");
+        StringAssert.Contains(text, "2026-01-12T09:32:00");
+        Assert.IsTrue(text.IndexOf("1.0.0", StringComparison.Ordinal) < text.IndexOf(ReleaseDistribution.CurrentVersion, StringComparison.Ordinal));
+        var message = ReadItems(SentryReportClient.Prepare(package, Destination).Bytes)[0];
+        using var json = JsonDocument.Parse(message.Bytes);
+        Assert.AreEqual("Nexalyt@1.0.0", json.RootElement.GetProperty("release").GetString());
+        var hidden = SupportReport.Preview("problem", "owned", false, [], incident);
+        Assert.IsFalse(SupportReport.Describe(hidden).Contains("2026-01-12T09:30:00", StringComparison.Ordinal));
+        Assert.IsFalse(package.Preview.Contains("SavedLabel", StringComparison.Ordinal));
+
+        using var owned = new OwnedSession();
+        owned.Session.Dispose();
+        File.WriteAllText(Path.Combine(owned.Root.FullName, "support-session-v1.json"),
+            JsonSerializer.Serialize(new SupportState(2, "closed", []) { Incidents = [incident] }));
+        owned.Reopen();
+        Assert.IsNull(owned.Session.PendingIncident(DateTimeOffset.UtcNow));
+        Assert.AreEqual(incident.Id, owned.Session.Incidents.Single().Id);
+        owned.Reopen(); // The new session really did stop without a clean close.
+        Assert.AreEqual("previous-interrupted", owned.Session.PendingIncident(DateTimeOffset.UtcNow)!.Category);
+        owned.Session.Capture("app-crash", new InvalidDataException("owned"));
+        Assert.AreEqual("app-crash", owned.Session.PendingIncident(DateTimeOffset.UtcNow)!.Category);
+    }
+
+    [TestMethod]
+    public void TwoDeferredLegacyIconCrashesRemainReviewableWithoutStartupPrompts()
+    {
+        using var owned = new OwnedSession();
+        var now = DateTimeOffset.UtcNow;
+        var first = SupportIncident.Create("app-crash", new InvalidDataException(), now.AddDays(-6)) with
+        {
+            Version = "1.0.0", Disposition = "deferred", RemindUtc = now.AddDays(1),
+            Frames = ["Nexalyt.Desktop.ApplicationIcons.FromResources",
+                "Nexalyt.Desktop.ApplicationIcons.FromPortableExecutable", "Nexalyt.Desktop.ApplicationIcons.Read",
+                "Nexalyt.Desktop.MaintenanceView+<ReadAppIconAsync>d__91.MoveNext",
+                "Nexalyt.Desktop.MaintenanceView+<AppIconLoaded>d__90.MoveNext", "Nexalyt.Desktop.App.Main"]
+        };
+        var second = first with { Id = Guid.NewGuid().ToString("N"), Fingerprint = new string('A', 64),
+            FirstUtc = first.FirstUtc.AddSeconds(7), LastUtc = first.LastUtc.AddSeconds(7) };
+        owned.Session.Dispose();
+        File.WriteAllText(Path.Combine(owned.Root.FullName, "support-session-v1.json"),
+            JsonSerializer.Serialize(new SupportState(2, "closed", []) { Incidents = [first, second] }));
+        foreach (var clock in new[] { now, now.AddDays(2), now.AddDays(7) })
+        {
+            owned.Reopen();
+            Assert.IsTrue(owned.Session.Available);
+            Assert.IsFalse(owned.Session.PreviousInterrupted);
+            Assert.IsNull(owned.Session.PendingIncident(clock));
+            Assert.HasCount(2, owned.Session.Incidents);
+            foreach (var saved in owned.Session.Incidents)
+            {
+                Assert.AreEqual("deferred", saved.Disposition);
+                Assert.AreEqual(first.RemindUtc, saved.RemindUtc);
+                Assert.IsTrue(SupportReport.IncidentLog(saved, 1).Bytes.Length > 0);
+            }
+            owned.Session.Record("closed");
+        }
+    }
+
+    [STATestMethod]
+    public void SupportPromptIdentifiesStoredIncidentBeforeExpandingDetails()
+    {
+        var view = new SupportView();
+        var incident = SupportIncident.Create("app-crash", new InvalidDataException("owned"), DateTimeOffset.UtcNow)
+            with { Version = "1.0.0" };
+        view.PrepareIncident(incident, readyToSend: true);
+        var summary = (System.Windows.Controls.TextBlock)view.FindName("ReviewSummary");
+        StringAssert.Contains(summary.Text, incident.Origin);
+        var preview = (System.Windows.Controls.TextBox)view.FindName("ReportPreview");
+        StringAssert.Contains(preview.Text, "1.0.0");
+        var files = (System.Windows.Controls.ListBox)view.FindName("ReviewAttachments");
+        Assert.AreEqual(1, files.Items.Count);
+        ((System.Windows.Controls.CheckBox)view.FindName("IncludeDiagnostics")).IsChecked = false;
+        Assert.AreEqual(0, files.Items.Count);
+        view.PrepareIncident(incident, readyToSend: true);
+        var next = SupportIncident.Create("live-interrupted", null, DateTimeOffset.UtcNow);
+        view.PrepareIncident(next);
+        Assert.AreEqual(0, files.Items.Count);
+        Assert.AreEqual(next.Summary, ((System.Windows.Controls.TextBox)view.FindName("Description")).Text);
+    }
+
+    [TestMethod]
     public void IncidentProjectionExcludesMessagesPathsAndHonorsDiagnosticConsent()
     {
         var incident = SupportIncident.Create("app-crash", new InvalidOperationException(@"SECRET-CANARY C:\Users\PRIVATE\file key=abc"), DateTimeOffset.UtcNow);

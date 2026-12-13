@@ -59,7 +59,7 @@ internal sealed class SupportSession : IDisposable
                 }
             }
             previousFile?.Dispose();
-            if (result.PreviousInterrupted && !result._incidents.Any(i => i.Category == "app-crash" && i.Disposition != "sent"))
+            if (result.PreviousInterrupted && !result._incidents.Any(i => i.Category == "app-crash" && i.Disposition != "sent" && i.CanPrompt(SupportSourceState.Current)))
             { result.AddIncident(SupportIncident.Create("previous-interrupted", null, DateTimeOffset.UtcNow)); }
             result.Record("opened");
         }
@@ -97,7 +97,10 @@ internal sealed class SupportSession : IDisposable
     }
     private void AddIncident(SupportIncident value)
     {
-        var index = _incidents.FindIndex(i => i.Fingerprint == value.Fingerprint);
+        // A persisted fingerprint must never cause a current failure to inherit a legacy
+        // version or its reminder policy, even if the old record is inconsistent.
+        var index = _incidents.FindIndex(i => i.Fingerprint == value.Fingerprint &&
+            i.Version == value.Version && i.Category == value.Category);
         if (index >= 0)
         {
             var old = _incidents[index];

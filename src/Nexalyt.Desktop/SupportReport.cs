@@ -93,7 +93,24 @@ internal static class SupportReport
         using var document = JsonDocument.Parse(package.Manifest); var root = document.RootElement;
         var text = new StringBuilder();
         void Add(string label, JsonElement value) => text.Append(UiText.Translate(label)).Append(": ").AppendLine(value.ToString());
-        Add("Nexalyt", root.GetProperty("Version")); Add("UTC", root.GetProperty("CreatedUtc"));
+        if (root.GetProperty("Incident") is { ValueKind: JsonValueKind.Object } incident)
+        {
+            Add("Bản ghi nhận sự cố", incident.GetProperty("Version"));
+            Add("Ghi nhận lần đầu (UTC)", incident.GetProperty("FirstUtc"));
+            Add("Ghi nhận gần nhất (UTC)", incident.GetProperty("LastUtc"));
+            Add("Số lần ghi nhận", incident.GetProperty("Count"));
+            Add("Loại lỗi", incident.GetProperty("Category")); Add("Exception", incident.GetProperty("ExceptionType"));
+            Add("HResult", incident.GetProperty("HResult"));
+            foreach (var frame in incident.GetProperty("Frames").EnumerateArray()) { Add("Method", frame); }
+            if (incident.GetProperty("SourcesAtFailure") is { ValueKind: JsonValueKind.Object } snapshot)
+            {
+                text.AppendLine(UiText.Translate("Nguồn đo khi ghi nhận sự cố"));
+                foreach (var source in snapshot.EnumerateObject())
+                { if (source.Value.ValueKind != JsonValueKind.Null) { Add(source.Name, source.Value); } }
+            }
+            text.AppendLine().AppendLine(UiText.Translate("Phiên tạo báo cáo"));
+        }
+        Add("Nexalyt", root.GetProperty("Version")); Add("Tạo báo cáo (UTC)", root.GetProperty("CreatedUtc"));
         Add("Ngôn ngữ", root.GetProperty("Language")); Add("Chế độ", root.GetProperty("PerformanceProfile"));
         if (root.GetProperty("Environment") is { ValueKind: JsonValueKind.Object } environment)
         {
@@ -101,12 +118,6 @@ internal static class SupportReport
             Add("Kiến trúc", environment.GetProperty("Architecture"));
             foreach (var source in environment.GetProperty("Sources").EnumerateObject())
             { if (source.Value.ValueKind != JsonValueKind.Null) { Add(source.Name, source.Value); } }
-        }
-        if (root.GetProperty("Incident") is { ValueKind: JsonValueKind.Object } incident)
-        {
-            Add("Loại lỗi", incident.GetProperty("Category")); Add("Exception", incident.GetProperty("ExceptionType"));
-            Add("HResult", incident.GetProperty("HResult"));
-            foreach (var frame in incident.GetProperty("Frames").EnumerateArray()) { Add("Method", frame); }
         }
         if (root.GetProperty("Events") is { ValueKind: JsonValueKind.Array } events)
         { foreach (var entry in events.EnumerateArray()) { Add(entry.GetProperty("Utc").ToString(), entry.GetProperty("Code")); } }
