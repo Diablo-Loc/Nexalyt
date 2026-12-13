@@ -222,7 +222,8 @@ public sealed class NvmeAcquisitionTests
         using var api = new FakeApi { QueryError = error };
         // The retained ISO timestamp can itself contain "36.85" seconds.
         // Fix only UTC in this fixture and still inspect the entire diagnostic for leaked values.
-        var model = new MainViewModel(Source(Reader(api), new DiagnosticClock()));
+        var clock = new DiagnosticClock();
+        var model = new MainViewModel(Source(Reader(api), clock), clock);
         try
         {
             Assert.AreEqual("No accepted storage health diagnostic.", model.StorageHealthDetails);
