@@ -36,12 +36,43 @@ internal static class WindowsRefreshPlan
             ("Unverified", WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles, "Skipped") or
             ("Partial", WindowsRepairTask.AnalyzeComponents, "Unverified");
 
-    internal static RefreshResult Attach(RefreshResult core, RefreshPlan plan) => core with
+    // Only an actual end of the fixed checks may release independent work.
+    // A transport error, cancellation or failed journal has no such receipt.
+    internal static bool EndedChecks(RefreshResult core) =>
+        core is { VerificationOnly: false, RestartRequired: false, BatchJournalFailed: false,
+            UnparsedCheck: null, AffectedGroups: not null, Maintenance.Attempted: false } &&
+        core.Operation != Guid.Empty && (core.Followthrough?.WindowsState ?? core.State) is "Failed" or "Partial" &&
+        core.Steps.All(s => s.State is not ("Running" or "Pending" or "Cancelled" or "RestartRequired")) &&
+        (core.Maintenance.State == "Skipped" && core.Steps.Any(s => s.Task is not null && s.State is "Failed" or "Partial") ||
+         core.Maintenance.State == "Unverified" && core.Steps[3].Task == WindowsRepairTask.AnalyzeComponents &&
+         core.Steps[3].State == "Partial");
+
+    // A request to restart or an exited but unsuccessful component cleanup
+    // leaves only low-impact independent work. A lost receipt or cancellation
+    // has no terminal tool on step 3 and cannot enter this path.
+    internal static bool Deferred(RefreshResult core) =>
+        core is { VerificationOnly: false, RecoverySuggested: false, BatchJournalFailed: false,
+            Maintenance: not null } && core.Operation != Guid.Empty &&
+        (core.Followthrough?.WindowsState ?? core.State) switch
+        {
+            "RestartRequired" => core.RestartRequired && core.Steps.Any(s => s.State == "RestartRequired"),
+            "Partial" => core.Maintenance.State == "Blocked" ||
+                core.Maintenance is { Attempted: true, State: "Failed" or "Unverified" } &&
+                core.Steps[3] is { State: "Partial", Task: not null },
+            _ => false
+        };
+
+    internal static RefreshResult Attach(RefreshResult core, RefreshPlan plan, RefreshExtra? earlyDns = null)
     {
-        State = core.State == "Completed" || CanRunExtras(core) ? "Running" : core.State,
-        Followthrough = new(plan, core.Operation, core.State, plan.Tasks.Select(task =>
-            new RefreshExtra(task, core.State is "Running" or "Completed" || CanRunExtras(core) ? "Pending" : "Skipped")).ToArray())
-    };
+        var proceed = core.State == "Completed" || CanRunExtras(core) || EndedChecks(core) || Deferred(core);
+        return core with
+        {
+            State = proceed ? "Running" : core.State,
+            Followthrough = new(plan, core.Operation, core.State, plan.Tasks.Select(task =>
+                task == WindowsRepairTask.FlushDns && earlyDns is not null ? earlyDns :
+                new RefreshExtra(task, core.State == "Running" || proceed ? "Pending" : "Skipped")).ToArray())
+        };
+    }
 
     internal static void Validate(RefreshResult result)
     {
@@ -68,16 +99,37 @@ internal static class WindowsRefreshPlan
     { Followthrough = follow with { WindowsState = follow.WindowsState == "Running" ? "Unverified" : follow.WindowsState,
         Tools = follow.Tools.Select(tool => tool.State is "Pending" or "Running" ? tool with { State = "Unverified" } : tool).ToArray() } };
 
+    // Called during the initial wait only. Persist DNS before and after the call and
+    // carry its result through every later snapshot, including a cancellation.
+    internal static async Task<RefreshExtra> DuringWaitAsync(Guid operation, RefreshPlan plan,
+        Func<WindowsRepairTask, Task<RepairResult>> run, Action<RefreshResult> save, IProgress<RefreshProgress> progress,
+        Func<bool> canContinue, Func<WindowsServicingState> servicing, CancellationToken token)
+    {
+        if (!plan.Network) { throw new IOException("DnsNotSelected"); }
+        var waiting = new RefreshResult(operation, "Running", false, false, Enumerable.Range(0, 4)
+            .Select(i => new RefreshProgress(i, i == 0 ? "Running" : "Pending", i == 0 ? "WaitingForServicing" : "")).ToArray())
+            { Maintenance = new("Pending", "WaitingForServicing", false) };
+        var value = await RunPhaseAsync(Attach(waiting, plan), true, run, save, progress, canContinue, servicing,
+            token, independentUserTools: true, waitingForWindows: true);
+        var follow = value.Followthrough!;
+        if (follow.Reason is "Cancelled" or "Disconnected" || value.RestartRequired)
+        { throw new OperationCanceledException(); }
+        return follow.Tools.Single(t => t.Task == WindowsRepairTask.FlushDns);
+    }
+
     // The helper performs DNS only. Store and policy tools must run under the original standard-user token.
     // Save pending before each effect and final before returning. A running tool always drains normally.
     internal static async Task<RefreshResult> RunPhaseAsync(RefreshResult initial, bool helper,
         Func<WindowsRepairTask, Task<RepairResult>> run, Action<RefreshResult> save, IProgress<RefreshProgress> progress,
-        Func<bool> canContinue, Func<WindowsServicingState> servicing, CancellationToken token, bool independentUserTools = false)
+        Func<bool> canContinue, Func<WindowsServicingState> servicing, CancellationToken token, bool independentUserTools = false, bool waitingForWindows = false)
     {
         Validate(initial);
         var current = initial;
         var follow = current.Followthrough ?? throw new IOException("RefreshPlanMissing");
-        var eligible = follow.WindowsState == "Completed" || independentUserTools && CanRunExtras(initial);
+        var eligible = follow.WindowsState == "Completed" || independentUserTools &&
+            (CanRunExtras(initial) || EndedChecks(initial) || Deferred(initial) ||
+             waitingForWindows && helper && follow.WindowsState == "Running" && initial is
+                { State: "Running", VerificationOnly: false, RepairAttempted: false, Maintenance.State: "Pending" });
         var tools = follow.Tools.ToArray();
         void Persist(string state)
         { current = current with { State = state, Followthrough = follow with { Tools = tools.ToArray() } }; save(current); }
@@ -90,18 +142,30 @@ internal static class WindowsRefreshPlan
                 { tools[index] = tools[index] with { State = "Skipped" }; }
             }
             var pending = tools.Any(tool => tool.State == "Pending");
-            var state = current.RestartRequired ? "RestartRequired" : pending ? "Running" :
+            var state = pending ? "Running" : current.RestartRequired ? "RestartRequired" :
                 follow.WindowsState != "Completed" ? follow.WindowsState : tools.All(tool => tool.State is "Completed" or "Read") ? "Completed" : "Partial";
             Persist(state); return current;
         }
         if (!eligible) { return Finish(); }
         bool StopForConditions()
         {
-            var conditions = servicing();
-            var reason = token.IsCancellationRequested ? "Cancelled" : !canContinue() ? "Disconnected" : conditions.RestartRequired ? "RestartRequired" : conditions.ActiveTask ? "Busy" : "";
+            // DNS and the read-only policy report are independent of Windows servicing.
+            var conditions = independentUserTools ? null : servicing();
+            var reason = token.IsCancellationRequested ? "Cancelled" : !canContinue() ? "Disconnected" : conditions?.RestartRequired == true ? "RestartRequired" : conditions?.ActiveTask == true ? "Busy" : "";
             if (reason.Length == 0) { return false; }
             follow = follow with { Reason = reason };
-            if (conditions.RestartRequired) { current = current with { RestartRequired = true }; }
+            if (conditions?.RestartRequired == true) { current = current with { RestartRequired = true, RecoverySuggested = false }; }
+            return true;
+        }
+        bool StoreDeferred(RefreshExtra tool)
+        {
+            if (!independentUserTools || tool.Task != WindowsRepairTask.ResetStoreCache) { return false; }
+            var status = servicing();
+            if (!status.ActiveTask && !status.RestartRequired && !current.RestartRequired &&
+                current.Maintenance is not { Attempted: true, State: "Failed" or "Unverified" }) { return false; }
+            follow = follow with { Reason = status.RestartRequired || current.RestartRequired ? "RestartRequired" :
+                status.ActiveTask ? "Busy" : "ToolUnverified" };
+            if (status.RestartRequired) { current = current with { RestartRequired = true, RecoverySuggested = false }; }
             return true;
         }
         for (var index = 0; index < tools.Length; index++)
@@ -111,6 +175,12 @@ internal static class WindowsRefreshPlan
             if (!independentUserTools && tools.Take(index).Any(previous => previous.State is not ("Completed" or "Read" or "NeedsCheck"))) { return Finish(true); }
             if (StopForConditions()) { return Finish(true); }
             tools[index] = tool with { State = "Running" }; Persist("Running");
+            if (StoreDeferred(tool))
+            {
+                tools[index] = tool with { State = "Skipped" };
+                Persist("Running");
+                continue;
+            }
             progress.Report(new(3, "Running", "Running selected troubleshooting tool.", tool.Task));
             // Journal and guard failures must never be mistaken for an isolated tool error.
             if (StopForConditions())
@@ -159,7 +229,7 @@ internal static class WindowsRefreshPlan
             if (state is "Failed" or "Unverified" || result.Restart)
             {
                 follow = follow with { Reason = result.Restart ? "RestartRequired" : state == "Failed" ? "ToolFailed" : "ToolUnverified" };
-                if (result.Restart) { current = current with { RestartRequired = true }; }
+                if (result.Restart) { current = current with { RestartRequired = true, RecoverySuggested = false }; }
                 // Only the explicitly selected, standard-account Store/report phase
                 // may continue after a conclusive tool exit. Never replay a failed task.
                 if (!independentUserTools || result.Restart || StopForConditions()) { return Finish(true); }

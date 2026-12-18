@@ -134,6 +134,15 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     private bool Stopped => _result?.State == "Cancelled" || _result?.Followthrough?.Reason == "Cancelled" ||
         _result?.Batch?.Results.Any(r => r.State == "Cancelled") == true;
 
+    private string IndependentOutcome
+    {
+        get
+        {
+            var done = (_result?.Batch?.Results.Count(r => r.Passed || r.KeptOnly) ?? 0) +
+                (_result?.Followthrough?.Tools.Count(t => t.State is "Completed" or "Read") ?? 0);
+            return done > 0 ? Text($"Đã xong {done} mục khác · ", $"{done} other tasks finished · ") : "";
+        }
+    }
     private string PartialHeadline()
     {
         if (_result is not { Maintenance.State: "Verified" or "NotNeeded", BatchJournalFailed: false } result ||
@@ -360,12 +369,12 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         !IsBusy && _timedOut ? Text("Đã hết 90 phút. Xem kết quả từng bước.", "90-minute limit reached. Review each step.") :
         IsBusy && ActiveTool.Length > 0 ? ActiveTool : IsBusy ? Text("Tiến trình được cập nhật ở mục Hoạt động.", "Follow the current step in Activity.") :
         FailureHint is { } hint ? hint :
-        BlockedBeforeStart ? Text("Chưa chạy sửa chữa. Khởi động lại rồi bấm để chạy đầy đủ.", "Repair has not started. Restart, then press to run maintenance.") :
+        BlockedBeforeStart ? IndependentOutcome + Text("Khởi động lại để chạy DISM và SFC.", "Restart to run DISM and SFC.") :
         _result is { RestartRequired: true } ? Text("Lưu công việc rồi khởi động lại. Lượt sau chỉ kiểm tra Windows, không chạy lại mạng/Store.", "Save work and restart. The next run only verifies Windows; it does not repeat network/Store tools.") :
         _result?.BatchJournalFailed == true ? Text("Chưa xác minh được nhật ký dọn dẹp. Xem Chi tiết.", "Cleanup journal unverified. See Details.") :
         !IsBusy && _scopeError ? Text("Không thể đọc hoặc lưu Phạm vi. Kiểm tra các ô trước khi chạy.", "Scope could not be loaded or saved. Check selections before running.") :
         _result?.UnparsedCheck is { } check && !_restored ? UnknownCheckHint(check) :
-        _result is { Maintenance.State: "Blocked" } && !_restored ? Text("Đợi Windows cập nhật hoặc cài đặt xong rồi chạy lại. Xem Chi tiết.", "Retry after Windows finishes updating or installing. See Details.") :
+        _result is { Maintenance.State: "Blocked" } && !_restored ? IndependentOutcome + Text("Chạy lại khi Windows cài đặt xong. Xem Chi tiết.", "Retry when Windows finishes installing. See Details.") :
         _result is null && !IsBusy && HasBundle && CanChoosePlan && AllTemp ? TempShortcutWarning :
         !_restored && !Stopped && ActionHint() is { } next ? next :
         _result?.Batch is { } batch && !_restored ? (batch.Results.Any(r => r.IsFileGroup) ? batch.FilesSummary : batch.Summary) + Text(" · Xem Chi tiết", " · See Details") :
@@ -382,13 +391,17 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     private string? ActionHint()
     {
         if (_result is not { } result) { return null; }
-        var step = result.Steps.FirstOrDefault(s => s.State is "Failed" or "Unverified" && s.Task is not null);
+        var step = result.Steps.FirstOrDefault(s => s.State is "Failed" or "Unverified" && s.Task is not null ||
+            s is { Step: 3, State: "Partial", Task: not null } && s.Detail.Contains(" Exit=", StringComparison.Ordinal));
         if (step is not null)
         {
             var name = step.Task is WindowsRepairTask.VerifyFiles or WindowsRepairTask.RepairFiles ? "SFC" : "DISM";
             var message = Steps[step.Step].Description;
             var exit = step.Detail.LastIndexOf(" Exit=", StringComparison.Ordinal);
-            return name + " · " + message + (exit >= 0 ? step.Detail[exit..] : "");
+            var code = exit >= 0 ? step.Detail[exit..] :
+                step.Detail.StartsWith("HRESULT ", StringComparison.Ordinal) || step.Detail.StartsWith("Win32 ", StringComparison.Ordinal)
+                    ? " · " + step.Detail : "";
+            return IndependentOutcome + name + " · " + message + code;
         }
         var tool = result.Followthrough?.Tools.FirstOrDefault(t => t.State is "Failed" or "Unverified");
         if (tool is not null)
@@ -624,7 +637,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         "Running" => Text("Đang chạy", "Running"), "Failed" => Text("Công cụ báo lỗi", "Tool reported an error"), _ => Text("Chưa xác minh", "Unverified") };
     private static string FollowthroughReason(string reason) => reason switch
     { "Busy" => Text("Windows đang bận. Các công cụ phụ thuộc phải chờ.", "Windows is busy. Dependent tools were deferred."),
-        "RestartRequired" => Text("Windows yêu cầu khởi động lại; chưa chạy các mục còn lại.", "Windows requires a restart; remaining items were not started."),
+        "RestartRequired" => Text("Windows cần khởi động lại. Xem từng mục bên dưới.", "Windows needs a restart. Review individual results below."),
         "Cancelled" => Text("Đã dừng giữa các bước.", "Stopped between tools."), "Disconnected" => Text("Không còn đủ điều kiện tiếp tục.", "Continuation requirements were no longer met."),
         "ToolFailed" => Text("Một công cụ báo lỗi. Xem kết quả từng mục.", "One tool failed. Review individual results."), "ToolUnverified" => Text("Có kết quả chưa xác minh. Xem từng mục.", "A result is unverified. Review individual results."), _ => "" };
     private string ContextDetails
@@ -804,6 +817,10 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
     };
     private string? KnownFailure => Detail switch
     {
+        "Win32 2" or "Win32 3" or "HRESULT 0x80070002" or "HRESULT 0x80070003" =>
+            WindowsRefreshViewModel.Text("Thiếu công cụ Windows", "Missing Windows tool"),
+        "Win32 5" or "HRESULT 0x80070005" => WindowsRefreshViewModel.Text("Windows từ chối truy cập", "Windows denied access"),
+        "Win32 740" => WindowsRefreshViewModel.Text("Công cụ cần quyền quản trị", "Tool needs elevation"),
         var text when State == "Unverified" && text.Contains(" · HRESULT 0x80070002", StringComparison.Ordinal) =>
             WindowsRefreshViewModel.Text("Thiếu công cụ Windows · xem Chi tiết", "Missing Windows tool · see Details"),
         var text when State == "Unverified" && text.Contains(" · HRESULT 0x80070005", StringComparison.Ordinal) =>

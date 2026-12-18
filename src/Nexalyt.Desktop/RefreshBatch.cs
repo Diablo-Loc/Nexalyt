@@ -225,7 +225,7 @@ internal static class RefreshBatch
     private static RefreshResult Combine(RefreshResult core, IReadOnlyList<RefreshEffect> results)
     {
         var restart = core.RestartRequired || results.Any(r => r.Restart);
-        return core with { Batch = new(results), RestartRequired = restart,
+        return core with { Batch = new(results), RestartRequired = restart, RecoverySuggested = !restart && core.RecoverySuggested,
             State = restart ? "RestartRequired" : core.State != "Completed" || results.All(r => r.State is "Completed" or "NotNeeded") ? core.State : "Partial" };
     }
 
@@ -260,16 +260,18 @@ internal static class RefreshBatch
         Func<RefreshAction, Task<RefreshEffect>> execute, IProgress<RefreshProgress> progress, CancellationToken token, string? journalRoot = null)
     {
         // A rejected hand-off, an interrupted repair and a user cancellation never grant a fallback run.
-        var canRunSelected = core.State is "Unverified" or "Partial" && WindowsRefreshPlan.CanRunExtras(core) ||
+        var checksEnded = core.State is "Failed" or "Partial" && WindowsRefreshPlan.EndedChecks(core);
+        var deferred = core.State is "RestartRequired" or "Partial" && WindowsRefreshPlan.Deferred(core);
+        var canRunSelected = checksEnded || core.State is "Unverified" or "Partial" && WindowsRefreshPlan.CanRunExtras(core) ||
             core.Maintenance?.State is "NotNeeded" or "Verified" &&
             (core.State == "Completed" || core.State == "Partial" && core.Followthrough?.WindowsState == "Completed");
-        var independentOnly = !canRunSelected && !core.RepairAttempted && core.Maintenance is { Attempted: false } &&
+        var independentOnly = deferred || !canRunSelected && !core.RepairAttempted && core.Maintenance is { Attempted: false } &&
             (core is { State: "Partial", Maintenance.State: "Blocked" } ||
              core is { State: "Failed", Maintenance.State: "Skipped" } && core.Steps.Any(s =>
                 s is { State: "Failed", Task: WindowsRepairTask.VerifyFiles or WindowsRepairTask.ScanHealth } && s.Detail.Contains(" Exit=", StringComparison.Ordinal)) ||
              core is { State: "Unverified", Maintenance.State: "Skipped" } && core.Steps.Any(s =>
                 s is { State: "Unverified", Task: WindowsRepairTask.VerifyFiles or WindowsRepairTask.ScanHealth } && s.Detail.EndsWith(" Exit=0.", StringComparison.Ordinal)));
-        if (core.VerificationOnly || core.RestartRequired || core.RecoverySuggested || core.BatchJournalFailed || core.Operation == Guid.Empty ||
+        if (core.VerificationOnly || core.RestartRequired && !deferred || core.RecoverySuggested && !checksEnded || core.BatchJournalFailed || core.Operation == Guid.Empty ||
             core.Followthrough?.Reason is "Cancelled" or "Disconnected" || !canRunSelected && !independentOnly) { return core; }
 
         var results = new List<RefreshEffect>();
@@ -286,6 +288,7 @@ internal static class RefreshBatch
                 var reason = token.IsCancellationRequested || results.Any(r => r.State == "Cancelled")
                     ? WindowsRefreshViewModel.Text("Đã yêu cầu dừng", "Stop requested")
                     : stopped ? WindowsRefreshViewModel.Text("Bước trước yêu cầu dừng an toàn", "Previous step required a safe stop")
+                    : core.RestartRequired ? WindowsRefreshViewModel.Text("Chờ khởi động lại Windows", "Waiting for Windows restart")
                     : WindowsRefreshViewModel.Text("Windows đang bận hoặc bước kiểm tra trước bị lỗi", "Windows is busy or a previous check failed");
                 results.Add(new(action, "Skipped", Reason: reason));
                 continue;
@@ -304,15 +307,25 @@ internal static class RefreshBatch
                 if (result.Action != action) { throw new IOException("BatchActionMismatch"); }
                 results.Add(result);
                 networkFailed = action == RefreshAction.Winsock && (result.ExitCode != 0 || result.State is not ("Partial" or "Completed"));
-                stopped = result.State is "Cancelled" or "RecoveryRequired" ||
-                    result.Restart && !(action == RefreshAction.Winsock && result.ExitCode == 0);
+                stopped = result.State is "Cancelled" or "RecoveryRequired";
+                if (result.Restart && !(action == RefreshAction.Winsock && result.ExitCode == 0)) { independentOnly = true; }
             }
             catch (OperationCanceledException) { results.Add(new(action, "Cancelled")); stopped = true; }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
                 System.Security.SecurityException or System.ComponentModel.Win32Exception or InvalidOperationException or
                 System.Security.Cryptography.CryptographicException or TimeoutException)
-            { results.Add(new(action, "Unverified", Reason: error.GetType().Name)); stopped = error is CryptographicException || error.Message.Contains("Journal", StringComparison.OrdinalIgnoreCase) ||
-                action is RefreshAction.Winsock or RefreshAction.Policy or RefreshAction.UpdateRepair or RefreshAction.Schedule or RefreshAction.OnlineScan or RefreshAction.Delivery || error.Message == "BatchActionMismatch"; }
+            {
+                var native = error as System.ComponentModel.Win32Exception;
+                var cancelled = native?.NativeErrorCode == 1223;
+                var code = native is null ? $"HRESULT 0x{error.HResult:X8}" : $"Win32 {native.NativeErrorCode}";
+                results.Add(new(action, cancelled ? "Cancelled" : "Unverified", Reason: error.GetType().Name + " · " + code));
+                networkFailed |= action == RefreshAction.Winsock;
+                stopped = cancelled || error is CryptographicException or System.Security.SecurityException ||
+                    error.Message.Contains("Journal", StringComparison.OrdinalIgnoreCase) || error.Message == "BatchActionMismatch";
+                // An uncertain change must not authorize another system write. Continue only local work.
+                if (action is RefreshAction.Winsock or RefreshAction.Policy or RefreshAction.UpdateRepair or RefreshAction.Schedule or RefreshAction.OnlineScan or RefreshAction.Delivery)
+                { independentOnly = true; }
+            }
         }
         var final = Combine(core, results);
         if (journalRoot is not null)

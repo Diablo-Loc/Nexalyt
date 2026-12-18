@@ -41,14 +41,17 @@ internal static class WindowsRefreshMaintenance
     {
         RefreshResult? current = null;
         var attempted = false;
-        RefreshResult Finish(string overall, string state, string detail, bool restart = false)
+        RefreshResult Finish(string overall, string state, string detail, bool restart = false, int? exit = null)
         {
             current ??= new(operation, overall, restart, false, Enumerable.Range(0, 4).Select(index =>
                 new RefreshProgress(index, index == 0 ? restart ? "RestartRequired" : "Partial" : "Skipped", index == 0 ? detail : "")).ToArray()) { VerificationOnly = verifyOnly };
             var steps = current.Steps.ToArray();
+            if (exit.HasValue) { detail += FormattableString.Invariant($" Exit={exit}."); }
             if (steps[1].State == "Completed" && steps[2].State == "Completed")
-            { steps[3] = new(3, state == "Verified" || state == "NotNeeded" ? "Completed" : restart ? "RestartRequired" : "Partial", detail); }
-            var final = current with { State = overall, RestartRequired = restart, Steps = steps, Maintenance = new(state, detail, attempted) };
+            { steps[3] = new(3, state == "Verified" || state == "NotNeeded" ? "Completed" : restart ? "RestartRequired" : "Partial", detail,
+                exit.HasValue ? steps[3].Task : null); }
+            var final = current with { State = overall, RestartRequired = restart, RecoverySuggested = !restart && overall is "Partial" or "Failed" && current.RecoverySuggested,
+                Steps = steps, Maintenance = new(state, detail, attempted) };
             persist(final); foreach (var step in final.Steps) { progress.Report(step); } return final;
         }
         void Snapshot(RefreshResult result)
@@ -66,11 +69,21 @@ internal static class WindowsRefreshMaintenance
             if (task == WindowsRepairTask.CleanComponents) { attempted = true; }
             var step = new RefreshProgress(3, "Running", detail, task);
             current = current! with { State = "Running", Steps = current!.Steps.Take(3).Append(step).ToArray(), Maintenance = new("Running", detail, attempted) };
-            persist(current); progress.Report(step); return await run(task);
+            persist(current); progress.Report(step);
+            var result = await run(task);
+            if (result.ExitCode == 1223 || result.State == "Cancelled") { throw new OperationCanceledException(); }
+            return result;
         }
-        Task<WindowsServicingState> Readiness() => waitForWorkers
-            ? WaitForIdleAsync(servicing, canContinue, token, onWaiting is null ? null : () => onWaiting(current is null ? 0 : 3), delay)
-            : Task.FromResult(servicing());
+        // An expired wait must not start a second full wait for the same busy period.
+        var waitExpired = false;
+        async Task<WindowsServicingState> Readiness()
+        {
+            var status = waitForWorkers && !waitExpired
+                ? await WaitForIdleAsync(servicing, canContinue, token, onWaiting is null ? null : () => onWaiting(current is null ? 0 : 3), delay)
+                : servicing();
+            waitExpired = status.ActiveTask;
+            return status;
+        }
 
         // One extra read-only invocation at most. The maximum remains eleven tool records.
         // Never retry writes, access denials, missing sources or a broken hand-off.
@@ -87,7 +100,7 @@ internal static class WindowsRefreshMaintenance
             var status = await WaitForIdleAsync(servicing, canContinue, token,
                 onWaiting is null ? null : () => onWaiting(index), delay);
             if (status.RestartRequired) { return first with { Restart = true }; }
-            if (status.ActiveTask) { return first; }
+            if (status.ActiveTask) { waitExpired = true; return first; }
             retried = true;
             var retry = new RefreshProgress(index, "Running", "Retrying read-only check after Windows became idle.", task);
             current = current with { Steps = current.Steps.Select(s => s.Step == index ? retry : s).ToArray() };
@@ -122,11 +135,12 @@ internal static class WindowsRefreshMaintenance
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before maintenance.", true); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Another Windows servicing or installation task is active."); }
             var scanStarted = DateTime.UtcNow;
-            var core = await WindowsRefresh.RunCoreAsync(operation, CheckWithBusyRetry, Snapshot, progress, canContinue, verifyOnly, token, continueReadOnlyChecks: !verifyOnly);
+            var core = await WindowsRefresh.RunCoreAsync(operation, CheckWithBusyRetry, Snapshot, progress, canContinue, verifyOnly, token, continueReadOnlyChecks: !verifyOnly, beforeFallback: Readiness);
             current = core;
             if (core.State != "Completed")
             {
-                if (core.UnparsedCheck is not null && waitForWorkers)
+                if (!verifyOnly && !core.RestartRequired && waitForWorkers &&
+                    (core.UnparsedCheck is not null || core.State is "Failed" or "Partial" && core.Steps.Any(s => s.State is "Partial" or "Failed")))
                 {
                     // A read-only scan can leave TiWorker active even when no repair was attempted.
                     var handoff = await Readiness();
@@ -159,7 +173,7 @@ internal static class WindowsRefreshMaintenance
                     { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart before further maintenance.", true); }
                     current = core with { UnparsedCheck = WindowsRepairTask.AnalyzeComponents };
                 }
-                return Finish("Partial", "Unverified", "Windows integrity passed; component cleanup eligibility could not be verified.");
+                return Finish("Partial", "Unverified", "Component cleanup eligibility could not be verified.", exit: analysis.ExitCode);
             }
             if (verifyOnly) { return Finish("Partial", "Partial", "Windows integrity passed; component cleanup is still recommended. No cleanup performed in verification mode."); }
             preflight = await Readiness();
@@ -168,17 +182,17 @@ internal static class WindowsRefreshMaintenance
             var clean = await Invoke(WindowsRepairTask.CleanComponents, "Cleaning replaced Windows components.");
             if (clean.Restart) { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart to verify component cleanup.", true); }
             if (clean.ExitCode != 0 || clean.State != "Partial")
-            { return Finish("Partial", clean.State == "Failed" ? "Failed" : "Unverified", "Component cleanup did not produce a verified result; keep the tool log."); }
+            { return Finish("Partial", clean.State == "Failed" ? "Failed" : "Unverified", "Component cleanup did not produce a verified result; keep the tool log.", exit: clean.ExitCode); }
             var after = await Invoke(WindowsRepairTask.AnalyzeComponents, "Verifying component maintenance.");
             if (after.Restart) { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart to verify component cleanup.", true); }
             if (after.ExitCode != 0 || after.State != "NotNeeded")
-            { return Finish("Partial", "Unverified", "Component cleanup was attempted; the recheck did not confirm completion."); }
+            { return Finish("Partial", "Unverified", "Component cleanup was attempted; the recheck did not confirm completion.", exit: after.ExitCode); }
             foreach (var task in new[] { WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles })
             {
                 var verified = await Invoke(task, "Verifying Windows integrity after component maintenance.");
                 if (verified.Restart) { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart to verify maintenance.", true); }
                 if (verified.ExitCode != 0 || verified.State != "Completed" || verified.Evidence != RepairEvidence.Healthy)
-                { return Finish("Partial", "Unverified", "Windows integrity was not verified after component maintenance."); }
+                { return Finish("Partial", "Unverified", "Windows integrity was not verified after component maintenance.", exit: verified.ExitCode); }
             }
             return await CompleteAsync("Verified", "Component cleanup and subsequent Windows integrity checks passed.");
         }

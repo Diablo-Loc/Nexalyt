@@ -184,7 +184,8 @@ internal static class WindowsRefresh
                 result.VerificationOnly && maintenance.Attempted || result.State == "Completed" && maintenance.State is not ("Verified" or "NotNeeded")) ||
             result.State is not ("Running" or "Completed" or "Partial" or "Cancelled" or "Failed" or "Unverified" or "RestartRequired") ||
             result.VerificationOnly && (result.RepairAttempted || result.Steps.Any(step => step?.Task is WindowsRepairTask.RestoreHealth or WindowsRepairTask.RepairFiles or WindowsRepairTask.CleanComponents)) ||
-            result.RecoverySuggested && (result.RestartRequired || result.State is not ("Partial" or "Failed")) ||
+            result.RecoverySuggested && (result.RestartRequired || result.State is not ("Partial" or "Failed") &&
+                !(result.State == "Running" && result.Followthrough is not null && WindowsRefreshPlan.EndedChecks(result))) ||
             result.State == "RestartRequired" && !result.RestartRequired ||
             result.State == "Completed" && (result.RestartRequired || result.Steps.Take(3).Any(step => step is null || step.State != "Completed") || result.Steps[3] is not { State: "Completed" or "Skipped" }) ||
             result.Steps.Where((step, index) => step is null || step.Step != index || step.Detail is null || step.Detail.Length > 240 ||
@@ -192,6 +193,14 @@ internal static class WindowsRefresh
                 step.Task is { } task && task is not (WindowsRepairTask.ScanHealth or WindowsRepairTask.RestoreHealth or WindowsRepairTask.VerifyFiles or WindowsRepairTask.RepairFiles) &&
                     !(result.Maintenance is not null && task is WindowsRepairTask.AnalyzeComponents or WindowsRepairTask.CleanComponents)).Any())
         { throw new IOException("WindowsRefreshReceiptInvalid"); }
+    }
+
+    // Distinguish failure to open a fixed read-only tool from loss of the journal,
+    // transport or installed identity. Never invent an exit code for a process that did not start.
+    internal sealed class CheckUnavailableException(Exception cause) : IOException("RefreshCheckUnavailable", cause)
+    {
+        internal string Detail => InnerException is System.ComponentModel.Win32Exception e
+            ? FormattableString.Invariant($"Win32 {e.NativeErrorCode}") : FormattableString.Invariant($"HRESULT 0x{InnerException!.HResult:X8}");
     }
 
     // The delegate is the only test seam. Production supplies the held, fixed System32 tools.
@@ -204,7 +213,7 @@ internal static class WindowsRefresh
     internal static async Task<RefreshResult> RunCoreAsync(Guid operation,
         Func<WindowsRepairTask, Task<RepairResult>> run, Action<RefreshResult> persist,
         IProgress<RefreshProgress> progress, Func<bool> canContinue, bool verifyOnly, CancellationToken token,
-        bool continueReadOnlyChecks = false)
+        bool continueReadOnlyChecks = false, Func<Task<WindowsServicingState>>? beforeFallback = null)
     {
         var steps = Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, "Pending", "")).ToArray();
         var attempted = false;
@@ -236,6 +245,7 @@ internal static class WindowsRefresh
             if (task is WindowsRepairTask.RestoreHealth or WindowsRepairTask.RepairFiles) { attempted = true; }
             Update(step, "Running", task.ToString(), task);
             var result = await run(task);
+            if (result.ExitCode == 1223 || result.State == "Cancelled") { throw new OperationCanceledException(); }
             if (!result.Restart && result.State == "Partial" && result.ExitCode == 0 &&
                 (task == WindowsRepairTask.ScanHealth && result.Evidence is RepairEvidence.Repairable or RepairEvidence.NonRepairable ||
                  task == WindowsRepairTask.VerifyFiles && result.Evidence == RepairEvidence.Violations))
@@ -253,10 +263,40 @@ internal static class WindowsRefresh
             Update(index, state, Evidence(result), task);
             return Finish(attempted && state is "Failed" or "Cancelled" ? "Partial" : state, result.Restart);
         }
+        // A failed DISM check is not an SFC verdict. Only a separate, read-only
+        // verification may follow a drained failure, never repair against an unknown store.
+        async Task<RefreshResult> AfterStoreFailure(RepairResult? failure, WindowsRepairTask task, string? unavailable = null)
+        {
+            if (failure is not null && (!continueReadOnlyChecks || failure.Restart || failure.State is not ("Failed" or "Partial" or "Unverified")))
+            { return Stop(1, failure, task); }
+            var state = failure?.State ?? "Failed";
+            Update(1, state, failure is null ? unavailable! : Evidence(failure), task);
+            recoverySuggested = failure?.Evidence is RepairEvidence.NonRepairable or RepairEvidence.SourceUnavailable ||
+                attempted && failure?.Evidence == RepairEvidence.Repairable;
+            if (beforeFallback is not null)
+            {
+                var availability = await beforeFallback();
+                if (availability.RestartRequired) { return Finish("RestartRequired", true); }
+                if (availability.ActiveTask) { return Finish(attempted ? "Partial" : state); }
+            }
+            var check = await Invoke(2, WindowsRepairTask.VerifyFiles);
+            if (check.Restart || check.State == "Cancelled") { return Stop(2, check, WindowsRepairTask.VerifyFiles); }
+            if (check is { State: "Completed", Evidence: RepairEvidence.Healthy, ExitCode: 0 })
+            { Update(2, "Completed", "Protected files passed initial verification.", WindowsRepairTask.VerifyFiles); }
+            else
+            {
+                Update(2, check.State is "Failed" or "Partial" ? check.State : "Unverified", Evidence(check), WindowsRepairTask.VerifyFiles);
+            }
+            return Finish(attempted ? "Partial" : state,
+                unparsed: !attempted && failure is not null && UnknownOutput(failure) ? WindowsRepairTask.ScanHealth : null);
+        }
         try
         {
             Update(0, "Completed", verifyOnly ? "Authorized verification only; no repair tasks." : "Authorized fixed Windows integrity check and conditional repair.");
-            var store = await Invoke(1, WindowsRepairTask.ScanHealth);
+            RepairResult store;
+            try { store = await Invoke(1, WindowsRepairTask.ScanHealth); }
+            catch (CheckUnavailableException e) when (continueReadOnlyChecks && !verifyOnly)
+            { return await AfterStoreFailure(null, WindowsRepairTask.ScanHealth, e.Detail); }
             if (store.Restart) { return Stop(1, store, WindowsRepairTask.ScanHealth); }
             if (verifyOnly)
             {
@@ -277,28 +317,16 @@ internal static class WindowsRefresh
                 Update(3, remaining ? "Partial" : "Completed", remaining ? "Verification found remaining Windows corruption." : "Windows integrity verification passed; no repair performed.");
                 return Finish(remaining ? "Partial" : "Completed");
             }
-            // A localized DISM report must not prevent a separate read-only SFC check.
-            // No repair or component cleanup follows an inconclusive result.
-            if (continueReadOnlyChecks && UnknownOutput(store))
-            {
-                Update(1, "Unverified", Evidence(store), WindowsRepairTask.ScanHealth);
-                var check = await Invoke(2, WindowsRepairTask.VerifyFiles);
-                if (check is { State: "Completed", Evidence: RepairEvidence.Healthy, ExitCode: 0, Restart: false })
-                { Update(2, "Completed", "Protected files passed initial verification.", WindowsRepairTask.VerifyFiles); }
-                else if (UnknownOutput(check)) { Update(2, "Unverified", Evidence(check), WindowsRepairTask.VerifyFiles); }
-                else { return Stop(2, check, WindowsRepairTask.VerifyFiles); }
-                return Finish("Unverified", unparsed: WindowsRepairTask.ScanHealth);
-            }
             var repairedStore = false;
             if (store.State == "Partial" && store.ExitCode == 0 && store.Evidence == RepairEvidence.Repairable)
             {
                 var repaired = await Invoke(1, WindowsRepairTask.RestoreHealth);
-                if (repaired.Restart || repaired.State is not ("Completed" or "Partial")) { return Stop(1, repaired, WindowsRepairTask.RestoreHealth); }
+                if (repaired.Restart || repaired.State is not ("Completed" or "Partial")) { return await AfterStoreFailure(repaired, WindowsRepairTask.RestoreHealth); }
                 var verifiedStore = await Invoke(1, WindowsRepairTask.ScanHealth);
-                if (verifiedStore.Restart || verifiedStore.State != "Completed" || verifiedStore.Evidence != RepairEvidence.Healthy) { return Stop(1, verifiedStore, WindowsRepairTask.ScanHealth); }
+                if (verifiedStore.Restart || verifiedStore.State != "Completed" || verifiedStore.Evidence != RepairEvidence.Healthy) { return await AfterStoreFailure(verifiedStore, WindowsRepairTask.ScanHealth); }
                 store = verifiedStore; repairedStore = true;
             }
-            if (store.State != "Completed" || store.Evidence != RepairEvidence.Healthy) { return Stop(1, store, WindowsRepairTask.ScanHealth); }
+            if (store.State != "Completed" || store.Evidence != RepairEvidence.Healthy) { return await AfterStoreFailure(store, WindowsRepairTask.ScanHealth); }
             if (repairedStore) { repairedGroups++; }
             Update(1, "Completed", repairedStore ? "Corrupt component store repaired and verified." : "Component store passed initial scan.", WindowsRepairTask.ScanHealth);
             var files = await Invoke(2, WindowsRepairTask.VerifyFiles);
@@ -332,6 +360,12 @@ internal static class WindowsRefresh
                 Update(3, repairedStore ? "Completed" : "Skipped", repairedStore ? "Component store passed verification after repair." : "Both integrity checks passed without repair.");
             }
             return Finish("Completed");
+        }
+        catch (CheckUnavailableException e) when (continueReadOnlyChecks && !verifyOnly)
+        {
+            var active = steps.First(s => s.State == "Running");
+            Update(active.Step, "Failed", e.Detail, active.Task);
+            return Finish(attempted ? "Partial" : "Failed");
         }
         catch (OperationCanceledException)
         {
@@ -649,36 +683,55 @@ internal static class WindowsRefresh
                 // Every transition checks the installed package and parent after journaling.
                 WindowsRepair.AssertInstalled(Environment.ProcessPath!);
                 if (!connected || interrupted.IsCancellationRequested || parent.HasExited) { throw new OperationCanceledException(); }
-                var result = task == WindowsRepairTask.RestoreHealth && heldSource is not null ? await WindowsRepair.RepairFromSourceAsync(heldSource) :
-                    await WindowsRepair.RunFixedToolAsync(task, text =>
-                        active is not null && ReportedPercent(text) is double percent
-                            ? Send(new("RefreshProgress", "", Progress: active with { ToolPercent = percent }))
-                            : Task.CompletedTask);
+                RepairResult result;
+                try
+                {
+                    result = task == WindowsRepairTask.RestoreHealth && heldSource is not null ? await WindowsRepair.RepairFromSourceAsync(heldSource) :
+                        await WindowsRepair.RunFixedToolAsync(task, text =>
+                            active is not null && ReportedPercent(text) is double percent
+                                ? Send(new("RefreshProgress", "", Progress: active with { ToolPercent = percent }))
+                                : Task.CompletedTask);
+                }
+                catch (Exception error) when (task is WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles &&
+                    error is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or
+                    System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 or 5 or 740 })
+                { throw new CheckUnavailableException(error); }
                 SaveToolLog(journal, task, result);
                 return result;
             }
-            void SaveCore(RefreshResult value) => Save(journal, plan is null ? value : WindowsRefreshPlan.Attach(value, plan));
+            RefreshExtra? earlyDns = null;
+            bool Connected() => connected && !interrupted.IsCancellationRequested && !parent.HasExited;
+            async Task<RepairResult> Dns(WindowsRepairTask task)
+            {
+                if (task != WindowsRepairTask.FlushDns || plan?.Network != true) { throw new IOException("RefreshPlanTaskRejected"); }
+                foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); }
+                updates.Clear();
+                CheckToolContext(Environment.ProcessPath!);
+                if (!Connected()) { throw new OperationCanceledException(); }
+                return await WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
+            }
+            void SaveCore(RefreshResult value) => Save(journal, plan is null ? value : WindowsRefreshPlan.Attach(value, plan, earlyDns));
             var result = maintenance ? await WindowsRefreshMaintenance.RunAsync(operation, Tool, SaveCore, progress,
                 () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, WindowsCleanupTasks.ReadServicingState, verifyOnly, interrupted.Token, waitForWorkers: true,
                 onWaiting: async step =>
                 {
                     foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); }
                     updates.Clear();
+                    if (step == 0 && plan?.Network == true && earlyDns is null && Connected())
+                    {
+                        earlyDns = await WindowsRefreshPlan.DuringWaitAsync(operation, plan, Dns, value => Save(journal, value),
+                            progress, Connected, WindowsCleanupTasks.ReadServicingState, interrupted.Token);
+                        foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); }
+                        updates.Clear();
+                    }
                     await Send(new("RefreshProgress", "", Progress: new(step, "Running", "WaitingForServicing")));
                 }) :
                 await RunCoreAsync(operation, Tool, SaveCore, progress,
                 () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, verifyOnly, interrupted.Token);
             if (plan is not null)
             {
-                result = WindowsRefreshPlan.Attach(result, plan);
-                result = await WindowsRefreshPlan.RunPhaseAsync(result, true, async task =>
-                {
-                    if (task != WindowsRepairTask.FlushDns || !plan.Network) { throw new IOException("RefreshPlanTaskRejected"); }
-                    foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); } updates.Clear();
-                    CheckToolContext(Environment.ProcessPath!);
-                    if (!connected || interrupted.IsCancellationRequested || parent.HasExited) { throw new OperationCanceledException(); }
-                    return await WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
-                }, value => Save(journal, value), progress, () => connected && !interrupted.IsCancellationRequested && !parent.HasExited,
+                result = WindowsRefreshPlan.Attach(result, plan, earlyDns);
+                result = await WindowsRefreshPlan.RunPhaseAsync(result, true, Dns, value => Save(journal, value), progress, Connected,
                     WindowsCleanupTasks.ReadServicingState, interrupted.Token, independentUserTools: true);
             }
             foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); }
