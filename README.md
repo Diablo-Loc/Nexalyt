@@ -5,7 +5,7 @@
   <p>Understand your PC. Make the next decision with evidence.</p>
   <p>Hiểu máy. Chọn đúng việc. Miễn phí toàn bộ tính năng.</p>
   <p><a href="https://github.com/Diablo-Loc/Nexalyt-Releases/releases/latest">Download for Windows</a> · <a href="https://diablo-loc.github.io/Nexalyt/">Website</a> · <a href="#getting-started">Getting started</a> · <a href="#support">Support</a></p>
-  <p><img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows_11-x64-4aa8ed?style=flat-square"> <img alt="Version 1.0.0" src="https://img.shields.io/badge/Release-1.0.0-54dce8?style=flat-square"> <img alt="All features free" src="https://img.shields.io/badge/All_features-free-a399ff?style=flat-square"> <img alt="C# and WPF" src="https://img.shields.io/badge/C%23-WPF-8f7ddd?style=flat-square"></p>
+  <p><img alt="Windows 11 x64" src="https://img.shields.io/badge/Windows_11-x64-4aa8ed?style=flat-square"> <img alt="Version 1.0.6" src="https://img.shields.io/badge/Release-1.0.6-54dce8?style=flat-square"> <img alt="All features free" src="https://img.shields.io/badge/All_features-free-a399ff?style=flat-square"> <img alt="C# and WPF" src="https://img.shields.io/badge/C%23-WPF-8f7ddd?style=flat-square"></p>
 </div>
 
 [Tiếng Việt](README.vi.md) · [English website](https://diablo-loc.github.io/Nexalyt/en.html) · [Video & user guide](https://diablo-loc.github.io/Nexalyt/guide-en.html)
@@ -24,9 +24,9 @@ Use the **[official Releases repository](https://github.com/Diablo-Loc/Nexalyt-R
 
 | File | Purpose |
 | --- | --- |
-| [Nexalyt 1.0.0 installer](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.0/Nexalyt-1.0.0-win-x64-setup.exe) | Complete Windows x64 setup, including the pinned runtime, worker and helpers |
-| [SHA256SUMS.txt](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.0/SHA256SUMS.txt) | Verify the downloaded installer bytes |
-| [Release notes](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.0) | Changes, verification scope and known limitations |
+| [Nexalyt 1.0.6 installer](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.6/Nexalyt-1.0.6-win-x64-setup.exe) | Complete Windows x64 setup, including the pinned runtime, worker and helpers |
+| [SHA256SUMS.txt](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.6/SHA256SUMS.txt) | Verify the downloaded installer bytes |
+| [Release notes](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.6) | Changes, verification scope and known limitations |
 
 The installer is currently **unsigned**. SHA256 verifies integrity, not publisher identity. Do not disable Windows protection to install Nexalyt or obtain additional sensor readings.
 
@@ -68,7 +68,7 @@ Close the app and run the newer official installer. Settings, history and export
 - No health score, universal repair promise or unmeasured FPS claim. Windows protection and resource guards remain enabled.
 - Software rendering is the default. Broad multi-hardware, mixed-DPI and long-session validation remains limited. The previously reported second-Windows CPU guard incident has **not been retested on that same Windows installation**.
 
-See [release notes](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.0), [data policy](docs/DATA-POLICY.md) and [security policy](SECURITY.md).
+See [release notes](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.6), [data policy](docs/DATA-POLICY.md) and [security policy](SECURITY.md).
 
 ## Build from source
 

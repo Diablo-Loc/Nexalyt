@@ -16,12 +16,12 @@ Nexalyt là ứng dụng Windows native giúp theo dõi hệ thống, phân tíc
 
 ## Tải & bắt đầu
 
-1. Tải [bộ cài 1.0.0 Windows x64](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.0/Nexalyt-1.0.0-win-x64-setup.exe) từ repo phát hành chính thức. ZIP source trong repo này **không phải bộ cài**.
-2. Đối chiếu [SHA256SUMS](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.0/SHA256SUMS.txt) khi cần xác minh tệp. Đóng app cũ rồi chạy Setup; đọc lựa chọn cảm biến PawnIO và UAC nếu có.
+1. Tải [bộ cài 1.0.6 Windows x64](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.6/Nexalyt-1.0.6-win-x64-setup.exe) từ repo phát hành chính thức. ZIP source trong repo này **không phải bộ cài**.
+2. Đối chiếu [SHA256SUMS](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/download/v1.0.6/SHA256SUMS.txt) khi cần xác minh tệp. Đóng app cũ rồi chạy Setup; đọc lựa chọn cảm biến PawnIO và UAC nếu có.
 3. Mở app bằng quyền thường trên Windows 11 x64, chờ nguồn khởi tạo. Cài đặt có Tiếng Việt/English và chế độ Tiết kiệm.
 4. Dùng Tổng quan để xem số đo hiện tại. N/A hoặc dữ liệu cũ cần xem nguồn, không coi là 0 hay kết luận máy hỏng/khỏe.
 
-Bộ cài hiện **chưa có chữ ký số thương mại**. SHA256 không thay thế chữ ký nhà phát hành. Không tắt bảo vệ Windows để cài hoặc lấy cảm biến. Xem [release notes và giới hạn](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.0).
+Bộ cài hiện **chưa có chữ ký số thương mại**. SHA256 không thay thế chữ ký nhà phát hành. Không tắt bảo vệ Windows để cài hoặc lấy cảm biến. Xem [release notes và giới hạn](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.6).
 
 ## Các công cụ
 
