@@ -218,7 +218,7 @@ function Assert-NexalytNativeSource {
         # RC.4 reviewed local evidence, retry selection, installed helper and read-only WMI. No new native imports.
         'src/Nexalyt.Desktop/RefreshEvidence.cs' = '262A74C0758C5081055103BAE7B004040B26DD7A4C27C01E3E27D225DD478B07'
         'src/Nexalyt.Desktop/RefreshRetry.cs' = '25F3D30D9F311AB8B2A5ACB488143224C4CA40EA08972361C5D37630736F5859'
-        'src/Nexalyt.Desktop/RefreshBatch.cs' = '1366BC445DE4C8CD9BBD2916DF8B974F89680423A9622DF9CD8B3C4BFCDD9F31'
+        'src/Nexalyt.Desktop/RefreshBatch.cs' = '0C46BBFDF1E701F418A037EB7BF0074A66B561731A6A9A67738E37BF5AE8A6D1'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '10429CCA884CB990AF5F3501A5265B35C088E89D40464BACABACCBFE8FBAA3CC'
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '00271B9AE2BAC8F0BE7A9987E87B02B8ADAD5B9827F548E1FAA69BE7E46A8A33'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = 'BFF50F2D7AC9A19C102FC02503680CC527FB78472E0189E8900D3FCBE2962DA6'

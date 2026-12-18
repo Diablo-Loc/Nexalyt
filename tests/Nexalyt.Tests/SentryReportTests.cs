@@ -45,6 +45,21 @@ public sealed class SentryReportTests
     }
 
     [TestMethod]
+    public void DeferredOlderInterruptionRemainsAvailableWithoutBlockingStartup()
+    {
+        var old = SupportIncident.Create("previous-interrupted", null, DateTimeOffset.UtcNow.AddDays(-2)) with
+        { Version = "1.0.4", Disposition = "deferred", RemindUtc = DateTimeOffset.UtcNow.AddDays(-1) };
+        var current = SupportSourceState.Current;
+        Assert.IsTrue(old.Valid);
+        Assert.IsFalse(old.CanPrompt(current));
+        Assert.IsTrue((old with { Version = ReleaseDistribution.CurrentVersion }).CanPrompt(current));
+        Assert.IsTrue((old with { Version = "unknown" }).CanPrompt(current));
+        Assert.IsTrue((old with { Disposition = "pending" }).CanPrompt(current));
+        Assert.IsTrue((old with { Category = "app-crash" }).CanPrompt(current));
+        StringAssert.Contains(SupportReport.Describe(SupportReport.Preview("problem", "owned", true, [], old)), "1.0.4");
+    }
+
+    [TestMethod]
     public void SavedIconCrashRetainsItsOwnVersionAndTimeAcrossUpgrade()
     {
         var when = new DateTimeOffset(2026, 1, 12, 9, 30, 0, TimeSpan.Zero);

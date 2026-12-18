@@ -196,7 +196,18 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         if (issues.Count == 1 && results.FirstOrDefault(r => r.State == "Blocked") is { Reason.Length: > 0 and <= 65 } blocked)
         { return blocked.Reason; }
         if (issues.Count == 0 && results.Any(r => r.KeptOnly))
-        { return Text("Giữ mục bị khóa hoặc được bảo vệ", "Locked or protected items retained"); }
+        {
+            var kept = results.Where(r => r.KeptOnly).ToArray();
+            var denied = kept.Sum(r => r.TempCounts?.Denied ?? 0);
+            var locked = kept.Sum(r => r.TempCounts?.Locked ?? 0);
+            if (denied > 0)
+            {
+                var name = kept.Length == 1 ? RefreshEffect.Label(kept[0].Action) + " · " : "";
+                return name + Text($"Thiếu quyền ở {denied:N0} mục/nhánh", $"Access denied for {denied:N0} entries/branches");
+            }
+            if (locked > 0) { return Text($"Đang dùng · giữ {locked:N0} mục", $"In use · kept {locked:N0} items"); }
+            return Text("Có mục được bảo vệ hoặc bị bỏ qua", "Protected or skipped items");
+        }
         return string.Join(" · ", issues.Take(2)) + (issues.Count > 2 ? $" (+{issues.Count - 2})" : "");
     }
     private void CompleteExtras()

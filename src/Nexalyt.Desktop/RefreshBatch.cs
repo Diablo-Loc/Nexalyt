@@ -133,22 +133,23 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
     internal string Describe() => $"{Label(Action)} · {StateText}" +
         (ExitCode.HasValue ? $" · Exit={ExitCode}" : "") +
         (Action is RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Recent or RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Reports or RefreshAction.Dumps
-            ? WindowsRefreshViewModel.Text($" · Đã xóa {Deleted:N0} ({MaintenanceInspection.Size(Bytes)}) · Giữ {Held:N0}",
-                $" · Removed {Deleted:N0} ({MaintenanceInspection.Size(Bytes)}) · Kept {Held:N0}") : "") +
+            ? WindowsRefreshViewModel.Text($" · Đã xóa {Deleted:N0} ({MaintenanceInspection.Size(Bytes)})",
+                $" · Removed {Deleted:N0} ({MaintenanceInspection.Size(Bytes)})") +
+                (Held > 0 ? WindowsRefreshViewModel.Text($" · Giữ {Held:N0}", $" · Kept {Held:N0}") : "") : "") +
         (TempCounts?.Describe() ?? "") + (Explanation.Length == 0 ? "" : " · " + Explanation) + (Reason.Length == 0 ? "" : " · " + Reason);
 }
 internal sealed record RefreshBatchReport(IReadOnlyList<RefreshEffect> Results)
 {
     internal long Excluded => Results.Sum(r => (r.TempCounts?.Recent ?? 0) + (r.TempCounts?.Other ?? 0));
-    internal string Summary => Counts + (Results.Any(r => r.IsFileGroup) ? " · " + FilesSummary : "") + (Excluded > 0
+    internal string Summary => Counts + (Results.Any(r => r.IsFileGroup) ? " · " + FilesSummary : "") + (Excluded > 0 && !ShowExcludedInCaption
         ? WindowsRefreshViewModel.Text($" · Ngoài phạm vi {Excluded:N0}", $" · Out of scope {Excluded:N0}") : "");
     private string Counts
     {
         get
         {
             var passed = Results.Count(r => r.Passed);
-            var kept = Results.Count(r => r.KeptOnly);
-            var skipped = Results.Count(r => r.State is "Skipped" or "Blocked");
+            var kept = Results.Count(r => r.KeptOnly && r.Held > 0);
+            var skipped = Results.Count(r => r.State is "Skipped" or "Blocked" || r.KeptOnly && r.Held == 0);
             var review = Results.Count - passed - kept - skipped;
             return WindowsRefreshViewModel.Text($"Nhóm bổ sung · Đạt {passed}/{Results.Count}", $"Extra groups · OK {passed}/{Results.Count}") +
                 (kept > 0 ? WindowsRefreshViewModel.Text($" · Có giữ lại {kept}", $" · Retained items in {kept}") : "") +
@@ -156,9 +157,26 @@ internal sealed record RefreshBatchReport(IReadOnlyList<RefreshEffect> Results)
                 (review > 0 ? WindowsRefreshViewModel.Text($" · Cần xem {review}", $" · Review {review}") : "");
         }
     }
-    internal string FilesSummary => WindowsRefreshViewModel.Text(
-        $"Đã xóa {Results.Sum(r => r.Deleted):N0} mục · {MaintenanceInspection.Size(Results.Sum(r => r.Bytes))} · Giữ {Results.Sum(r => r.Held):N0}",
-        $"Removed {Results.Sum(r => r.Deleted):N0} items · {MaintenanceInspection.Size(Results.Sum(r => r.Bytes))} · Kept {Results.Sum(r => r.Held):N0}");
+    private bool ShowExcludedInCaption => Excluded > 0 && Results.All(r => r.Deleted == 0);
+    internal string FilesSummary
+    {
+        get
+        {
+            // Scan exclusions and refused access can describe the same branch.
+            // Never add them to the count of files retained during deletion.
+            var held = Results.Sum(r => r.Held);
+            var skipped = Results.Sum(r => r.TempCounts?.ScanSkipped ?? 0);
+            var deleted = Results.Sum(r => r.Deleted);
+            var summary = deleted > 0 ? WindowsRefreshViewModel.Text(
+                $"Đã xóa {deleted:N0} mục · {MaintenanceInspection.Size(Results.Sum(r => r.Bytes))}",
+                $"Removed {deleted:N0} items · {MaintenanceInspection.Size(Results.Sum(r => r.Bytes))}") :
+                WindowsRefreshViewModel.Text("Không xóa mục nào", "Nothing removed");
+            if (held > 0) { summary += WindowsRefreshViewModel.Text($" · Giữ {held:N0}", $" · Kept {held:N0}"); }
+            if (skipped > 0) { summary += WindowsRefreshViewModel.Text($" · Bỏ qua khi quét {skipped:N0}", $" · Skipped during scan {skipped:N0}"); }
+            if (ShowExcludedInCaption) { summary += WindowsRefreshViewModel.Text($" · Ngoài phạm vi {Excluded:N0}", $" · Out of scope {Excluded:N0}"); }
+            return summary;
+        }
+    }
 }
 
 internal static class RefreshBatch

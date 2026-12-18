@@ -86,6 +86,26 @@ public sealed class WindowsRefreshStabilityTests
         finally { SafeCleanerTests.RemoveFixture(root); }
     }
 
+    [TestMethod]
+    public async Task ScanDenialsAreDistinctFromLockedFilesAndScopeExclusions()
+    {
+        using var vm = new WindowsRefreshViewModel(() => null, (_, _) => throw new AssertFailedException());
+        var user = new RefreshEffect(RefreshAction.Account, "Partial")
+        { KeptOnly = true, TempCounts = new(false, 13, 5, 2) { Denied = 2 } };
+        var system = new RefreshEffect(RefreshAction.SystemTemp, "NotNeeded") { TempCounts = new(false, 6, 1, 0) };
+        var batch = new RefreshBatchReport([user, system]);
+        vm.ConfigureBundle((_, _, _, _) => Task.FromResult(Clean() with { State = "Partial", Batch = batch }));
+        await vm.RunAsync();
+        Assert.IsFalse(vm.VerifiedFinish);
+        Assert.Contains("2", vm.DisplaySteps.Last().Description);
+        Assert.Contains("Temp", vm.DisplaySteps.Last().Description);
+        Assert.Contains(WindowsRefreshViewModel.Text("Bỏ qua khi quét 2", "Skipped during scan 2"), vm.Caption);
+        Assert.Contains(WindowsRefreshViewModel.Text("Ngoài phạm vi 25", "Out of scope 25"), vm.Caption);
+        Assert.DoesNotContain(WindowsRefreshViewModel.Text("Giữ 0", "Kept 0"), vm.Details);
+        var locked = user with { Held = 1, TempCounts = new(true, 0, 0, 0) { Locked = 1 } };
+        Assert.Contains(WindowsRefreshViewModel.Text("Giữ 1", "Kept 1"), new RefreshBatchReport([locked]).FilesSummary);
+    }
+
     private static RefreshResult Clean() => new(Guid.NewGuid(), "Completed", false, false,
         Enumerable.Range(0, 4).Select(n => new RefreshProgress(n, "Completed", "")).ToArray())
         { Maintenance = new("NotNeeded", "", false) };
