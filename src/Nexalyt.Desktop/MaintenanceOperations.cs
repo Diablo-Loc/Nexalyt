@@ -20,7 +20,16 @@ internal sealed partial class MaintenanceViewModel
     internal Task<RefreshResult> RunWindowsRefreshPlanAsync(RefreshPlan plan, IProgress<RefreshProgress> progress, CancellationToken token) =>
         RunWindowsRefreshCoreAsync(progress, (updates, stop) => WindowsRefresh.RunPlannedAsync(plan, updates, stop), LoadHistoryAsync, token);
     internal Task<RefreshResult> VerifyWindowsRefreshAsync(IProgress<RefreshProgress> progress, CancellationToken token) =>
-        RunWindowsRefreshCoreAsync(progress, WindowsRefresh.RunVerificationAsync, LoadHistoryAsync, token);
+        RunWindowsRefreshCoreAsync(progress, async (updates, stop) =>
+        {
+            var result = await WindowsRefresh.RunVerificationAsync(updates, stop);
+            if (!stop.IsCancellationRequested)
+            {
+                _refreshEvidence = await RefreshChecks.ObserveAsync(RefreshChecks.Snapshot, stop) + "\n" +
+                    await RefreshChecks.ObserveAsync(RefreshEvidence.AfterBoot, stop) + "\n\n";
+            }
+            return result;
+        }, LoadHistoryAsync, token);
     internal Task<RefreshResult> RepairWindowsFromSourceAsync(RepairSourceChoice source, IProgress<RefreshProgress> progress, CancellationToken token) =>
         RunWindowsRefreshCoreAsync(progress, (updates, stop) => WindowsRefresh.RunWithSourceAsync(source, updates, stop), LoadHistoryAsync, token);
     private WindowsRefreshContext? TryReadRefreshContext()

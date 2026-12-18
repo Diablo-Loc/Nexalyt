@@ -71,7 +71,7 @@ internal static class WindowsRepair
         _ = Command(task);
         var normalized = string.Join(' ', output.Replace("\0", "", StringComparison.Ordinal).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         bool Has(string text) => normalized.Contains(text, StringComparison.OrdinalIgnoreCase);
-        var restart = code is 3010 or 1641 || Has("restart is required") || Has("reboot is required");
+        var restart = RefreshEvidence.RestartRequired(code, normalized);
         var dism = task is WindowsRepairTask.CheckHealth or WindowsRepairTask.ScanHealth or WindowsRepairTask.RestoreHealth;
         RepairResult Result(string state, string summary, string next, RepairEvidence evidence = RepairEvidence.Unknown) => new(state, summary, code, restart, output) { NextStep = next, Evidence = evidence };
         if (code == 740 || code == 5 || Has("Error: 740") || Has("0x80070005"))
@@ -84,11 +84,22 @@ internal static class WindowsRepair
         { return Result("Failed", "Windows báo thiếu hoặc hỏng gói thành phần liên quan.", "Giữ mã lỗi và CBS.log/DISM.log để đối chiếu gói thiếu với hướng dẫn Microsoft; chưa đủ căn cứ chọn nguồn sửa hay xóa gói thủ công."); }
         if (dism && code == unchecked((int)0x800f081f) || Has("0x800f081f") || Has("The source files could not be found"))
         { return Result("Failed", "Windows chưa tìm được nguồn tệp để sửa; chưa khắc phục lỗi.", "Cần nguồn Windows phù hợp phiên bản/build hoặc quản trị viên hỗ trợ. Giữ output; không tự reset Windows Update hoặc thử nguồn không rõ.", RepairEvidence.SourceUnavailable); }
-        if (Has("repair pending") || Has("restart your computer to complete the repair"))
+        if (restart && (Has("repair pending") || Has("restart your computer to complete the repair")))
         { restart = true; return Result("Partial", "Windows báo có sửa chữa đang chờ hoàn tất.", "Lưu công việc rồi chủ động khởi động lại khi thuận tiện; sau đó kiểm tra lại.", RepairEvidence.PendingRestart); }
         if (code is not (0 or 3010 or 1641))
         { return Result("Failed", "Công cụ Windows báo lỗi; chưa xác nhận hoàn tất.", "Giữ mã lỗi và output gốc; chưa chạy sửa chữa khác hoặc thay đổi quyền chỉ để bỏ qua lỗi này."); }
         var sfc = task is WindowsRepairTask.VerifyFiles or WindowsRepairTask.RepairFiles;
+        if (sfc && RefreshEvidence.LocalizedSfc(normalized) is { } localized)
+        {
+            return localized switch
+            {
+                RepairEvidence.Healthy => Result("Completed", "SFC không phát hiện vi phạm toàn vẹn.", "", localized),
+                RepairEvidence.RepairReported when task == WindowsRepairTask.RepairFiles =>
+                    Result("Partial", "SFC báo đã sửa. Cần xác minh lại.", "", localized),
+                RepairEvidence.Violations => Result("Partial", "SFC phát hiện vi phạm toàn vẹn.", "Kiểm tra kết quả SFC và CBS.log.", localized),
+                _ => Result("Unverified", "Cần đọc kết quả SFC.", "", RepairEvidence.Unknown)
+            };
+        }
         if (sfc && Has("Windows Resource Protection could not perform the requested operation"))
         { return Result("Failed", "SFC không hoàn tất được lượt kiểm tra/sửa chữa.", "Xem CBS.log và hướng dẫn SFC của Microsoft để chọn bước tiếp; không suy ra tệp hệ thống đã ổn và không tự đổi quyền thư mục Windows."); }
         if (!sfc && Has("component store cannot be repaired"))
@@ -114,9 +125,9 @@ internal static class WindowsRepair
         token.ThrowIfCancellationRequested();
         _ = Command(task);
         if (WindowsOptionalRepairs.StandardUser(task)) { return await WindowsOptionalRepairs.RunStandardAsync(task, progress); }
-        using var account = WindowsIdentity.GetCurrent();
         using var parent = Process.GetCurrentProcess();
-        if (new WindowsPrincipal(account).IsInRole(WindowsBuiltInRole.Administrator)) { throw new IOException("Nexalyt UI phải chạy quyền thường."); }
+        if (ElevatedUi() && !BundleTool(task) && task is not (WindowsRepairTask.FlushDns or WindowsRepairTask.CleanDelivery))
+        { throw new IOException("Nexalyt UI phải chạy quyền thường."); }
         var exe = Path.Combine(AppContext.BaseDirectory, "Nexalyt.exe");
         AssertInstalled(exe);
         var id = Guid.NewGuid(); var pipeName = "Nexalyt-Repair-" + id.ToString("N");
@@ -179,6 +190,14 @@ internal static class WindowsRepair
             if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child, CancellationToken.None); child.Dispose(); }
         }
     }
+    internal static bool ElevatedUi()
+    {
+        using var identity = WindowsIdentity.GetCurrent();
+        if (identity.User is null || identity.IsSystem || identity.IsAnonymous || !Environment.UserInteractive ||
+            identity.User.IsWellKnown(WellKnownSidType.LocalServiceSid) || identity.User.IsWellKnown(WellKnownSidType.NetworkServiceSid))
+        { throw new System.Security.SecurityException("InteractiveAccountRequired"); }
+        return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+    }
     internal static void AssertInstalled(string exe)
     {
         var expected = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nexalyt", "ui", "Nexalyt.exe");
@@ -209,10 +228,11 @@ internal static class WindowsRepair
             { throw new IOException("Repair package/tool có quyền ghi không an toàn."); }
         }
     }
-    internal static async Task<RepairResult> RunFixedToolAsync(WindowsRepairTask task, Func<string, Task> report)
+    internal static async Task<RepairResult> RunFixedToolAsync(WindowsRepairTask task, Func<string, Task> report,
+        Func<bool, Task>? pulse = null)
     {
         if (WindowsOptionalRepairs.StandardUser(task)) { WindowsOptionalRepairs.AssertStandardContext(task); }
-        return await RunToolAsync(task, Command(task), report);
+        return await RunToolAsync(task, Command(task), report, pulse);
     }
     internal static Task<RepairResult> ReadSourceImageAsync(WindowsRepairSource.Lease source, int? index = null) =>
         RunToolAsync(WindowsRepairTask.ScanHealth, ("Dism.exe", WindowsRepairSource.MetadataArguments(source.Choice with { Index = index ?? source.Choice.Index })), _ => Task.CompletedTask);
@@ -221,7 +241,8 @@ internal static class WindowsRepair
         if (!source.Validated) { throw new IOException("RepairSourceNotValidated"); }
         return RunToolAsync(WindowsRepairTask.RestoreHealth, ("Dism.exe", WindowsRepairSource.RepairArguments(source.Choice)), _ => Task.CompletedTask);
     }
-    private static async Task<RepairResult> RunToolAsync(WindowsRepairTask task, (string File, string[] Arguments) command, Func<string, Task> report)
+    private static async Task<RepairResult> RunToolAsync(WindowsRepairTask task, (string File, string[] Arguments) command, Func<string, Task> report,
+        Func<bool, Task>? pulse = null)
     {
         if (task == WindowsRepairTask.RecoverUpdate) { WindowsCleanupTasks.VerifySource(WindowsRepairTask.CleanDelivery); }
         if (task == WindowsRepairTask.ScheduleCheck) { ProtectedPath(Path.Combine(Environment.SystemDirectory, "chkntfs.exe"), false); }
@@ -239,16 +260,17 @@ internal static class WindowsRepair
             start.Environment["PSModulePath"] = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
         }
         // Never answer interactive prompts or agree to a logoff/restart on the user's behalf.
-        start.RedirectStandardInput = BundleTool(task);
+        start.RedirectStandardInput = true;
         foreach (var argument in command.Arguments) { start.ArgumentList.Add(argument); }
         using var process = Process.Start(start) ?? throw new IOException("Windows tool failed to start.");
         if (start.RedirectStandardInput) { process.StandardInput.Close(); }
         var output = new StringBuilder(); var sync = new object(); var last = Stopwatch.GetTimestamp();
         using var writes = new SemaphoreSlim(1, 1); var connected = true;
+        using var drainStop = new CancellationTokenSource();
         async Task Drain(StreamReader stream)
         {
             var buffer = new char[1024];
-            while (await stream.ReadAsync(buffer) is var count && count > 0)
+            while (await stream.ReadAsync(buffer.AsMemory(), drainStop.Token) is var count && count > 0)
             {
                 string? progress = null;
                 lock (sync)
@@ -265,9 +287,110 @@ internal static class WindowsRepair
                 }
             }
         }
-        await Task.WhenAll(Drain(process.StandardOutput), Drain(process.StandardError), process.WaitForExitAsync());
+        var drains = Task.WhenAll(Drain(process.StandardOutput), Drain(process.StandardError));
+        // A child may inherit a pipe. Once the fixed process exits we must not
+        // wait forever for its descendants or trust a truncated success message.
+        TimeSpan Cpu()
+        {
+            try { return process.TotalProcessorTime; }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
+            { return TimeSpan.Zero; }
+        }
+        async Task ReportActivity(bool active)
+        {
+            await writes.WaitAsync();
+            try
+            {
+                if (connected && pulse is not null) { await pulse(active).WaitAsync(TimeSpan.FromSeconds(2)); }
+            }
+            catch (Exception e) when (e is IOException or TimeoutException or ObjectDisposedException) { connected = false; }
+            finally { writes.Release(); }
+        }
+        bool expired;
+        using (var wait = new CancellationTokenSource())
+        {
+            try
+            {
+                expired = !await WatchToolAsync(task, process.WaitForExitAsync(wait.Token), Cpu, pulse is null ? null : ReportActivity);
+            }
+            finally { wait.Cancel(); }
+        }
+        drainStop.CancelAfter(expired ? TimeSpan.Zero : TimeSpan.FromSeconds(5));
+        try { await drains.WaitAsync(TimeSpan.FromSeconds(8)); }
+        catch (Exception e) when (e is TimeoutException or OperationCanceledException or IOException)
+        {
+            if (!expired)
+            { return new("Unverified", "Windows đã thoát, chưa đọc hết kết quả.", process.ExitCode, process.ExitCode is 3010 or 1641, ""); }
+        }
+        if (expired) { throw new TimeoutException("OptionalToolTimeout"); }
         return Interpret(task, process.ExitCode, output.ToString());
     }
+    // Only optional, independent commands may time out. Never abandon servicing
+    // or a disk/network/configuration write. A pulse is activity, not a percentage.
+    internal static async Task<bool> WatchToolAsync(WindowsRepairTask task, Task exit, Func<TimeSpan> cpu,
+        Func<bool, Task>? pulse, Func<TimeSpan, Task>? tick = null)
+    {
+        var limit = task switch
+        {
+            WindowsRepairTask.FlushDns => TimeSpan.FromSeconds(30),
+            WindowsRepairTask.UserPolicyReport => TimeSpan.FromMinutes(1),
+            WindowsRepairTask.ResetStoreCache => TimeSpan.FromMinutes(2),
+            _ => Timeout.InfiniteTimeSpan
+        };
+        if (limit != Timeout.InfiniteTimeSpan)
+        {
+            using var stop = new CancellationTokenSource();
+            var clock = tick is null ? Task.Delay(limit, stop.Token) : tick(limit);
+            await Task.WhenAny(exit, clock);
+            stop.Cancel();
+            if (!exit.IsCompleted) { return false; }
+        }
+        else if (pulse is not null)
+        {
+            var previous = cpu();
+            using var stop = new CancellationTokenSource();
+            while (!exit.IsCompleted)
+            {
+                var interval = TimeSpan.FromSeconds(30);
+                await Task.WhenAny(exit, tick is null ? Task.Delay(interval, stop.Token) : tick(interval));
+                if (exit.IsCompleted) { break; }
+                var sample = cpu();
+                await pulse(sample > previous);
+                previous = sample;
+            }
+            stop.Cancel();
+        }
+        await exit;
+        return true;
+    }
+
+    // Read-only. No repository path, salvage, reset, service control or caller-supplied arguments.
+    internal static async Task<int?> VerifyRepositoryAsync(Func<bool> connected, CancellationToken token)
+    {
+        try
+        {
+            if (WindowsCleanupTasks.ServicingPending()) { return null; }
+            var root = Path.Combine(Environment.SystemDirectory, "wbem");
+            var path = Path.Combine(root, "winmgmt.exe");
+            ProtectedPath(root, true);
+            ProtectedPath(path, false);
+            using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (((File.GetAttributes(root) | File.GetAttributes(path)) & FileAttributes.ReparsePoint) != 0 ||
+                !connected() || token.IsCancellationRequested) { return null; }
+            var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory };
+            start.ArgumentList.Add("/verifyrepository");
+            using var process = Process.Start(start);
+            if (process is null) { return null; }
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(TimeSpan.FromSeconds(45));
+            await process.WaitForExitAsync(limit.Token);
+            return process.ExitCode;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or
+            InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception or NotSupportedException)
+        { return null; }
+    }
+
     internal static async Task<int> HelperAsync(string[] args)
     {
         if (args is not ["--windows-repair-helper", var token, var pidText, var ticksText] || !Guid.TryParseExact(token, "N", out var id) || !int.TryParse(pidText, out var pid) || !long.TryParse(ticksText, out var ticks)) { return 2; }

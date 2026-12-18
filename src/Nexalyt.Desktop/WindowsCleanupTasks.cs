@@ -37,12 +37,13 @@ internal static class WindowsCleanupTasks
         'NX:SCHEDULED'
         """;
     private const string UpdateRecovery = """
-        $xpath="*[System[Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and (EventID=31 or EventID=19 or EventID=41) and TimeCreated[timediff(@SystemTime) <= 604800000]]]"
+        $xpath="*[System[Provider[@Name='Microsoft-Windows-WindowsUpdateClient'] and (EventID=31 or EventID=20 or EventID=19 or EventID=41) and TimeCreated[timediff(@SystemTime) <= 604800000]]]"
         $query=[System.Diagnostics.Eventing.Reader.EventLogQuery]::new('System',[System.Diagnostics.Eventing.Reader.PathType]::LogName,$xpath)
         $query.ReverseDirection=$true
         $reader=[System.Diagnostics.Eventing.Reader.EventLogReader]::new($query)
-        try{$event=$reader.ReadEvent()}finally{$reader.Dispose()}
-        if($null -eq $event -or $event.Id -ne 31 -or $event.TimeCreated -gt (Get-Date)){'NX:NOT_NEEDED';exit 0}
+        try{$event=$reader.ReadEvent([TimeSpan]::FromSeconds(3))}finally{$reader.Dispose()}
+        if($null -eq $event -or ($event.Id -ne 31 -and $event.Id -ne 20) -or $null -eq $event.TimeCreated -or $event.TimeCreated -gt (Get-Date)){'NX:NOT_NEEDED';exit 0}
+        $installError=$event.Id -eq 20
         $services=@(Get-Service -Name 'BITS','wuauserv')
         if($services.Count -ne 2 -or @($services | Where-Object {$_.StartType -eq 'Disabled' -or $_.Status -notin @('Running','Stopped')}).Count){'NX:BLOCKED';exit 0}
         $session=New-Object -ComObject Microsoft.Update.Session
@@ -53,6 +54,15 @@ internal static class WindowsCleanupTasks
                 $service.Start()
                 $service.WaitForStatus('Running',[TimeSpan]::FromSeconds(20))
             }
+        }
+        if($installer.IsBusy -or $installer.RebootRequiredBeforeInstallation){'NX:BLOCKED';exit 0}
+        if($installError){
+            # Search only. An installation error is not evidence of a damaged download.
+            $searcher=$session.CreateUpdateSearcher()
+            $searcher.Online=$true
+            $scan=$searcher.Search('IsInstalled=0 and IsHidden=0')
+            if($scan.ResultCode -eq 2){'NX:INSTALL_CHECKED'}else{'NX:INSTALL_FAILED'}
+            exit 0
         }
         $module=[IO.Path]::Combine($sys,'WindowsPowerShell\v1.0\Modules\DeliveryOptimization\DeliveryOptimization.psd1')
         Import-Module -Name $module -ErrorAction Stop
@@ -78,9 +88,11 @@ internal static class WindowsCleanupTasks
         if (code != 0) { return new("Failed", "Công cụ báo lỗi. Kiểm tra lại trước khi chạy tiếp.", code, false, ""); }
         return (task, output.Trim()) switch
         {
-            (_, "NX:NOT_NEEDED") => new("NotNeeded", task == WindowsRepairTask.ScheduleCheck ? "Windows không đánh dấu ổ cần sửa." : "Không có lỗi tải gần đây đủ điều kiện.", code, false, ""),
+            (_, "NX:NOT_NEEDED") => new("NotNeeded", task == WindowsRepairTask.ScheduleCheck ? "Windows không đánh dấu ổ cần sửa." : "Không có lỗi tải hoặc cài đặt gần đây đủ điều kiện.", code, false, ""),
             (_, "NX:BLOCKED") => new("Blocked", "Windows đang bận hoặc điều kiện an toàn chưa đạt.", code, false, ""),
             (WindowsRepairTask.ScheduleCheck, "NX:SCHEDULED") => new("Partial", "Đã gửi yêu cầu kiểm tra khi khởi động. Xem Wininit sau khi khởi động lại.", code, true, ""),
+            (WindowsRepairTask.RecoverUpdate, "NX:INSTALL_CHECKED") => new("Completed", "Đã quét lại Windows Update sau lỗi cài đặt. Chưa cài lại gói. Kiểm tra mã lỗi trong CBS.", code, false, ""),
+            (WindowsRepairTask.RecoverUpdate, "NX:INSTALL_FAILED") => new("Failed", "Không quét lại được sau lỗi cài đặt. Xem nhật ký Windows Update.", code, false, ""),
             (WindowsRepairTask.RecoverUpdate, "NX:RESCANNED") => new("Partial", "Quét Windows Update thành công. Thử lại bản cập nhật từng lỗi.", code, false, ""),
             (WindowsRepairTask.RecoverUpdate, "NX:CHECK_AGAIN") => new("Partial", "Đã yêu cầu dọn cache. Quét lại Windows Update chưa thành công.", code, false, ""),
             (WindowsRepairTask.RecoverUpdate, "NX:STARTED") => new("Blocked", "Đã kiểm tra dịch vụ. Cache đang bận, chưa dọn.", code, false, ""),

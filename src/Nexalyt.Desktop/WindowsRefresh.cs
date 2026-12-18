@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Encodings.Web;
 using System.Text.Unicode;
 
@@ -24,6 +25,11 @@ internal sealed record RefreshResult(Guid Operation, string State, bool RestartR
     // Never use this as evidence of integrity or as a reason to repair Windows.
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public WindowsRepairTask? UnparsedCheck { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RepositoryReport? Repository { get; init; }
+    [JsonIgnore] internal DateTimeOffset? RecordedAt { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ExtrasOnly { get; init; }
     public bool VerificationOnly { get; init; }
     public bool RecoverySuggested { get; init; }
     // Number of distinct DISM/SFC groups, never an estimate of individual corrupt files.
@@ -71,6 +77,33 @@ internal static class WindowsRefresh
     internal static Task<RefreshResult> RunAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunModeAsync(progress, false, token, true);
     internal static Task<RefreshResult> RunPlannedAsync(RefreshPlan plan, IProgress<RefreshProgress> progress, CancellationToken token) =>
         RunModeAsync(progress, false, token, true, plan.Mask == 0 ? null : RefreshPlan.Decode(plan.Mask));
+    internal static async Task<RefreshResult> RetryExtrasAsync(RefreshPlan plan, IProgress<RefreshProgress> progress, CancellationToken token)
+    {
+        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) { throw new IOException("WindowsRefreshAlreadyRunning"); }
+        try { return await RetryExtrasCoreAsync(plan, progress, token); }
+        finally { Volatile.Write(ref _running, 0); }
+    }
+
+    private static async Task<RefreshResult> RetryExtrasCoreAsync(RefreshPlan plan, IProgress<RefreshProgress> progress, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var elevated = WindowsRepair.ElevatedUi();
+        WindowsRepair.AssertInstalled(Path.Combine(AppContext.BaseDirectory, "Nexalyt.exe"));
+        var id = Guid.NewGuid();
+        var initial = new RefreshResult(id, "Partial", false, false, Enumerable.Range(0, 4)
+            .Select(i => new RefreshProgress(i, "Skipped", "IndependentRetry")).ToArray())
+            { ExtrasOnly = true, Maintenance = new("Skipped", "IndependentRetry", false) };
+        using var journal = CreateJournal(id);
+        void Persist(RefreshResult r) => Save(journal, r);
+        if (plan.Mask == 0) { Persist(initial); return initial; }
+        Task<RepairResult> Run(WindowsRepairTask task) => WindowsRepair.RunAsync(task, new Progress<string>(), token);
+        var helper = await WindowsRefreshPlan.RunPhaseAsync(WindowsRefreshPlan.Attach(initial, plan), true, Run, Persist,
+            progress, () => !token.IsCancellationRequested, WindowsCleanupTasks.ReadServicingState, token, independentUserTools: true);
+        if (helper.State != "Running") { return helper; }
+        return await WindowsRefreshPlan.RunPhaseAsync(helper, false, Run, Persist, progress, () => !token.IsCancellationRequested,
+            WindowsCleanupTasks.ReadServicingState, token, independentUserTools: true, elevatedUi: elevated);
+    }
+
     internal static Task<RefreshResult> RunVerificationAsync(IProgress<RefreshProgress> progress, CancellationToken token) => RunModeAsync(progress, true, token, true);
     internal static async Task<RefreshResult> RunWithSourceAsync(RepairSourceChoice source, IProgress<RefreshProgress> progress, CancellationToken token)
     {
@@ -102,7 +135,7 @@ internal static class WindowsRefresh
         var result = JsonSerializer.Deserialize<RefreshResult>(evidence[ReceiptPrefix.Length..]) ?? throw new IOException("WindowsRefreshReceiptInvalid");
         Validate(result);
         return interrupted || result.State == "Running" ? WindowsRefreshPlan.Interrupted(result with { State = "Unverified", RecoverySuggested = false,
-            Maintenance = result.Maintenance is null || result.Followthrough?.WindowsState == "Completed" ? result.Maintenance : result.Maintenance with { State = "Unverified", Detail = "Previous maintenance was interrupted; completion not verified." } }) : RefreshBatch.Reopen(directory ?? MaintenanceJournal.DefaultRoot, result);
+            Maintenance = result.Maintenance is null || result.Followthrough?.WindowsState == "Completed" ? result.Maintenance : result.Maintenance with { State = "Unverified", Detail = "Previous maintenance was interrupted; completion not verified." } }) : RefreshBatch.Reopen(directory ?? MaintenanceJournal.DefaultRoot, result) with { RecordedAt = latest.At };
     }
 
     internal static void Save(MaintenanceJournal journal, RefreshResult result)
@@ -170,6 +203,11 @@ internal static class WindowsRefresh
     private static void Validate(RefreshResult result)
     {
         WindowsRefreshPlan.Validate(result);
+        if (result.ExtrasOnly && (result.VerificationOnly || result.RepairAttempted || result.RecoverySuggested ||
+            result.Repository is not null || result.UnparsedCheck is not null || result.Maintenance is not { State: "Skipped", Attempted: false } ||
+            result.Steps is not [{ State: "Skipped" }, { State: "Skipped" }, { State: "Skipped" }, { State: "Skipped" }] ||
+            result.State == "Completed"))
+        { throw new IOException("InvalidIndependentReceipt"); }
         if (result.UnparsedCheck is { } check && (check is not (WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles or WindowsRepairTask.AnalyzeComponents) ||
             result.VerificationOnly || result.RepairAttempted || result.RecoverySuggested || result.State == "Completed" ||
             result.Maintenance?.Attempted == true || result.Steps is not { Count: 4 } ||
@@ -391,8 +429,8 @@ internal static class WindowsRefresh
     {
         if (probe && (!ProbeAllowed || verifyOnly || maintenance || plan is not null || source is not null)) { throw new IOException("InvalidRefreshProbe"); }
         token.ThrowIfCancellationRequested();
-        using var account = WindowsIdentity.GetCurrent();
-        if (new WindowsPrincipal(account).IsInRole(WindowsBuiltInRole.Administrator)) { throw new IOException("WindowsRefreshRequiresStandardUI"); }
+        var elevated = WindowsRepair.ElevatedUi();
+        if (elevated && (source is not null || probe)) { throw new IOException("WindowsRefreshRequiresStandardUI"); }
         var exe = Path.Combine(AppContext.BaseDirectory, "Nexalyt.exe"); WindowsRepair.AssertInstalled(exe);
         using var parent = Process.GetCurrentProcess();
         var operation = Guid.NewGuid();
@@ -404,9 +442,9 @@ internal static class WindowsRefresh
         Task stop = Task.CompletedTask;
         try
         {
-            progress.Report(new(0, "Running", AdministrationSession.Ready
+            progress.Report(new(0, "Running", elevated || AdministrationSession.Ready
                 ? "Connecting to the administrator session." : "Waiting for Windows administrator confirmation."));
-            if (!AdministrationSession.Ready)
+            if (!elevated && !AdministrationSession.Ready)
             {
                 await AdministrationSession.ConnectAsync();
                 if (!AdministrationSession.Ready)
@@ -417,7 +455,7 @@ internal static class WindowsRefresh
                 }
             }
             token.ThrowIfCancellationRequested();
-            child = await AdministrationSession.StartHelperAsync(start, requireSession: true);
+            child = await AdministrationSession.StartHelperAsync(start, requireSession: !elevated);
             progress.Report(new(0, "Running", "Verifying the maintenance helper."));
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
@@ -465,7 +503,7 @@ internal static class WindowsRefresh
                     CheckToolContext(exe, task);
                     return WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
                 }, value => Save(journal, value), progress, () => !token.IsCancellationRequested,
-                    WindowsCleanupTasks.ReadServicingState, token, independentUserTools: true);
+                    WindowsCleanupTasks.ReadServicingState, token, independentUserTools: true, elevatedUi: elevated);
             }
             return result;
         }
@@ -516,10 +554,11 @@ internal static class WindowsRefresh
     }
 
     // No caller-selected path, command or journal. Only the same-account broker
-    // may start this operation. A stale session never falls back to another UAC.
+    // or the already elevated installed UI may start this operation. No fallback on a lost session.
     internal static async Task<RefreshEffect> RunSystemTempAsync(bool all, IProgress<RefreshProgress> progress, CancellationToken token)
     {
-        if (!AdministrationSession.Ready)
+        var elevated = WindowsRepair.ElevatedUi();
+        if (!elevated && !AdministrationSession.Ready)
         {
             return new(RefreshAction.SystemTemp, "Blocked", Reason: WindowsRefreshViewModel.Text(
                 "Phiên quản trị đã đóng. Hãy chạy lại Làm mới Windows.", "Administrator session closed. Run Windows Refresh again."));
@@ -532,7 +571,7 @@ internal static class WindowsRefresh
         using var pipe = new NamedPipeServerStream("Nexalyt-Repair-" + operation.ToString("N"), PipeDirection.InOut, 1,
             PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         var submitted = false;
-        using var child = await AdministrationSession.StartHelperAsync(HelperStart(exe, operation, parent), requireSession: true);
+        using var child = await AdministrationSession.StartHelperAsync(HelperStart(exe, operation, parent), requireSession: !elevated);
         using var watcher = new CancellationTokenSource();
         Task stop = Task.CompletedTask;
         try
@@ -690,7 +729,9 @@ internal static class WindowsRefresh
                         await WindowsRepair.RunFixedToolAsync(task, text =>
                             active is not null && ReportedPercent(text) is double percent
                                 ? Send(new("RefreshProgress", "", Progress: active with { ToolPercent = percent }))
-                                : Task.CompletedTask);
+                                : Task.CompletedTask,
+                            moving => active is null ? Task.CompletedTask : Send(new("RefreshProgress", "",
+                                Progress: active with { Detail = moving ? "WorkerActive" : "WorkerWaiting" })));
                 }
                 catch (Exception error) when (task is WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles &&
                     error is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or
@@ -728,6 +769,16 @@ internal static class WindowsRefresh
                 }) :
                 await RunCoreAsync(operation, Tool, SaveCore, progress,
                 () => connected && !interrupted.IsCancellationRequested && !parent.HasExited, verifyOnly, interrupted.Token);
+            if (maintenance && !verifyOnly && source is null && Connected() && result.State == "Completed" &&
+                !result.RestartRequired)
+            {
+                foreach (var update in updates) { await Send(new("RefreshProgress", "", Progress: update)); }
+                updates.Clear();
+                await Send(new("RefreshProgress", "", Progress: new(3, "Running", "VerifyRepository")));
+                CheckToolContext(Environment.ProcessPath!);
+                result = result with { Repository = new(await WindowsRepair.VerifyRepositoryAsync(Connected, interrupted.Token)) };
+                SaveCore(result);
+            }
             if (plan is not null)
             {
                 result = WindowsRefreshPlan.Attach(result, plan, earlyDns);

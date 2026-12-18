@@ -308,8 +308,16 @@ public partial class WindowsRefreshView : UserControl
         _reader.SetText(RecoveryReviewText); Workspace.IsEnabled = false; DetailsOverlay.Visibility = Visibility.Visible;
         UpdateOverlayLabels(); RefreshDetails(); CloseDetailsButton.Focus();
     }
+    private async void RetryRemainingClick(object sender, RoutedEventArgs args)
+    {
+        if (_recoveryReview || !Model.CanRetry) { return; }
+        CloseDetails(sender, args);
+        await Model.RetryAsync();
+    }
     private void UpdateOverlayLabels()
     {
+        RetryRemaining.Content = WindowsRefreshViewModel.Text("Chạy lại mục chưa xong", "Retry unfinished tasks");
+        RetryRemaining.Visibility = !_recoveryReview && Model.CanRetry ? Visibility.Visible : Visibility.Collapsed;
         OverlayTitle.Text = _recoveryReview ? WindowsRefreshViewModel.Text("Phục hồi sâu bằng Windows Update", "Deep recovery through Windows Update") : Model.DetailsLabel;
         OpenRecoveryButton.Content = WindowsRefreshViewModel.Text("Mở phục hồi Windows", "Open Windows recovery");
         RecoveryRetryButton.Content = WindowsRefreshViewModel.Text("Kiểm tra lại", "Check again");
@@ -353,7 +361,7 @@ public partial class WindowsRefreshView : UserControl
             AutomationProperties.SetName(DumpsChoice, DumpsLabel.Text);
             OtherBinsLabel.Text = WindowsRefreshViewModel.Text("Dọn vĩnh viễn Thùng rác các ổ cố định khác · xác nhận từng ổ", "Empty other fixed drives’ Recycle Bins permanently · confirm each drive");
             AutomationProperties.SetName(OtherBinsChoice, OtherBinsLabel.Text);
-            UpdateRepairLabel.Text = WindowsRefreshViewModel.Text("Khi có lỗi tải gần đây, thử khởi động dịch vụ cần thiết, dọn cache phân phối và quét lại qua mạng", "For recent download errors, try starting required services, clear delivery cache and rescan online");
+            UpdateRepairLabel.Text = WindowsRefreshViewModel.Text("Lỗi tải hoặc cài đặt gần đây · chạy dịch vụ cần thiết và quét lại qua mạng. Chỉ dọn cache khi lỗi tải", "Recent download or install errors · start required services and rescan online. Clear cache only for download errors");
             AutomationProperties.SetName(UpdateRepairChoice, UpdateRepairLabel.Text);
             OnlineScanLabel.Text = WindowsRefreshViewModel.Text("Quét NTFS trực tuyến · Windows có thể tự sửa", "Scan NTFS online · Windows may repair errors");
             AutomationProperties.SetName(OnlineScanChoice, OnlineScanLabel.Text);

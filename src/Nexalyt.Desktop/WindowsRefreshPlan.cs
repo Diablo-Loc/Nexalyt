@@ -64,7 +64,7 @@ internal static class WindowsRefreshPlan
 
     internal static RefreshResult Attach(RefreshResult core, RefreshPlan plan, RefreshExtra? earlyDns = null)
     {
-        var proceed = core.State == "Completed" || CanRunExtras(core) || EndedChecks(core) || Deferred(core);
+        var proceed = core.ExtrasOnly || core.State == "Completed" || CanRunExtras(core) || EndedChecks(core) || Deferred(core);
         return core with
         {
             State = proceed ? "Running" : core.State,
@@ -80,7 +80,7 @@ internal static class WindowsRefreshPlan
         var expected = follow.Plan?.Tasks;
         if (expected is null || expected.Length == 0 || follow.CoreOperation == Guid.Empty || result.Maintenance is null ||
             follow.WindowsState is not ("Running" or "Completed" or "Partial" or "Cancelled" or "Failed" or "Unverified" or "RestartRequired") ||
-            follow.Reason is not ("" or "Busy" or "RestartRequired" or "Cancelled" or "Disconnected" or "ToolFailed" or "ToolUnverified") ||
+            follow.Reason is not ("" or "Busy" or "RestartRequired" or "Cancelled" or "Disconnected" or "ToolFailed" or "ToolUnverified" or "StandardAccount") ||
             result.VerificationOnly || follow.Tools is null || follow.Tools.Count != expected.Length ||
             follow.Tools.Where((tool, index) => tool is null || tool.Task != expected[index] ||
                 tool.State is not ("Pending" or "Running" or "Completed" or "NeedsCheck" or "Read" or "Failed" or "Unverified" or "Skipped") ||
@@ -121,13 +121,13 @@ internal static class WindowsRefreshPlan
     // Save pending before each effect and final before returning. A running tool always drains normally.
     internal static async Task<RefreshResult> RunPhaseAsync(RefreshResult initial, bool helper,
         Func<WindowsRepairTask, Task<RepairResult>> run, Action<RefreshResult> save, IProgress<RefreshProgress> progress,
-        Func<bool> canContinue, Func<WindowsServicingState> servicing, CancellationToken token, bool independentUserTools = false, bool waitingForWindows = false)
+        Func<bool> canContinue, Func<WindowsServicingState> servicing, CancellationToken token, bool independentUserTools = false, bool waitingForWindows = false, bool elevatedUi = false)
     {
         Validate(initial);
         var current = initial;
         var follow = current.Followthrough ?? throw new IOException("RefreshPlanMissing");
         var eligible = follow.WindowsState == "Completed" || independentUserTools &&
-            (CanRunExtras(initial) || EndedChecks(initial) || Deferred(initial) ||
+            (initial.ExtrasOnly || CanRunExtras(initial) || EndedChecks(initial) || Deferred(initial) ||
              waitingForWindows && helper && follow.WindowsState == "Running" && initial is
                 { State: "Running", VerificationOnly: false, RepairAttempted: false, Maintenance.State: "Pending" });
         var tools = follow.Tools.ToArray();
@@ -175,6 +175,13 @@ internal static class WindowsRefreshPlan
             if (!independentUserTools && tools.Take(index).Any(previous => previous.State is not ("Completed" or "Read" or "NeedsCheck"))) { return Finish(true); }
             if (StopForConditions()) { return Finish(true); }
             tools[index] = tool with { State = "Running" }; Persist("Running");
+            if (elevatedUi && WindowsOptionalRepairs.StandardUser(tool.Task))
+            {
+                follow = follow with { Reason = "StandardAccount" };
+                tools[index] = tool with { State = "Skipped" };
+                Persist("Running");
+                continue;
+            }
             if (StoreDeferred(tool))
             {
                 tools[index] = tool with { State = "Skipped" };
@@ -213,6 +220,12 @@ internal static class WindowsRefreshPlan
                 }
                 if (error is System.Security.SecurityException or System.Security.Cryptography.CryptographicException || error.Message.Contains("Journal", StringComparison.OrdinalIgnoreCase))
                 { follow = follow with { Reason = "Disconnected" }; }
+                return Finish(true);
+            }
+            if (result.State == "Cancelled" || result.ExitCode == 1223)
+            {
+                tools[index] = new(tool.Task, "Skipped");
+                follow = follow with { Reason = "Cancelled" };
                 return Finish(true);
             }
             var state = result.ExitCode != 0 || result.State == "Failed" ? "Failed" : result.State == "Unverified" ? "Unverified" : tool.Task switch

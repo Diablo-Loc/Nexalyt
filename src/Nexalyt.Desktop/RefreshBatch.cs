@@ -20,7 +20,10 @@ internal sealed record RefreshOptions(bool Temp = true, bool AllTemp = false, bo
     bool OnlineScan = false,
     bool Schedule = false)
 {
-    internal IEnumerable<RefreshAction> Actions()
+    [JsonIgnore] internal IReadOnlySet<RefreshAction>? RetryActions { get; init; }
+    [JsonIgnore] internal bool ExtrasOnly { get; init; }
+    internal IEnumerable<RefreshAction> Actions() => Selected().Where(a => RetryActions is null || RetryActions.Contains(a));
+    private IEnumerable<RefreshAction> Selected()
     {
         if (OnlineScan) { yield return RefreshAction.OnlineScan; }
         else if (Volume) { yield return RefreshAction.Volume; }
@@ -262,7 +265,8 @@ internal static class RefreshBatch
         // A rejected hand-off, an interrupted repair and a user cancellation never grant a fallback run.
         var checksEnded = core.State is "Failed" or "Partial" && WindowsRefreshPlan.EndedChecks(core);
         var deferred = core.State is "RestartRequired" or "Partial" && WindowsRefreshPlan.Deferred(core);
-        var canRunSelected = checksEnded || core.State is "Unverified" or "Partial" && WindowsRefreshPlan.CanRunExtras(core) ||
+        var canRunSelected = core.ExtrasOnly && core.State == "Partial" && options is { ExtrasOnly: true, RetryActions: not null } ||
+            checksEnded || core.State is "Unverified" or "Partial" && WindowsRefreshPlan.CanRunExtras(core) ||
             core.Maintenance?.State is "NotNeeded" or "Verified" &&
             (core.State == "Completed" || core.State == "Partial" && core.Followthrough?.WindowsState == "Completed");
         var independentOnly = deferred || !canRunSelected && !core.RepairAttempted && core.Maintenance is { Attempted: false } &&
@@ -344,13 +348,31 @@ internal static class RefreshChecks
     private static bool Unavailable(Exception e) => e is IOException or UnauthorizedAccessException or
         System.Security.SecurityException or InvalidOperationException or ArgumentException or
         System.ComponentModel.Win32Exception or EventLogException or NotSupportedException;
+    // A stalled COM or event-log provider must neither gate maintenance nor accumulate workers.
+    private static int _reading;
+    internal static async Task<string> ObserveAsync(Func<string> read, CancellationToken stop, TimeSpan? budget = null)
+    {
+        var unavailable = WindowsRefreshViewModel.Text("Bỏ qua thông tin phụ chưa đọc được.", "Optional information unavailable.");
+        if (stop.IsCancellationRequested || Interlocked.Exchange(ref _reading, 1) != 0) { return unavailable; }
+        var pending = Task.Run(() =>
+        {
+            try { return read(); }
+            catch (Exception e) when (e is not OutOfMemoryException) { return unavailable; }
+            finally { Volatile.Write(ref _reading, 0); }
+        });
+        try { return await pending.WaitAsync(budget ?? TimeSpan.FromSeconds(3), stop); }
+        catch (Exception e) when (e is TimeoutException or OperationCanceledException) { return unavailable; }
+    }
+
     internal static string Snapshot()
     {
         var rows = new List<string>();
         try
         {
             var drive = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)!);
-            rows.Add(WindowsRefreshViewModel.Text("Ổ Windows còn trống ", "Windows volume free ") + MaintenanceInspection.Size(drive.AvailableFreeSpace));
+            var free = drive.AvailableFreeSpace;
+            rows.Add(WindowsRefreshViewModel.Text("Ổ Windows còn trống ", "Windows volume free ") + MaintenanceInspection.Size(free) +
+                (free < 5L * 1024 * 1024 * 1024 ? WindowsRefreshViewModel.Text(" · ít dung lượng, nên dọn trước khi tải gói sửa", " · low space, consider cleanup before downloading repair files") : ""));
         }
         catch (Exception e) when (Unavailable(e)) { rows.Add("Windows · ?"); }
         try
@@ -361,13 +383,16 @@ internal static class RefreshChecks
                 $" · {active.Length} · Gateway {active.Count(p => p.GatewayAddresses.Count != 0)} · DNS {active.Count(p => p.DnsAddresses.Count != 0)}");
         }
         catch (Exception e) when (Unavailable(e)) { rows.Add("DNS · ?"); }
-        foreach (var name in new[] { "wuauserv", "BITS", "CryptSvc", "msiserver" })
+        rows.Add(RefreshEvidence.Connection());
+        foreach (var name in new[] { "wuauserv", "BITS", "CryptSvc", "msiserver", "TrustedInstaller", "Winmgmt", "AppXSvc", "ClipSVC", "InstallService", "DoSvc" })
         {
             try
             {
                 var item = ServiceCatalog.ReadExact(name);
-                var state = item.State switch { 4 => "Running", 1 => "Stopped", _ => "Transition / ?" };
-                rows.Add($"{name} · {state}" + (item.Start == 4 ? " · Disabled" : ""));
+                var state = item.State switch { 4 => WindowsRefreshViewModel.Text("Đang chạy", "Running"),
+                    1 => WindowsRefreshViewModel.Text("Đã dừng", "Stopped"), _ => WindowsRefreshViewModel.Text("Đang chuyển trạng thái", "Transition") };
+                rows.Add(name + " · " + state + (item.Start == 4 ? WindowsRefreshViewModel.Text(" · bị tắt, kiểm tra chính sách nếu gặp lỗi", " · disabled, review policy if affected") :
+                    item.Start == 3 ? WindowsRefreshViewModel.Text(" · theo yêu cầu", " · on demand") : ""));
             }
             catch (Exception e) when (Unavailable(e)) { rows.Add(name + " · ?"); }
         }
@@ -411,10 +436,7 @@ internal static class RefreshChecks
         var lines = text.Split('\n');
         var failed = lines.Count(line => line.Contains("[SR] Cannot repair", StringComparison.OrdinalIgnoreCase));
         var repaired = lines.Count(line => line.Contains("[SR] Repairing", StringComparison.OrdinalIgnoreCase));
-        var codes = System.Text.RegularExpressions.Regex.Matches(text, @"\b0x8[A-Fa-f0-9]{7}\b",
-            System.Text.RegularExpressions.RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200))
-            .Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(5);
-        return $"[SR] Cannot repair × {failed} · Repairing × {repaired} · " + string.Join(", ", codes);
+        return $"[SR] Cannot repair × {failed} · Repairing × {repaired} · " + RefreshEvidence.Codes(text);
     }
     internal static string ReadLogs(Dictionary<string, long> offsets)
     {
@@ -460,21 +482,40 @@ internal sealed partial class MaintenanceViewModel
         {
             stop.ThrowIfCancellationRequested();
             updates.Report(new(0, "Running", "Windows Update · SSD/HDD · DNS"));
-            var before = RefreshChecks.Snapshot();
+            var before = await RefreshChecks.ObserveAsync(RefreshChecks.Snapshot, stop);
+            stop.ThrowIfCancellationRequested();
             var logs = RefreshChecks.BeginLogs();
-            var core = await WindowsRefresh.RunPlannedAsync(plan, updates, stop);
+            stop.ThrowIfCancellationRequested();
+            var elevatedUi = WindowsRepair.ElevatedUi();
+            RefreshResult core;
+            if (options is { ExtrasOnly: true, RetryActions: not null })
+            {
+                if (!elevatedUi && !AdministrationSession.Ready &&
+                    (plan.Network || options.Actions().Any(a => a is RefreshAction.SystemTemp or RefreshAction.UpdateRepair or
+                        RefreshAction.Delivery or RefreshAction.OnlineScan or RefreshAction.Volume or RefreshAction.Schedule or
+                        RefreshAction.Winsock or RefreshAction.Ip or RefreshAction.Policy)))
+                {
+                    await AdministrationSession.ConnectAsync();
+                    if (!AdministrationSession.Ready) { throw new IOException("AdminSessionClosed"); }
+                }
+                core = await WindowsRefresh.RetryExtrasAsync(plan, updates, stop);
+            }
+            else { core = await WindowsRefresh.RunPlannedAsync(plan, updates, stop); }
             var result = await RefreshBatch.FinishAsync(core, options, Run, updates, stop, MaintenanceJournal.DefaultRoot);
             if (!stop.IsCancellationRequested)
             {
                 updates.Report(new(3, "Running", WindowsRefreshViewModel.Text("Đối chiếu trước và sau", "Comparing before and after")) { LocalPhase = true });
                 _refreshEvidence = WindowsRefreshViewModel.Text("Trước", "Before") + "\n" + before + "\n\n" +
-                    WindowsRefreshViewModel.Text("Sau", "After") + "\n" + RefreshChecks.Snapshot() + "\n" + RefreshChecks.ReadLogs(logs) + "\n\n";
+                    WindowsRefreshViewModel.Text("Sau", "After") + "\n" + await RefreshChecks.ObserveAsync(() =>
+                        RefreshChecks.Snapshot() + "\n" + RefreshChecks.ReadLogs(logs) + "\n" + RefreshEvidence.Events(), stop) + "\n\n";
             }
             return result;
 
             async Task<RefreshEffect> Run(RefreshAction action)
             {
                 stop.ThrowIfCancellationRequested();
+                if (elevatedUi && RequiresUserProfile(action))
+                { return new(action, "Blocked", Reason: WindowsRefreshViewModel.Text("Mở Nexalyt bình thường để dọn dữ liệu tài khoản", "Open Nexalyt normally for account cleanup")); }
                 if (action is RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Recent || action == RefreshAction.Account && !options.AllTemp)
                 { return await RefreshFilesAsync(action, options.AllTemp, pacing, updates, stop); }
                 var conditions = WindowsCleanupTasks.ReadServicingState();
@@ -530,6 +571,9 @@ internal sealed partial class MaintenanceViewModel
             }
         }, LoadHistoryAsync, token);
     }
+
+    internal static bool RequiresUserProfile(RefreshAction action) => action is RefreshAction.Account or RefreshAction.Recent or
+        RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Dumps or RefreshAction.Reports or RefreshAction.Bin or RefreshAction.OtherBins;
 
     private static string? OptionalSource(RefreshAction action) => action switch
     {
