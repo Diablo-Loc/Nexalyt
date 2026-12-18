@@ -72,6 +72,35 @@ internal static class WindowsRefreshMaintenance
             ? WaitForIdleAsync(servicing, canContinue, token, onWaiting is null ? null : () => onWaiting(current is null ? 0 : 3), delay)
             : Task.FromResult(servicing());
 
+        // One extra read-only invocation at most. The maximum remains eleven tool records.
+        // Never retry writes, access denials, missing sources or a broken hand-off.
+        var retried = false;
+        async Task<RepairResult> CheckWithBusyRetry(WindowsRepairTask task)
+        {
+            var first = await run(task);
+            if (!waitForWorkers || verifyOnly || retried || task is not (WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles) ||
+                first is not { State: "Failed", Restart: false, ExitCode: 1618 or unchecked((int)0x800F0902) } ||
+                current is not { RepairAttempted: false } || token.IsCancellationRequested || !canContinue()) { return first; }
+            var index = task == WindowsRepairTask.ScanHealth ? 1 : 2;
+            if (onWaiting is not null) { await onWaiting(index); }
+            await (delay ?? Task.Delay)(TimeSpan.FromSeconds(2), token);
+            var status = await WaitForIdleAsync(servicing, canContinue, token,
+                onWaiting is null ? null : () => onWaiting(index), delay);
+            if (status.RestartRequired) { return first with { Restart = true }; }
+            if (status.ActiveTask) { return first; }
+            retried = true;
+            var retry = new RefreshProgress(index, "Running", "Retrying read-only check after Windows became idle.", task);
+            current = current with { Steps = current.Steps.Select(s => s.Step == index ? retry : s).ToArray() };
+            Snapshot(current);
+            progress.Report(retry);
+            token.ThrowIfCancellationRequested();
+            if (!canContinue()) { throw new OperationCanceledException(); }
+            status = servicing();
+            if (status.RestartRequired) { return first with { Restart = true }; }
+            if (status.ActiveTask) { return first; }
+            return await run(task);
+        }
+
         async Task<RefreshResult> CompleteAsync(string state, string detail)
         {
             // The final analysis or integrity recheck can leave TiWorker running
@@ -93,10 +122,21 @@ internal static class WindowsRefreshMaintenance
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before maintenance.", true); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Another Windows servicing or installation task is active."); }
             var scanStarted = DateTime.UtcNow;
-            var core = await WindowsRefresh.RunCoreAsync(operation, run, Snapshot, progress, canContinue, verifyOnly, token);
+            var core = await WindowsRefresh.RunCoreAsync(operation, CheckWithBusyRetry, Snapshot, progress, canContinue, verifyOnly, token, continueReadOnlyChecks: !verifyOnly);
             current = core;
             if (core.State != "Completed")
-            { var skipped = core with { Maintenance = new("Skipped", "Windows integrity was not verified; component cleanup was not started.", false) }; persist(skipped); return skipped; }
+            {
+                if (core.UnparsedCheck is not null && waitForWorkers)
+                {
+                    // A read-only scan can leave TiWorker active even when no repair was attempted.
+                    var handoff = await Readiness();
+                    if (handoff.RestartRequired)
+                    { return Finish("RestartRequired", "Skipped", "Windows requires a restart before further maintenance.", true); }
+                }
+                var skipped = core with { Maintenance = new("Skipped", "Windows integrity was not verified; component cleanup was not started.", false) };
+                persist(skipped);
+                return skipped;
+            }
             // Only chain DISM's report-only analysis after a clean core. A worker
             // that appeared during these checks is still busy for every mutation.
             var scanFinished = DateTime.UtcNow;
@@ -112,7 +152,15 @@ internal static class WindowsRefreshMaintenance
             if (analysis.ExitCode == 0 && analysis.State == "NotNeeded")
             { return await CompleteAsync("NotNeeded", "Windows integrity passed; component cleanup is not recommended."); }
             if (analysis.ExitCode != 0 || analysis.State != "Ready")
-            { return Finish("Partial", "Unverified", "Windows integrity passed; component cleanup eligibility could not be verified."); }
+            {
+                if (!verifyOnly && !core.RepairAttempted && analysis is { State: "Unverified", ExitCode: 0 } && !string.IsNullOrWhiteSpace(analysis.Output))
+                {
+                    if (waitForWorkers && (await Readiness()).RestartRequired)
+                    { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart before further maintenance.", true); }
+                    current = core with { UnparsedCheck = WindowsRepairTask.AnalyzeComponents };
+                }
+                return Finish("Partial", "Unverified", "Windows integrity passed; component cleanup eligibility could not be verified.");
+            }
             if (verifyOnly) { return Finish("Partial", "Partial", "Windows integrity passed; component cleanup is still recommended. No cleanup performed in verification mode."); }
             preflight = await Readiness();
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before component cleanup.", true); }

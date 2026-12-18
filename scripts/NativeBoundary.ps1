@@ -215,14 +215,14 @@ function Assert-NexalytNativeSource {
         # Separate consent for NTFS scan and dirty-only chkntfs /c on Windows volume. No force restart, service stop,
         # arbitrary arguments, update store removal or ACL change. Recovery requires recent download failure, protected
         # system components and guarded Delivery Optimization. No new imports. Fixed source and fixture review only.
-        'src/Nexalyt.Desktop/RefreshBatch.cs' = '2B4BBDC47878933A5A29731F3896692FAB07FE96E25FD483CF2D42E3EB69EF88'
-        'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '485018A65C2EBBA8430BC14461016E1140464147CF5EEBA69E8AB3E994FE8B8F'
+        'src/Nexalyt.Desktop/RefreshBatch.cs' = '2D205CAFCEBA735571F5EC9B64EDFAE8293CD3C90ACA1675C91BCD11981C60A3'
+        'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '34365A722A21A9196A17183A6DB4087DE4D460958D1149D97495E8487CFC76B1'
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '00271B9AE2BAC8F0BE7A9987E87B02B8ADAD5B9827F548E1FAA69BE7E46A8A33'
-        'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '2882F0133E3D26326FA173DAF88B297ED4B71A53D8BC7419D7790FD3500EB338'
+        'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '679BD019E415CB7036455E02112ABAD9840E76EA076E828623C1E2ECEB1BB2B8'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
         # RC request 246 returns after a fixed Nexalyt receipt, before servicing. Stable builds reject both endpoints.
         # Verified admin helper opens its own journal with admin role. UI remains standard, waits via broker.
-        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '02FD0EB4A4F3F1415760FC12E1275DE5A0F33CB8BB6D5183AE55147B3C5D8E34'
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '1489AADB514DDE34A1AD4B0C2A8BA5FD4B186CD8D38D3A8FCF126B040106CF9A'
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = '9FBC8DEB6C4E0863D1DB30BC0F6829E94714FE6E52C6D410509B16D3EFE7B679'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'

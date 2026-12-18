@@ -118,8 +118,7 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
     };
     private string Explanation => (State, Action) switch
     {
-        ("Skipped", RefreshAction.Ip) when Reason.Length == 0 => WindowsRefreshViewModel.Text("Winsock chưa thành công", "Winsock did not succeed"),
-        ("Skipped", RefreshAction.Schedule) when Reason.Length == 0 => WindowsRefreshViewModel.Text("Chưa có kết quả quét ổ phù hợp", "No qualifying scan result"),
+        ("Failed", _) when ExitCode is not null => WindowsRefreshViewModel.Text("Công cụ trả lỗi", "Tool returned an error"),
         ("Partial", RefreshAction.Policy) when ExitCode == 0 => WindowsRefreshViewModel.Text("GPUpdate trả mã 0. Kiểm tra chính sách sau khi đăng nhập lại.", "GPUpdate returned 0. Verify policies after signing in again."),
         ("Partial", _) when KeptOnly && TempCounts is null => WindowsRefreshViewModel.Text("Giữ mục bị khóa, được bảo vệ hoặc đã thay đổi", "Locked, protected or changed items retained"),
         ("RecoveryRequired", _) => WindowsRefreshViewModel.Text("Dừng để kiểm tra nhật ký trước khi chạy lại", "Stopped. Check the journal before retrying"),
@@ -235,20 +234,43 @@ internal static class RefreshBatch
             SafeCleaner.TempSource(file.Group) && (all || !file.TempFolder &&
                 SafeCleaner.Eligibility("Temp tài khoản", file.Name, file.LastWriteUtc, now).StartsWith("Có thể", StringComparison.Ordinal)));
 
+    // Availability is a preflight only. The helper still validates each fixed binary,
+    // module and path before use. Never fall back to another executable.
+    internal static RefreshEffect? MissingPrerequisite(RefreshAction action, WindowsRepairTask task, Func<string, bool> exists)
+    {
+        var file = WindowsRepair.Command(task).File;
+        if (!exists(Path.Combine(Environment.SystemDirectory, file)))
+        {
+            return new(action, "Blocked", Reason: WindowsRefreshViewModel.Text(
+                $"Không truy cập được {Path.GetFileName(file)}", $"Cannot access {Path.GetFileName(file)}"));
+        }
+        if (task is WindowsRepairTask.CleanDelivery or WindowsRepairTask.RecoverUpdate && !exists(WindowsCleanupTasks.ModulePath))
+        {
+            return new(action, "Blocked", Reason: WindowsRefreshViewModel.Text(
+                "Không truy cập được mô-đun Delivery Optimization", "Delivery Optimization module unavailable"));
+        }
+        if (task == WindowsRepairTask.ScheduleCheck && !exists(Path.Combine(Environment.SystemDirectory, "chkntfs.exe")))
+        {
+            return new(action, "Blocked", Reason: WindowsRefreshViewModel.Text("Không truy cập được chkntfs.exe", "Cannot access chkntfs.exe"));
+        }
+        return null;
+    }
+
     internal static async Task<RefreshResult> FinishAsync(RefreshResult core, RefreshOptions options,
         Func<RefreshAction, Task<RefreshEffect>> execute, IProgress<RefreshProgress> progress, CancellationToken token, string? journalRoot = null)
     {
         // A rejected hand-off, an interrupted repair and a user cancellation never grant a fallback run.
-        var verified = core.Maintenance?.State is "NotNeeded" or "Verified" &&
+        var canRunSelected = core.State is "Unverified" or "Partial" && WindowsRefreshPlan.CanRunExtras(core) ||
+            core.Maintenance?.State is "NotNeeded" or "Verified" &&
             (core.State == "Completed" || core.State == "Partial" && core.Followthrough?.WindowsState == "Completed");
-        var independentOnly = !verified && !core.RepairAttempted && core.Maintenance is { Attempted: false } &&
+        var independentOnly = !canRunSelected && !core.RepairAttempted && core.Maintenance is { Attempted: false } &&
             (core is { State: "Partial", Maintenance.State: "Blocked" } ||
              core is { State: "Failed", Maintenance.State: "Skipped" } && core.Steps.Any(s =>
                 s is { State: "Failed", Task: WindowsRepairTask.VerifyFiles or WindowsRepairTask.ScanHealth } && s.Detail.Contains(" Exit=", StringComparison.Ordinal)) ||
              core is { State: "Unverified", Maintenance.State: "Skipped" } && core.Steps.Any(s =>
-                s is { State: "Unverified", Task: WindowsRepairTask.VerifyFiles or WindowsRepairTask.ScanHealth } && s.Detail.Contains("Exit=0.", StringComparison.Ordinal)));
-        if (core.VerificationOnly || core.RestartRequired || core.RecoverySuggested || core.Operation == Guid.Empty ||
-            core.Followthrough?.Reason is "Cancelled" or "Disconnected" || !verified && !independentOnly) { return core; }
+                s is { State: "Unverified", Task: WindowsRepairTask.VerifyFiles or WindowsRepairTask.ScanHealth } && s.Detail.EndsWith(" Exit=0.", StringComparison.Ordinal)));
+        if (core.VerificationOnly || core.RestartRequired || core.RecoverySuggested || core.BatchJournalFailed || core.Operation == Guid.Empty ||
+            core.Followthrough?.Reason is "Cancelled" or "Disconnected" || !canRunSelected && !independentOnly) { return core; }
 
         var results = new List<RefreshEffect>();
         var stopped = false;
@@ -260,11 +282,18 @@ internal static class RefreshBatch
         {
             if (stopped || token.IsCancellationRequested || independentOnly && !(action == RefreshAction.Account && !options.AllTemp ||
                 action == RefreshAction.Thumbnails || action == RefreshAction.DirectX || action == RefreshAction.Recent))
-            { results.Add(new(action, "Skipped", Reason: WindowsRefreshViewModel.Text("Điều kiện chạy chưa đạt hoặc đã dừng", "Prerequisite unavailable or stopped"))); continue; }
-            if (networkFailed && action == RefreshAction.Ip) { results.Add(new(action, "Skipped")); continue; }
+            {
+                var reason = token.IsCancellationRequested || results.Any(r => r.State == "Cancelled")
+                    ? WindowsRefreshViewModel.Text("Đã yêu cầu dừng", "Stop requested")
+                    : stopped ? WindowsRefreshViewModel.Text("Bước trước yêu cầu dừng an toàn", "Previous step required a safe stop")
+                    : WindowsRefreshViewModel.Text("Windows đang bận hoặc bước kiểm tra trước bị lỗi", "Windows is busy or a previous check failed");
+                results.Add(new(action, "Skipped", Reason: reason));
+                continue;
+            }
+            if (networkFailed && action == RefreshAction.Ip) { results.Add(new(action, "Skipped", Reason: WindowsRefreshViewModel.Text("Winsock chưa thành công", "Winsock did not succeed"))); continue; }
             if (action == RefreshAction.Schedule && results.LastOrDefault() is not
                 { Action: RefreshAction.OnlineScan, ExitCode: 0 or 1 or 2 or 3, State: "Completed" or "Partial" })
-            { results.Add(new(action, "Skipped")); continue; }
+            { results.Add(new(action, "Skipped", Reason: WindowsRefreshViewModel.Text("Chưa có kết quả quét ổ phù hợp", "No qualifying scan result"))); continue; }
             if (action == RefreshAction.Delivery && results.Any(r => r.Action == RefreshAction.UpdateRepair && r.State == "Partial"))
             { results.Add(new(action, "NotNeeded", Reason: "Delivery Optimization · Windows Update")); continue; }
             progress.Report(new(3, "Running", $"{results.Count + 1}/{actions.Length} · {RefreshEffect.Label(action)}") { LocalPhase = true });
@@ -274,7 +303,7 @@ internal static class RefreshBatch
                 var result = await execute(action);
                 if (result.Action != action) { throw new IOException("BatchActionMismatch"); }
                 results.Add(result);
-                networkFailed = action == RefreshAction.Winsock && result.ExitCode != 0;
+                networkFailed = action == RefreshAction.Winsock && (result.ExitCode != 0 || result.State is not ("Partial" or "Completed"));
                 stopped = result.State is "Cancelled" or "RecoveryRequired" ||
                     result.Restart && !(action == RefreshAction.Winsock && result.ExitCode == 0);
             }
@@ -482,6 +511,7 @@ internal sealed partial class MaintenanceViewModel
                     RefreshAction.Ip => WindowsRepairTask.ResetIp,
                     _ => throw new IOException("UnexpectedRefreshAction")
                 };
+                if (RefreshBatch.MissingPrerequisite(action, task, File.Exists) is { } missing) { return missing; }
                 var result = await WindowsRepair.RunAsync(task, new Progress<string>(_ => { }), stop);
                 return new(action, result.State, ExitCode: result.ExitCode, Restart: result.Restart, Reason: result.Summary);
             }

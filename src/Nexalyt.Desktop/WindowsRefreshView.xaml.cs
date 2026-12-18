@@ -361,7 +361,7 @@ public partial class WindowsRefreshView : UserControl
             AutomationProperties.SetName(ScheduleChoice, ScheduleLabel.Text);
             TempSection.Text = WindowsRefreshViewModel.Text("Dọn dẹp", "Cleanup");
             AllTempSection.Text = WindowsRefreshViewModel.Text("Tùy chọn · không hoàn tác", "Optional · cannot be undone");
-            PlanNote.Text = WindowsRefreshViewModel.Text("Tự lưu lựa chọn theo tài khoản. Mục có tác động lớn cần xác nhận mỗi lượt. Báo cáo chính sách chỉ xem trong phiên.", "Selections are saved per account. Sensitive actions require confirmation each run. Policy reports stay in this session.");
+            PlanNote.Text = WindowsRefreshViewModel.Text("Tự lưu theo tài khoản. Xác nhận mục nhạy cảm mỗi lượt. App tiếp tục các bước độc lập đủ điều kiện.", "Saved per account. Confirm sensitive actions each run. Eligible independent steps continue.");
             TempLabel.Text = WindowsRefreshViewModel.Text("Dọn Temp cũ · .tmp, .temp, .cache từ 7 ngày", "Old Temp · .tmp, .temp, .cache at least 7 days old");
             AutomationProperties.SetName(TempChoice, TempLabel.Text);
             AllTempLabel.Text = WindowsRefreshViewModel.Text("Toàn bộ Temp đủ quyền · gồm tệp mới và thư mục rỗng. Đóng ứng dụng trước.", "All Temp · includes recent files and empty folders. Close apps first.");

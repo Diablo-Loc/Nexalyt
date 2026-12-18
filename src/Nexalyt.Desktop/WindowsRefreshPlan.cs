@@ -16,6 +16,11 @@ internal sealed record RefreshExtra(WindowsRepairTask Task, string State, int? E
     // Policy output can identify the user/organization. Never serialize it into receipts or logs.
     [JsonIgnore] public string Output { get; init; } = "";
     [JsonIgnore] public bool Truncated { get; init; }
+    // Preserve the OS failure separately from a real process exit code. No paths or exception text.
+    [JsonPropertyName("hr"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? FailureHResult { get; init; }
+    [JsonPropertyName("os"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? Win32Error { get; init; }
 }
 internal sealed record RefreshFollowthrough(RefreshPlan Plan, Guid CoreOperation, string WindowsState, IReadOnlyList<RefreshExtra> Tools, string Reason = "");
 
@@ -23,11 +28,19 @@ internal sealed record RefreshFollowthrough(RefreshPlan Plan, Guid CoreOperation
 internal static class WindowsRefreshPlan
 {
     internal const byte Request = 245;
+    // Only called with a fresh result, never a saved selection or history entry.
+    internal static bool CanRunExtras(RefreshResult core) =>
+        core is { State: "Partial" or "Unverified" or "Running", VerificationOnly: false, RepairAttempted: false, RecoverySuggested: false, RestartRequired: false,
+            BatchJournalFailed: false, Maintenance.Attempted: false } && core.Operation != Guid.Empty &&
+        (core.Followthrough?.WindowsState ?? core.State, core.UnparsedCheck, core.Maintenance.State) is
+            ("Unverified", WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles, "Skipped") or
+            ("Partial", WindowsRepairTask.AnalyzeComponents, "Unverified");
+
     internal static RefreshResult Attach(RefreshResult core, RefreshPlan plan) => core with
     {
-        State = core.State == "Completed" ? "Running" : core.State,
+        State = core.State == "Completed" || CanRunExtras(core) ? "Running" : core.State,
         Followthrough = new(plan, core.Operation, core.State, plan.Tasks.Select(task =>
-            new RefreshExtra(task, core.State is "Running" or "Completed" ? "Pending" : "Skipped")).ToArray())
+            new RefreshExtra(task, core.State is "Running" or "Completed" || CanRunExtras(core) ? "Pending" : "Skipped")).ToArray())
     };
 
     internal static void Validate(RefreshResult result)
@@ -40,6 +53,8 @@ internal static class WindowsRefreshPlan
             result.VerificationOnly || follow.Tools is null || follow.Tools.Count != expected.Length ||
             follow.Tools.Where((tool, index) => tool is null || tool.Task != expected[index] ||
                 tool.State is not ("Pending" or "Running" or "Completed" or "NeedsCheck" or "Read" or "Failed" or "Unverified" or "Skipped") ||
+                (tool.FailureHResult is not null || tool.Win32Error is not null) &&
+                    (tool.State != "Unverified" || tool.ExitCode is not null || tool.FailureHResult is null) ||
                 tool.State is "Pending" or "Running" or "Skipped" && tool.ExitCode is not null ||
                 tool.State is "Completed" or "NeedsCheck" or "Read" && tool.ExitCode != 0 ||
                 tool.State == "Completed" && tool.Task != WindowsRepairTask.FlushDns ||
@@ -62,6 +77,7 @@ internal static class WindowsRefreshPlan
         Validate(initial);
         var current = initial;
         var follow = current.Followthrough ?? throw new IOException("RefreshPlanMissing");
+        var eligible = follow.WindowsState == "Completed" || independentUserTools && CanRunExtras(initial);
         var tools = follow.Tools.ToArray();
         void Persist(string state)
         { current = current with { State = state, Followthrough = follow with { Tools = tools.ToArray() } }; save(current); }
@@ -70,15 +86,15 @@ internal static class WindowsRefreshPlan
             for (var index = 0; index < tools.Length; index++)
             {
                 if (tools[index].State == "Running") { tools[index] = tools[index] with { State = "Unverified" }; }
-                if (tools[index].State == "Pending" && (interrupted || follow.WindowsState != "Completed"))
+                if (tools[index].State == "Pending" && (interrupted || !eligible))
                 { tools[index] = tools[index] with { State = "Skipped" }; }
             }
             var pending = tools.Any(tool => tool.State == "Pending");
-            var state = current.RestartRequired ? "RestartRequired" : follow.WindowsState != "Completed" ? follow.WindowsState :
-                pending ? "Running" : tools.All(tool => tool.State is "Completed" or "Read") ? "Completed" : "Partial";
+            var state = current.RestartRequired ? "RestartRequired" : pending ? "Running" :
+                follow.WindowsState != "Completed" ? follow.WindowsState : tools.All(tool => tool.State is "Completed" or "Read") ? "Completed" : "Partial";
             Persist(state); return current;
         }
-        if (follow.WindowsState != "Completed") { return Finish(); }
+        if (!eligible) { return Finish(); }
         bool StopForConditions()
         {
             var conditions = servicing();
@@ -104,17 +120,29 @@ internal static class WindowsRefreshPlan
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
                 OperationCanceledException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or TimeoutException or InvalidDataException)
             {
-                tools[index] = new(tool.Task, "Unverified");
-                follow = follow with { Reason = error is OperationCanceledException ? "Cancelled" : "ToolUnverified" };
-                // Only GPResult (read-only) can follow Store. It rechecks the installed app,
-                // standard token, tool identity and servicing state before starting.
-                if (independentUserTools && !helper && tool.Task == WindowsRepairTask.ResetStoreCache &&
+                tools[index] = new(tool.Task, "Unverified")
+                {
+                    FailureHResult = error.HResult,
+                    Win32Error = (error as System.ComponentModel.Win32Exception)?.NativeErrorCode
+                };
+                if (error is OperationCanceledException or System.ComponentModel.Win32Exception { NativeErrorCode: 1223 })
+                {
+                    follow = follow with { Reason = "Cancelled" };
+                    return Finish(true);
+                }
+                follow = follow with { Reason = "ToolUnverified" };
+                // DNS can hand off to the selected user tools. Only GPResult can follow Store. Recheck
+                // the installed app, standard token, tool identity and servicing state before starting.
+                if (independentUserTools && !error.Message.Contains("Journal", StringComparison.OrdinalIgnoreCase) && (helper && tool.Task == WindowsRepairTask.FlushDns ||
+                    !helper && tool.Task == WindowsRepairTask.ResetStoreCache) &&
                     error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or TimeoutException or InvalidDataException &&
                     !StopForConditions())
                 {
                     Persist("Running");
                     continue;
                 }
+                if (error is System.Security.SecurityException or System.Security.Cryptography.CryptographicException || error.Message.Contains("Journal", StringComparison.OrdinalIgnoreCase))
+                { follow = follow with { Reason = "Disconnected" }; }
                 return Finish(true);
             }
             var state = result.ExitCode != 0 || result.State == "Failed" ? "Failed" : result.State == "Unverified" ? "Unverified" : tool.Task switch

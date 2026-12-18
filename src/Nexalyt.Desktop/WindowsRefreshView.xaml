@@ -173,7 +173,7 @@
         </Path>
          <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
           <TextBlock x:Name="RowTitle" Text="{Binding Title}" Foreground="#EDF2FA" FontWeight="SemiBold" FontSize="{DynamicResource RefreshStepTitleSize}"/>
-          <TextBlock x:Name="RowDescription" Text="{Binding Description}" Foreground="#B3C3D9" FontSize="{DynamicResource RefreshStepDetailSize}" Margin="0,2,0,0"/>
+          <TextBlock x:Name="RowDescription" Text="{Binding Description}" ToolTip="{Binding Description}" Foreground="#B3C3D9" FontSize="{DynamicResource RefreshStepDetailSize}" Margin="0,2,0,0"/>
           <DockPanel x:Name="RowBar" Visibility="Collapsed" LastChildFill="True">
            <TextBlock Text="{Binding PercentLabel}" DockPanel.Dock="Right" Foreground="#77F1E1" FontSize="13" Margin="8,0,0,0"/>
            <Grid Height="5" Background="#30526A" ClipToBounds="True">
