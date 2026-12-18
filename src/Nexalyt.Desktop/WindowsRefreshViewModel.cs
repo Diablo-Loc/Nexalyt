@@ -371,6 +371,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         _result?.Repository?.Inconsistent == true ? Text("Cần kiểm tra kho WMI", "Review the WMI repository") :
         _result is { State: "Completed", Repository.ExitCode: not 0 } ? Text("DISM và SFC đạt · xem WMI", "DISM and SFC passed · review WMI") :
         _result is { UnparsedCheck: not null } ? Text("Cần xem kết quả Windows", "Review Windows results") :
+        _result is { Maintenance.Detail: "Servicing status unavailable." } ? Text("Chưa đọc được trạng thái bảo trì", "Servicing status unavailable") :
         _result is { Maintenance.State: "Blocked" } ? Text("Windows đang bận", "Windows is busy") :
         _result is { Maintenance: not null, State: "Completed" } ? Text("Hoàn tất bảo trì Windows", "Windows maintenance completed") : _result?.State switch
         {
@@ -396,6 +397,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         _result?.BatchJournalFailed == true ? Text("Chưa xác minh được nhật ký dọn dẹp. Xem Chi tiết.", "Cleanup journal unverified. See Details.") :
         !IsBusy && _scopeError ? Text("Không thể đọc hoặc lưu Phạm vi. Kiểm tra các ô trước khi chạy.", "Scope could not be loaded or saved. Check selections before running.") :
         _result?.UnparsedCheck is { } check && !_restored ? UnknownCheckHint(check) :
+        _result is { Maintenance.Detail: "Servicing status unavailable." } && !_restored ? IndependentOutcome + Text("Kiểm tra quyền truy cập rồi thử lại.", "Check access and retry.") :
         _result is { Maintenance.State: "Blocked" } && !_restored ? IndependentOutcome + Text("Chạy lại khi Windows cài đặt xong. Xem Chi tiết.", "Retry when Windows finishes installing. See Details.") :
         _result is null && !IsBusy && HasBundle && CanChoosePlan && AllTemp ? TempShortcutWarning :
         !_restored && !Stopped && ActionHint() is { } next ? next :
@@ -686,6 +688,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         "Running" => Text("Đang chạy", "Running"), "Failed" => Text("Công cụ báo lỗi", "Tool reported an error"), _ => Text("Chưa xác minh", "Unverified") };
     private static string FollowthroughReason(string reason) => reason switch
     { "StandardAccount" => Text("Mở Nexalyt bằng lối tắt thường để thử lại Store hoặc báo cáo chính sách.", "Open Nexalyt normally to retry Store or the user policy report."),
+        "StatusUnavailable" => Text("Không đọc được trạng thái bảo trì. Đã bỏ qua Store.", "Servicing status unavailable. Store skipped."),
         "Busy" => Text("Windows đang bận. Các công cụ phụ thuộc phải chờ.", "Windows is busy. Dependent tools were deferred."),
         "RestartRequired" => Text("Windows cần khởi động lại. Xem từng mục bên dưới.", "Windows needs a restart. Review individual results below."),
         "Cancelled" => Text("Đã dừng giữa các bước.", "Stopped between tools."), "Disconnected" => Text("Không còn đủ điều kiện tiếp tục.", "Continuation requirements were no longer met."),
@@ -841,6 +844,7 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
         "Running selected troubleshooting tool." => WindowsRefreshViewModel.Text("Đang xử lý mục đã chọn", "Processing the selected item"),
         "Selected tool finished; functional results are separate." => WindowsRefreshViewModel.Text("Công cụ đã kết thúc · xem kết quả riêng", "Tool finished · review its result"),
         "Windows requires a restart before maintenance." => WindowsRefreshViewModel.Text("Windows còn công việc cần khởi động lại", "Windows has pending restart work"),
+        "Servicing status unavailable." => WindowsRefreshViewModel.Text("Không đọc được trạng thái bảo trì", "Servicing status unavailable"),
         "Another Windows servicing or installation task is active." => WindowsRefreshViewModel.Text("Có cập nhật hoặc cài đặt khác đang chạy", "Another update or installation is running"),
         "Component cleanup and subsequent Windows integrity checks passed." => WindowsRefreshViewModel.Text("Đã dọn và kiểm tra lại Windows", "Cleanup and Windows rechecks passed"),
         "Windows integrity passed; component cleanup is not recommended." => WindowsRefreshViewModel.Text("Không cần dọn thành phần", "Component cleanup is not needed"),

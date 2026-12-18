@@ -125,6 +125,22 @@ internal static class WindowsRepair
         token.ThrowIfCancellationRequested();
         _ = Command(task);
         if (WindowsOptionalRepairs.StandardUser(task)) { return await WindowsOptionalRepairs.RunStandardAsync(task, progress); }
+        return await RunAdminAsync(task, progress, null, token);
+    }
+
+    // The refresh runner has already persisted the selected DNS step as running.
+    // Its writer holds the exclusive ledger lock through the final result.
+    internal static Task<RepairResult> RetryDnsAsync(MaintenanceJournal active, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(active);
+        active.RequireActiveRefresh();
+        return RunAdminAsync(WindowsRepairTask.FlushDns, new Progress<string>(), active, token);
+    }
+
+    private static async Task<RepairResult> RunAdminAsync(WindowsRepairTask task, IProgress<string> progress, MaintenanceJournal? refresh, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        if (refresh is not null && task != WindowsRepairTask.FlushDns) { throw new IOException("RefreshJournalTaskRejected"); }
         using var parent = Process.GetCurrentProcess();
         if (ElevatedUi() && !BundleTool(task) && task is not (WindowsRepairTask.FlushDns or WindowsRepairTask.CleanDelivery))
         { throw new IOException("Nexalyt UI phải chạy quyền thường."); }
@@ -136,14 +152,14 @@ internal static class WindowsRepair
         start.ArgumentList.Add("--windows-repair-helper"); start.ArgumentList.Add(id.ToString("N"));
         start.ArgumentList.Add(parent.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
         start.ArgumentList.Add(parent.StartTime.ToUniversalTime().Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        using var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, id, (WindowsCleanupTasks.IsTask(task) ? "Dọn hệ thống · " : "Windows Repair · ") + task,
-            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"Repair/v1|{id:N}|{task}"))));
-        journal.Append("Authorized", $"Người dùng xác nhận {task}. Chỉ công cụ System32 cố định; UAC riêng; không Undo.");
+        using var journal = refresh is not null ? null : new MaintenanceJournal(MaintenanceJournal.DefaultRoot, id, (WindowsCleanupTasks.IsTask(task) ? "Dọn hệ thống · " : "Windows Repair · ") + task,
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"Repair/v1|{id:N}|{task}"))), administrative: ElevatedUi());
+        journal?.Append("Authorized", $"Người dùng xác nhận {task}. Chỉ công cụ System32 cố định; UAC riêng; không Undo.");
         Process? child = null;
         try
         {
             progress.Report("Chờ bạn xác nhận UAC của Windows…");
-            child = await AdministrationSession.StartHelperAsync(start);
+            child = await AdministrationSession.StartHelperAsync(start, requireSession: refresh is not null && !ElevatedUi());
             using var connect = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await pipe.WaitForConnectionAsync(connect.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("Repair helper không khớp tiến trình đã mở."); }
@@ -152,10 +168,10 @@ internal static class WindowsRepair
             if (token.IsCancellationRequested)
             {
                 pipe.Dispose();
-                journal.Append("Cancelled", "Đã dừng trước khi chuyển lệnh.");
+                journal?.Append("Cancelled", "Đã dừng trước khi chuyển lệnh.");
                 return new("Cancelled", "Đã dừng", 1223, false, "");
             }
-            journal.Append("Started", "Helper đã kết nối, sắp chạy " + task + ". Không cưỡng bức dừng công cụ servicing.");
+            journal?.Append("Started", "Helper đã kết nối, sắp chạy " + task + ". Không cưỡng bức dừng công cụ servicing.");
             // Once the request is committed, drain the response and verify exit even on cancellation.
             await pipe.WriteAsync(new byte[] { checked((byte)task) }, CancellationToken.None);
             await pipe.FlushAsync(CancellationToken.None);
@@ -171,17 +187,20 @@ internal static class WindowsRepair
             }
             await AdministrationSession.WaitForHelperExitAsync(child, CancellationToken.None);
             if (AdministrationSession.HelperExitCode(child) != 0 || result is null) { throw new IOException("Chưa nhận đủ kết quả hoặc helper thoát lỗi."); }
-            journal.Append(result.State is "Completed" or "Partial" or "Failed" ? result.State : result.State is "Ready" or "NotNeeded" or "Blocked" ? "Skipped" : "RecoveryRequired",
+            journal?.Append(result.State is "Completed" or "Partial" or "Failed" ? result.State : result.State is "Ready" or "NotNeeded" or "Blocked" ? "Skipped" : "RecoveryRequired",
                 $"{result.Summary} Exit={result.ExitCode}; Restart={result.Restart}. {result.NextStep}\n" + result.Output[^Math.Min(result.Output.Length, 1600)..]);
             return result;
         }
         catch (System.ComponentModel.Win32Exception error) when (error.NativeErrorCode == 1223)
-        { journal.Append("Cancelled", "Người dùng từ chối UAC; chưa gửi lệnh chạy công cụ Windows."); return new("Cancelled", "Đã hủy UAC; không chạy Repair.", 1223, false, ""); }
+        { journal?.Append("Cancelled", "Người dùng từ chối UAC; chưa gửi lệnh chạy công cụ Windows."); return new("Cancelled", "Đã hủy UAC; không chạy Repair.", 1223, false, ""); }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
+            // A helper may still be waiting for the request, or sending output. Signal
+            // EOF before joining it. Already running servicing still drains normally.
+            pipe.Dispose();
             if (child is not null) { await AdministrationSession.WaitForHelperExitAsync(child, CancellationToken.None); }
             var details = $"{error.Message} HelperExit={(child is null ? "not started" : AdministrationSession.HelperExitCode(child))}.";
-            journal.Append("RecoveryRequired", "Chưa xác minh kết quả; không tự chạy lại/dừng servicing. " + details[..Math.Min(details.Length, 1000)]);
+            journal?.Append("RecoveryRequired", "Chưa xác minh kết quả; không tự chạy lại/dừng servicing. " + details[..Math.Min(details.Length, 1000)]);
             throw new IOException(details, error);
         }
         finally

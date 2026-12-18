@@ -6,6 +6,19 @@ namespace Nexalyt.Desktop;
 
 internal sealed record WindowsServicingState(bool RestartRequired, bool ActiveTask)
 {
+    internal bool Unreadable { get; init; }
+
+    // An inaccessible registry or process provider cannot clear a servicing guard.
+    // Distinguish it from a busy worker, so unrelated tasks do not wait five minutes.
+    internal static WindowsServicingState Observe(Func<WindowsServicingState> read)
+    {
+        try { return read(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            System.Security.SecurityException or System.ComponentModel.Win32Exception or
+            InvalidOperationException or NotSupportedException)
+        { return new(false, true) { Unreadable = true }; }
+    }
+
     // This observation only changes how long we wait. It never authorizes work.
     internal bool TiWorkerPresent { get; init; }
     // Only reported for one worker in the absence of other servicing signals.

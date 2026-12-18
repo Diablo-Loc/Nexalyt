@@ -171,7 +171,7 @@ internal static class RefreshBatch
     internal static void Record(string root, Guid core, RefreshAction[] actions, RefreshBatchReport? report)
     {
         var key = Key(core, report is not null);
-        using var journal = new MaintenanceJournal(root, new Guid(key.AsSpan(0, 16)), report is null ? ScopeAction : BatchAction, Convert.ToHexString(key));
+        using var journal = new MaintenanceJournal(root, new Guid(key.AsSpan(0, 16)), report is null ? ScopeAction : BatchAction, Convert.ToHexString(key), administrative: WindowsRepair.ElevatedUi());
         // This file only records the saved selection. It never claims a cleanup effect.
         if (report is null) { journal.Append("Completed", JsonSerializer.Serialize(actions)); return; }
         // Only fixed codes and counters. In particular no gpresult text, paths, IPs or drive labels.
@@ -183,7 +183,7 @@ internal static class RefreshBatch
         if (core.VerificationOnly || core.State is "Running" or "Cancelled") { return core; }
         string Read(bool complete)
         {
-            var records = MaintenanceJournal.ReadOperation(root, new Guid(Key(core.Operation, complete).AsSpan(0, 16)), complete ? BatchAction : ScopeAction);
+            var records = WindowsRefresh.ReadJournalOperation(root, new Guid(Key(core.Operation, complete).AsSpan(0, 16)), complete ? BatchAction : ScopeAction);
             if (records is not [{ State: "Completed" or "Partial" }]) { throw new IOException("InvalidRefreshBatchRecord"); }
             return records[0].Evidence;
         }
@@ -211,10 +211,10 @@ internal static class RefreshBatch
         try
         {
             var core = result.Followthrough?.CoreOperation ?? result.Operation;
-            var records = MaintenanceJournal.ReadOperation(root, core, WindowsRefresh.Action);
+            var records = WindowsRefresh.ReadJournalOperation(root, core, WindowsRefresh.Action);
             var last = result.Batch is not null
-                ? MaintenanceJournal.ReadOperation(root, new Guid(Key(result.Operation, true).AsSpan(0, 16)), BatchAction)
-                : result.Operation == core ? records : MaintenanceJournal.ReadOperation(root, result.Operation, WindowsRefresh.Action);
+                ? WindowsRefresh.ReadJournalOperation(root, new Guid(Key(result.Operation, true).AsSpan(0, 16)), BatchAction)
+                : result.Operation == core ? records : WindowsRefresh.ReadJournalOperation(root, result.Operation, WindowsRefresh.Action);
             if (records.Count < 2 || last.Count == 0 || last[^1].State != "Completed") { return null; }
             var age = DateTimeOffset.UtcNow - last[^1].At;
             var duration = last[^1].At - records[0].At;
@@ -317,7 +317,8 @@ internal static class RefreshBatch
             catch (OperationCanceledException) { results.Add(new(action, "Cancelled")); stopped = true; }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or
                 System.Security.SecurityException or System.ComponentModel.Win32Exception or InvalidOperationException or
-                System.Security.Cryptography.CryptographicException or TimeoutException)
+                System.Security.Cryptography.CryptographicException or TimeoutException or InvalidDataException or
+                NotSupportedException or JsonException or System.Runtime.InteropServices.COMException)
             {
                 var native = error as System.ComponentModel.Win32Exception;
                 var cancelled = native?.NativeErrorCode == 1223;
@@ -471,7 +472,7 @@ internal sealed partial class MaintenanceViewModel
         IProgress<RefreshProgress> progress, CancellationToken token)
     {
         if (!CanManage) { throw new InvalidOperationException("MaintenanceBusy"); }
-        if (!_journalAvailable) { throw new IOException("MaintenanceJournalUnavailable"); }
+        if (!RefreshJournalAvailable) { throw new IOException("MaintenanceJournalUnavailable"); }
         // Do not leave a pre-refresh preview usable after a separate maintenance pass.
         _cleanupGeneration++; _cleanupConsumed = true; _cleanupCoverage.Reset();
         if (_cleanupGroups is not null) { foreach (var group in _cleanupGroups) { group.Reset(); } }
@@ -518,7 +519,8 @@ internal sealed partial class MaintenanceViewModel
                 { return new(action, "Blocked", Reason: WindowsRefreshViewModel.Text("Mở Nexalyt bình thường để dọn dữ liệu tài khoản", "Open Nexalyt normally for account cleanup")); }
                 if (action is RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Recent || action == RefreshAction.Account && !options.AllTemp)
                 { return await RefreshFilesAsync(action, options.AllTemp, pacing, updates, stop); }
-                var conditions = WindowsCleanupTasks.ReadServicingState();
+                var conditions = WindowsServicingState.Observe(WindowsCleanupTasks.ReadServicingState);
+                if (conditions.Unreadable) { return new(action, "Blocked", Reason: WindowsRefreshViewModel.Text("Không đọc được trạng thái bảo trì", "Servicing status unavailable")); }
                 if (conditions.RestartRequired || conditions.ActiveTask) { return new(action, "Blocked", Restart: conditions.RestartRequired, Reason: WindowsRefreshViewModel.Text("Windows đang bảo trì hoặc chờ khởi động lại", "Servicing or restart pending")); }
                 if (action == RefreshAction.SystemTemp) { return await WindowsRefresh.RunSystemTempAsync(options.AllTemp, updates, stop); }
                 if (action is RefreshAction.Account or RefreshAction.Reports or RefreshAction.Dumps)

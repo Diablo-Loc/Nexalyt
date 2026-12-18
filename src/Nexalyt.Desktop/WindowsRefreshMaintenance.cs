@@ -24,8 +24,8 @@ internal static class WindowsRefreshMaintenance
         {
             token.ThrowIfCancellationRequested();
             if (!connected()) { throw new OperationCanceledException(); }
-            var status = servicing();
-            if (!status.ActiveTask || status.RestartRequired || elapsed >= WorkerWaitSeconds ||
+            var status = WindowsServicingState.Observe(servicing);
+            if (status.Unreadable || !status.ActiveTask || status.RestartRequired || elapsed >= WorkerWaitSeconds ||
                 !status.TiWorkerPresent && otherBusySeconds >= BusyWaitSeconds) { return status; }
             if (!status.TiWorkerPresent) { otherBusySeconds += interval; }
             if (notify is not null && elapsed % 10 == 0) { await notify(); }
@@ -80,7 +80,7 @@ internal static class WindowsRefreshMaintenance
         {
             var status = waitForWorkers && !waitExpired
                 ? await WaitForIdleAsync(servicing, canContinue, token, onWaiting is null ? null : () => onWaiting(current is null ? 0 : 3), delay)
-                : servicing();
+                : WindowsServicingState.Observe(servicing);
             waitExpired = status.ActiveTask;
             return status;
         }
@@ -108,7 +108,7 @@ internal static class WindowsRefreshMaintenance
             progress.Report(retry);
             token.ThrowIfCancellationRequested();
             if (!canContinue()) { throw new OperationCanceledException(); }
-            status = servicing();
+            status = WindowsServicingState.Observe(servicing);
             if (status.RestartRequired) { return first with { Restart = true }; }
             if (status.ActiveTask) { return first; }
             return await run(task);
@@ -133,6 +133,7 @@ internal static class WindowsRefreshMaintenance
             if (!canContinue()) { throw new OperationCanceledException(); }
             var preflight = await Readiness();
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before maintenance.", true); }
+            if (preflight.Unreadable) { return Finish("Partial", "Blocked", "Servicing status unavailable."); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Another Windows servicing or installation task is active."); }
             var scanStarted = DateTime.UtcNow;
             var core = await WindowsRefresh.RunCoreAsync(operation, CheckWithBusyRetry, Snapshot, progress, canContinue, verifyOnly, token, continueReadOnlyChecks: !verifyOnly, beforeFallback: Readiness);
@@ -154,7 +155,7 @@ internal static class WindowsRefreshMaintenance
             // Only chain DISM's report-only analysis after a clean core. A worker
             // that appeared during these checks is still busy for every mutation.
             var scanFinished = DateTime.UtcNow;
-            preflight = servicing();
+            preflight = WindowsServicingState.Observe(servicing);
             var chainAnalysis = waitForWorkers && !core.RepairAttempted &&
                 preflight is { RestartRequired: false, ActiveTask: true, TiWorkerPresent: true, SoleWorkerStartUtc: DateTime appeared } &&
                 appeared >= scanStarted && appeared <= scanFinished;

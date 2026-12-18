@@ -80,7 +80,7 @@ internal static class WindowsRefreshPlan
         var expected = follow.Plan?.Tasks;
         if (expected is null || expected.Length == 0 || follow.CoreOperation == Guid.Empty || result.Maintenance is null ||
             follow.WindowsState is not ("Running" or "Completed" or "Partial" or "Cancelled" or "Failed" or "Unverified" or "RestartRequired") ||
-            follow.Reason is not ("" or "Busy" or "RestartRequired" or "Cancelled" or "Disconnected" or "ToolFailed" or "ToolUnverified" or "StandardAccount") ||
+            follow.Reason is not ("" or "Busy" or "RestartRequired" or "Cancelled" or "Disconnected" or "ToolFailed" or "ToolUnverified" or "StandardAccount" or "StatusUnavailable") ||
             result.VerificationOnly || follow.Tools is null || follow.Tools.Count != expected.Length ||
             follow.Tools.Where((tool, index) => tool is null || tool.Task != expected[index] ||
                 tool.State is not ("Pending" or "Running" or "Completed" or "NeedsCheck" or "Read" or "Failed" or "Unverified" or "Skipped") ||
@@ -160,10 +160,10 @@ internal static class WindowsRefreshPlan
         bool StoreDeferred(RefreshExtra tool)
         {
             if (!independentUserTools || tool.Task != WindowsRepairTask.ResetStoreCache) { return false; }
-            var status = servicing();
+            var status = WindowsServicingState.Observe(servicing);
             if (!status.ActiveTask && !status.RestartRequired && !current.RestartRequired &&
                 current.Maintenance is not { Attempted: true, State: "Failed" or "Unverified" }) { return false; }
-            follow = follow with { Reason = status.RestartRequired || current.RestartRequired ? "RestartRequired" :
+            follow = follow with { Reason = status.Unreadable ? "StatusUnavailable" : status.RestartRequired || current.RestartRequired ? "RestartRequired" :
                 status.ActiveTask ? "Busy" : "ToolUnverified" };
             if (status.RestartRequired) { current = current with { RestartRequired = true, RecoverySuggested = false }; }
             return true;
@@ -195,7 +195,7 @@ internal static class WindowsRefreshPlan
             RepairResult result;
             try { result = await run(tool.Task); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
-                OperationCanceledException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or TimeoutException or InvalidDataException)
+                OperationCanceledException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or TimeoutException or InvalidDataException or NotSupportedException)
             {
                 tools[index] = new(tool.Task, "Unverified")
                 {
@@ -212,7 +212,7 @@ internal static class WindowsRefreshPlan
                 // the installed app, standard token, tool identity and servicing state before starting.
                 if (independentUserTools && !error.Message.Contains("Journal", StringComparison.OrdinalIgnoreCase) && (helper && tool.Task == WindowsRepairTask.FlushDns ||
                     !helper && tool.Task == WindowsRepairTask.ResetStoreCache) &&
-                    error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or TimeoutException or InvalidDataException &&
+                    error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or TimeoutException or InvalidDataException or NotSupportedException &&
                     !StopForConditions())
                 {
                     Persist("Running");

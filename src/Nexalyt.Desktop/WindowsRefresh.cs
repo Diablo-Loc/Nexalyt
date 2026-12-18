@@ -55,7 +55,7 @@ internal static class WindowsRefresh
         if (!AdministrationSession.Ready) { return 3; }
         var result = await RunTransportAsync(new InlineRefreshProgress(_ => { }), false, CancellationToken.None, probe: true);
         if (result.State != "Partial" || result.RepairAttempted || result.Steps.Any(s => s.Task is not null)) { return 4; }
-        var records = MaintenanceJournal.ReadOperation(MaintenanceJournal.DefaultRoot, result.Operation, ProbeAction);
+        var records = ReadJournalOperation(MaintenanceJournal.DefaultRoot, result.Operation, ProbeAction);
         return records is [{ State: "Completed", Evidence: ProbeReceipt }] ? 0 : 5;
     }
 
@@ -93,10 +93,16 @@ internal static class WindowsRefresh
         var initial = new RefreshResult(id, "Partial", false, false, Enumerable.Range(0, 4)
             .Select(i => new RefreshProgress(i, "Skipped", "IndependentRetry")).ToArray())
             { ExtrasOnly = true, Maintenance = new("Skipped", "IndependentRetry", false) };
-        using var journal = CreateJournal(id);
+        using var journal = CreateJournal(id, administrative: elevated);
         void Persist(RefreshResult r) => Save(journal, r);
         if (plan.Mask == 0) { Persist(initial); return initial; }
-        Task<RepairResult> Run(WindowsRepairTask task) => WindowsRepair.RunAsync(task, new Progress<string>(), token);
+        Task<RepairResult> Run(WindowsRepairTask task)
+        {
+            token.ThrowIfCancellationRequested();
+            if (task == WindowsRepairTask.FlushDns) { return WindowsRepair.RetryDnsAsync(journal, token); }
+            CheckToolContext(Environment.ProcessPath!, task);
+            return WindowsRepair.RunFixedToolAsync(task, _ => Task.CompletedTask);
+        }
         var helper = await WindowsRefreshPlan.RunPhaseAsync(WindowsRefreshPlan.Attach(initial, plan), true, Run, Persist,
             progress, () => !token.IsCancellationRequested, WindowsCleanupTasks.ReadServicingState, token, independentUserTools: true);
         if (helper.State != "Running") { return helper; }
@@ -119,9 +125,12 @@ internal static class WindowsRefresh
         finally { Volatile.Write(ref _running, 0); }
     }
 
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadJournalOperation(string root, Guid operation, string action) =>
+        MaintenanceJournal.ReadOperation(root, operation, action, administrative: WindowsRepair.ElevatedUi());
+
     internal static RefreshResult? ReadLatest(string? directory = null)
     {
-        var records = MaintenanceJournal.ReadAuthorityAction(directory ?? MaintenanceJournal.DefaultRoot, Action);
+        var records = MaintenanceJournal.ReadAuthorityAction(directory ?? MaintenanceJournal.DefaultRoot, Action, administrative: WindowsRepair.ElevatedUi());
         if (records.Count == 0) { return null; }
         var latest = records[0];
         var evidence = latest.Evidence;
@@ -160,7 +169,7 @@ internal static class WindowsRefresh
 
     internal static string ReadDetails(Guid operation, string? directory = null)
     {
-        var records = MaintenanceJournal.ReadOperation(directory ?? MaintenanceJournal.DefaultRoot, operation, Action);
+        var records = ReadJournalOperation(directory ?? MaintenanceJournal.DefaultRoot, operation, Action);
         var receipt = records.FirstOrDefault(record => record.Evidence.StartsWith(ReceiptPrefix, StringComparison.Ordinal));
         if (receipt is not null)
         {
@@ -169,7 +178,7 @@ internal static class WindowsRefresh
             if (saved.Followthrough is { CoreOperation: var core } && core != operation)
             {
                 // Exactly one follow-through journal can reference the helper journal. Never follow a chain.
-                var coreRecords = MaintenanceJournal.ReadOperation(directory ?? MaintenanceJournal.DefaultRoot, core, Action);
+                var coreRecords = ReadJournalOperation(directory ?? MaintenanceJournal.DefaultRoot, core, Action);
                 var coreReceipt = coreRecords.FirstOrDefault(record => record.Evidence.StartsWith(ReceiptPrefix, StringComparison.Ordinal));
                 var coreSaved = coreReceipt is null ? null : JsonSerializer.Deserialize<RefreshResult>(coreReceipt.Evidence[ReceiptPrefix.Length..]);
                 if (coreSaved?.Operation != core || coreSaved.Followthrough?.CoreOperation != core || coreSaved.Followthrough.Plan != saved.Followthrough.Plan ||
@@ -495,7 +504,7 @@ internal static class WindowsRefresh
                 // The helper has closed its journal and drained. Continue under the original standard user,
                 // with a fresh protected journal; the helper receipt remains nonterminal until this point.
                 var followOperation = Guid.NewGuid();
-                using var journal = CreateJournal(followOperation);
+                using var journal = CreateJournal(followOperation, administrative: elevated);
                 var planned = result with { Operation = followOperation };
                 Save(journal, planned);
                 return await WindowsRefreshPlan.RunPhaseAsync(planned, false, task =>
@@ -513,7 +522,7 @@ internal static class WindowsRefresh
                 Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, index == 0 ? "Cancelled" : "Skipped", "")).ToArray()) { VerificationOnly = verifyOnly,
                     Maintenance = maintenance ? new("Skipped", "Windows confirmation was declined; no maintenance performed.", false) : null };
             if (plan is not null) { cancelled = WindowsRefreshPlan.Attach(cancelled, plan); }
-            using var journal = CreateJournal(operation); Save(journal, cancelled); return cancelled;
+            using var journal = CreateJournal(operation, administrative: elevated); Save(journal, cancelled); return cancelled;
         }
         finally
         {

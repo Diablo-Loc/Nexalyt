@@ -5,6 +5,87 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class WindowsRefreshStabilityTests
 {
+    [TestMethod]
+    public async Task MissingServicingAccessKeepsOnlyIndependentToolsAndOldAccountTemp()
+    {
+        static WindowsServicingState Denied() => throw new UnauthorizedAccessException();
+        var progress = new Progress<RefreshProgress>();
+        var core = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), _ => throw new AssertFailedException(),
+            _ => { }, progress, () => true, Denied, false, default, waitForWorkers: true,
+            delay: (_, _) => throw new AssertFailedException());
+        Assert.AreEqual("Blocked", core.Maintenance!.State);
+        Assert.AreEqual("Servicing status unavailable.", core.Steps[0].Detail);
+        var current = WindowsRefreshPlan.Attach(core, new(true, true, true));
+        foreach (var helper in new[] { true, false })
+        {
+            current = await WindowsRefreshPlan.RunPhaseAsync(current, helper, t => Task.FromResult(t switch
+            {
+                WindowsRepairTask.FlushDns => new RepairResult("Partial", "", 0, false, ""),
+                WindowsRepairTask.UserPolicyReport => new RepairResult("Partial", "", 0, false, "summary"),
+                _ => throw new AssertFailedException()
+            }), _ => { }, progress, () => true, Denied, default, true);
+        }
+        WindowsRefreshPlan.Validate(current);
+        Assert.AreEqual("StatusUnavailable", current.Followthrough!.Reason);
+        Assert.IsTrue(current.Followthrough.Tools is [{ State: "Completed" }, { State: "Skipped" }, { State: "Read" }]);
+        var end = await RefreshBatch.FinishAsync(current, new(), action =>
+        {
+            Assert.AreEqual(RefreshAction.Account, action);
+            return Task.FromResult(new RefreshEffect(action, "Completed"));
+        }, progress, default);
+        Assert.IsTrue(end.Batch?.Results is [{ State: "Completed" }, { State: "Skipped" }]);
+    }
+
+    [TestMethod]
+    public async Task OptionalFaultsDoNotDropFollowingItemsOrMasqueradeAsSuccess()
+    {
+        var end = await RefreshBatch.FinishAsync(Clean(), new(Thumbnails: true, DirectX: true, Recent: true), action =>
+            action switch
+            {
+                RefreshAction.Account => throw new System.IO.InvalidDataException(),
+                RefreshAction.SystemTemp => throw new System.Text.Json.JsonException(),
+                RefreshAction.Thumbnails => throw new NotSupportedException(),
+                RefreshAction.DirectX => throw System.Runtime.InteropServices.Marshal.GetExceptionForHR(unchecked((int)0x80040201), -1)!,
+                RefreshAction.Recent => Task.FromResult(new RefreshEffect(action, "Completed")),
+                _ => throw new AssertFailedException()
+            }, new Progress<RefreshProgress>(), default);
+        Assert.AreEqual("Partial", end.State);
+        Assert.IsTrue(end.Batch?.Results is [{ State: "Unverified" }, { State: "Unverified" },
+            { State: "Unverified" }, { State: "Unverified" }, { State: "Completed" }]);
+    }
+
+    [TestMethod]
+    public async Task RetryReceiptSurvivesSelectedToolsAndBatchWithoutOpeningAnotherWriter()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var ledger = System.IO.Path.Combine(root, "retry");
+            var current = Clean() with { State = "Partial", ExtrasOnly = true, Maintenance = new("Skipped", "IndependentRetry", false),
+                Steps = Enumerable.Range(0, 4).Select(i => new RefreshProgress(i, "Skipped", "IndependentRetry")).ToArray() };
+            var progress = new Progress<RefreshProgress>();
+            using (var journal = new MaintenanceJournal(ledger, current.Operation, WindowsRefresh.Action, new string('E', 64)))
+            {
+                current = WindowsRefreshPlan.Attach(current, new(true, false, true));
+                foreach (var helper in new[] { true, false })
+                {
+                    current = await WindowsRefreshPlan.RunPhaseAsync(current, helper,
+                        _ => Task.FromResult(new RepairResult("Partial", "", 0, false, "profile-private")),
+                        state => WindowsRefresh.Save(journal, state), progress, () => true, () => new(false, false), default, true);
+                }
+                Assert.ThrowsExactly<System.IO.IOException>(() => journal.RequireActiveRefresh());
+            }
+            await RefreshBatch.FinishAsync(current, new() { ExtrasOnly = true,
+                RetryActions = new HashSet<RefreshAction> { RefreshAction.SystemTemp } },
+                action => Task.FromResult(new RefreshEffect(action, "Completed")), progress, default, ledger);
+            var result = WindowsRefresh.ReadLatest(ledger)!;
+            Assert.IsTrue(result.ExtrasOnly);
+            Assert.IsTrue(result.Batch?.Results is [{ Action: RefreshAction.SystemTemp, State: "Completed" }]);
+            Assert.IsTrue(result.Followthrough?.Tools is [{ State: "Completed" }, { State: "Read", Output.Length: 0 }]);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
     private static RefreshResult Clean() => new(Guid.NewGuid(), "Completed", false, false,
         Enumerable.Range(0, 4).Select(n => new RefreshProgress(n, "Completed", "")).ToArray())
         { Maintenance = new("NotNeeded", "", false) };
