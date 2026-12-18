@@ -55,6 +55,13 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
         if (Category == "startup-error" && current.DeploymentFailure == "PreviewNotActivated" &&
             SourcesAtFailure?.DeploymentFailure is null or "PreviewNotActivated") { return false; }
 
+        // A deferred interruption from an earlier build does not describe the session
+        // that just ended. Keep it in Support without blocking a later build's startup.
+        if (Category == "previous-interrupted" && Disposition == "deferred" &&
+            ReleaseDistribution.ParseVersion(Version) is not null &&
+            ReleaseDistribution.ParseVersion(ReleaseDistribution.CurrentVersion) is not null &&
+            ReleaseDistribution.IsNewer(ReleaseDistribution.CurrentVersion, Version)) { return false; }
+
         // Pre-1.0.1 builds could propagate a missing icon group through the WPF Loaded event.
         // Keep that historical report in Support. Any recurrence on a fixed build still prompts.
         return !(Category == "app-crash" && ExceptionType == "System.IO.InvalidDataException" &&

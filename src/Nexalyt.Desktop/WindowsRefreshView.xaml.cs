@@ -308,8 +308,16 @@ public partial class WindowsRefreshView : UserControl
         _reader.SetText(RecoveryReviewText); Workspace.IsEnabled = false; DetailsOverlay.Visibility = Visibility.Visible;
         UpdateOverlayLabels(); RefreshDetails(); CloseDetailsButton.Focus();
     }
+    private async void RetryRemainingClick(object sender, RoutedEventArgs args)
+    {
+        if (_recoveryReview || !Model.CanRetry) { return; }
+        CloseDetails(sender, args);
+        await Model.RetryAsync();
+    }
     private void UpdateOverlayLabels()
     {
+        RetryRemaining.Content = WindowsRefreshViewModel.Text("Chạy lại mục chưa xong", "Retry unfinished tasks");
+        RetryRemaining.Visibility = !_recoveryReview && Model.CanRetry ? Visibility.Visible : Visibility.Collapsed;
         OverlayTitle.Text = _recoveryReview ? WindowsRefreshViewModel.Text("Phục hồi sâu bằng Windows Update", "Deep recovery through Windows Update") : Model.DetailsLabel;
         OpenRecoveryButton.Content = WindowsRefreshViewModel.Text("Mở phục hồi Windows", "Open Windows recovery");
         RecoveryRetryButton.Content = WindowsRefreshViewModel.Text("Kiểm tra lại", "Check again");
@@ -339,7 +347,7 @@ public partial class WindowsRefreshView : UserControl
             "Windows is always checked; selections apply to this run only. Policy output may identify accounts/domains; kept in this session, never saved/sent. Go back, then press Check and maintain.");
         if (Model.HasBundle)
         {
-            PlanTitle.Text = WindowsRefreshViewModel.Text("Phạm vi lượt này", "This run");
+            PlanTitle.Text = WindowsRefreshViewModel.Text("Phạm vi làm mới", "Refresh scope");
             NetworkLabel.Text = WindowsRefreshViewModel.Text("Làm mới cache DNS · giữ cấu hình mạng", "Flush DNS cache · keep network settings");
             UpdateSection.Text = WindowsRefreshViewModel.Text("Windows Update và ổ đĩa", "Windows Update and disk");
             ConnectionSection.Text = WindowsRefreshViewModel.Text("Chính sách và mạng", "Policies and network");
@@ -353,7 +361,7 @@ public partial class WindowsRefreshView : UserControl
             AutomationProperties.SetName(DumpsChoice, DumpsLabel.Text);
             OtherBinsLabel.Text = WindowsRefreshViewModel.Text("Dọn vĩnh viễn Thùng rác các ổ cố định khác · xác nhận từng ổ", "Empty other fixed drives’ Recycle Bins permanently · confirm each drive");
             AutomationProperties.SetName(OtherBinsChoice, OtherBinsLabel.Text);
-            UpdateRepairLabel.Text = WindowsRefreshViewModel.Text("Khi có lỗi tải gần đây, thử khởi động dịch vụ cần thiết, dọn cache phân phối và quét lại qua mạng", "For recent download errors, try starting required services, clear delivery cache and rescan online");
+            UpdateRepairLabel.Text = WindowsRefreshViewModel.Text("Lỗi tải hoặc cài đặt gần đây · chạy dịch vụ cần thiết và quét lại qua mạng. Chỉ dọn cache khi lỗi tải", "Recent download or install errors · start required services and rescan online. Clear cache only for download errors");
             AutomationProperties.SetName(UpdateRepairChoice, UpdateRepairLabel.Text);
             OnlineScanLabel.Text = WindowsRefreshViewModel.Text("Quét NTFS trực tuyến · Windows có thể tự sửa", "Scan NTFS online · Windows may repair errors");
             AutomationProperties.SetName(OnlineScanChoice, OnlineScanLabel.Text);
@@ -361,7 +369,7 @@ public partial class WindowsRefreshView : UserControl
             AutomationProperties.SetName(ScheduleChoice, ScheduleLabel.Text);
             TempSection.Text = WindowsRefreshViewModel.Text("Dọn dẹp", "Cleanup");
             AllTempSection.Text = WindowsRefreshViewModel.Text("Tùy chọn · không hoàn tác", "Optional · cannot be undone");
-            PlanNote.Text = WindowsRefreshViewModel.Text("DISM và SFC tự sửa khi phát hiện lỗi. Báo cáo chính sách chỉ xem trong phiên. Chọn xong, quay lại và bấm Chạy làm mới.", "DISM and SFC repair detected issues. Policy results stay in this session. Go back and select Run refresh.");
+            PlanNote.Text = WindowsRefreshViewModel.Text("Tự lưu theo tài khoản. Xác nhận mục nhạy cảm mỗi lượt. App tiếp tục các bước độc lập đủ điều kiện.", "Saved per account. Confirm sensitive actions each run. Eligible independent steps continue.");
             TempLabel.Text = WindowsRefreshViewModel.Text("Dọn Temp cũ · .tmp, .temp, .cache từ 7 ngày", "Old Temp · .tmp, .temp, .cache at least 7 days old");
             AutomationProperties.SetName(TempChoice, TempLabel.Text);
             AllTempLabel.Text = WindowsRefreshViewModel.Text("Toàn bộ Temp đủ quyền · gồm tệp mới và thư mục rỗng. Đóng ứng dụng trước.", "All Temp · includes recent files and empty folders. Close apps first.");

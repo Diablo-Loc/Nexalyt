@@ -1,5 +1,20 @@
 # Nexalyt — current progress
 
+## 1.0.6 · private release candidate · build 70
+
+The installed rc.5 (build 69) completed a default Windows Refresh on one Windows 11
+machine. DISM ScanHealth, SFC verification, component analysis, WMI verification
+and DNS flush returned zero. Windows did not request repair, component cleanup
+or a restart. Both Temp roots were scanned. No eligible files were deleted.
+Two user Temp entries or branches were inaccessible. This run did not exercise
+repair of actual corruption, optional destructive actions or a reboot.
+
+Build 70 separates skipped scan entries, exclusions and retained files in the
+results. An earlier build's deferred interruption report remains in Support
+without reopening a startup dialog. These changes have automated coverage.
+The installed run above predates these presentation fixes. Hosted CI, final
+installer qualification and public release remain separate steps.
+
 ## 1.0.4 · private stable candidate · 2026-12-13
 
 File revision 62 is held for review. Public downloads remain on 1.0.3. See

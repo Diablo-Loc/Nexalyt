@@ -17,6 +17,8 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     internal bool IsWorking => _busy;
     private bool _selectionConsumed;
     private bool _journalAvailable = true;
+    private bool _adminRefreshJournal;
+    internal bool RefreshJournalAvailable => _journalAvailable || _adminRefreshJournal;
     private Task? _active;
     private readonly List<MaintenanceHistoryEntry> _transient = [];
     private CancellationTokenSource? _scan;
@@ -154,6 +156,7 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
     }
     internal async Task LoadHistoryAsync()
     {
+        _adminRefreshJournal = false;
         try
         {
             if (RecycleDrives.Count == 0)
@@ -167,6 +170,21 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
         { _journalAvailable = false; JournalStatus = "Nhật ký không đọc/xác minh được hoặc quyền ghi chưa an toàn. Đã khóa dọn trực tiếp; không tự sửa quyền. Vẫn có thể quét và dùng công cụ Windows."; }
+        // Only the Windows refresh workflow supports an elevated interactive UI.
+        // Keep standard-account cleanup and startup guards independent.
+        if (!_journalAvailable)
+        {
+            try
+            {
+                _adminRefreshJournal = await Task.Run(() =>
+                {
+                    if (!WindowsRepair.ElevatedUi()) { return false; }
+                    _ = WindowsRefresh.ReadLatest();
+                    return true;
+                });
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { _adminRefreshJournal = false; }
+        }
         await RefreshUninstallRegistryBackupsAsync();
         Changed(nameof(JournalStatus)); Changed(nameof(HasJournalProblem)); Changed(nameof(AdvancedAvailability)); Changed(nameof(CanRecoverJournal));
         Changed(nameof(CanDeepPreview)); UninstallNotify(); ServiceNotify(); TaskNotify(); TuningNotify();

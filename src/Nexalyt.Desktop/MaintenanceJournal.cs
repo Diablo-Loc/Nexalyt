@@ -94,8 +94,13 @@ internal sealed class MaintenanceJournal : IDisposable
     // Unknown/corrupt history may contain a newer revocation. Never fall back to
     // an older grant. An active operation excludes only its own held writer
     // while its existing journal lock prevents concurrent configuration changes.
-    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadAuthorityAction(string directory, string action, MaintenanceJournal? activeJournal = null) =>
-        ReadCore(directory, action, strictAuthority: true, pendingOperation: activeJournal?.ActiveOperation(directory));
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadAuthorityAction(string directory, string action, MaintenanceJournal? activeJournal = null, bool administrative = false) =>
+        ReadCore(directory, action, strictAuthority: true, pendingOperation: activeJournal?.ActiveOperation(directory), administrative: administrative);
+    internal void RequireActiveRefresh()
+    {
+        if (_action != WindowsRefresh.Action || _sequence == 0 || ActiveOperation(DefaultRoot) == Guid.Empty)
+        { throw new IOException("RefreshJournalRequired"); }
+    }
     private Guid ActiveOperation(string directory)
     {
         if (_failed || !_file.CanWrite || !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory)),
@@ -104,10 +109,10 @@ internal sealed class MaintenanceJournal : IDisposable
     }
     // An authority must never infer a missing final record from a partially read
     // history. Verify the entire exact held file, or reject the selected receipt.
-    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadOperation(string directory, Guid operation, string action)
+    internal static IReadOnlyList<MaintenanceHistoryEntry> ReadOperation(string directory, Guid operation, string action, bool administrative = false)
     {
         if (operation == Guid.Empty || action.Length is 0 or > 80) { throw new IOException("JournalOperationRejected"); }
-        return ReadCore(directory, action, true, operation);
+        return ReadCore(directory, action, true, operation, administrative: administrative);
     }
     private static MaintenanceHistoryEntry[] ReadCore(string directory, string? action, bool records = false, Guid? selectedOperation = null, bool strictAuthority = false, Guid? pendingOperation = null, bool administrative = false, bool recoveryRecords = false)
     {

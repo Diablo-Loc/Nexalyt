@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 namespace Nexalyt.Desktop;
 
@@ -18,11 +19,105 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     private RefreshPlan _plan = new();
     private RefreshOptions _options = new();
     private Func<RefreshPlan, RefreshOptions, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>>? _bundle;
-    internal void ConfigureBundle(Func<RefreshPlan, RefreshOptions, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>> runner)
+    private string? _scopeDirectory;
+    private Func<string, bool>? _confirmScope;
+    private bool _scopeError;
+    private bool _confirming;
+    private RefreshRetry? _retry;
+    internal bool CanRetry => !IsBusy && !_restored && _retry is not null && !VerifyAfterRestart && !RecoverySuggested;
+    private bool RetryPassed => _result is { State: "Partial", ExtrasOnly: true, BatchJournalFailed: false, RestartRequired: false } &&
+        (_result.Batch?.Results.Count > 0 || _result.Followthrough?.Tools.Count > 0) &&
+        (_result.Batch?.Results.All(r => r.Passed || r.KeptOnly) ?? true) &&
+        (_result.Followthrough?.Tools.All(t => t.State is "Read" or "Completed") ?? true);
+    private sealed record SavedScope(int Schema, RefreshPlan Plan, RefreshOptions Options);
+    private static readonly JsonSerializerOptions ScopeJson = new()
+    {
+        RespectRequiredConstructorParameters = true,
+        UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow
+    };
+    internal void ConfigureBundle(Func<RefreshPlan, RefreshOptions, IProgress<RefreshProgress>, CancellationToken, Task<RefreshResult>> runner,
+        string? scopeDirectory = null, Func<string, bool>? confirmScope = null)
     {
         _bundle = runner;
+        _scopeDirectory = scopeDirectory;
+        _confirmScope = confirmScope;
         _plan = new(Network: true);
-        PlanChanged();
+        _options = new();
+        SyncScope(save: false);
+        PlanChanged(save: false);
+    }
+
+    // Preferences contain only selections. No tool output, receipts or authorization.
+    private void SyncScope(bool save)
+    {
+        if (_scopeDirectory is not { } directory) { return; }
+        try
+        {
+            var path = Path.Combine(directory, "refresh-scope-v1.json");
+            LiveChartPreferences.RejectRedirectedPath(path);
+            _scopeError = false;
+            if (!save)
+            {
+                using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (input.Length is <= 0 or > 4096) { throw new InvalidDataException(); }
+                var saved = JsonSerializer.Deserialize<SavedScope>(input, ScopeJson);
+                if (saved is not { Schema: 1, Plan: { } plan, Options: { } options } ||
+                    options.AllTemp && !options.Temp || options.Volume && options.OnlineScan ||
+                    options.Schedule && !options.OnlineScan) { throw new InvalidDataException(); }
+                (_plan, _options) = (plan, options);
+                return;
+            }
+            Directory.CreateDirectory(directory);
+            var pending = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var owned = false;
+            try
+            {
+                using (var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    owned = true;
+                    JsonSerializer.Serialize(output, new SavedScope(1, _plan, _options), ScopeJson);
+                }
+                LiveChartPreferences.RejectRedirectedPath(path);
+                File.Move(pending, path, true);
+                owned = false;
+            }
+            finally
+            {
+                if (owned) { LiveChartPreferences.RejectRedirectedPath(pending); File.Delete(pending); }
+            }
+        }
+        catch (Exception e) when (!save && e is FileNotFoundException or DirectoryNotFoundException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or System.Security.SecurityException)
+        { _scopeError = true; }
+    }
+
+    private bool ConfirmScope()
+    {
+        if (_scopeDirectory is null) { return true; }
+        var plan = _plan;
+        var options = _options;
+        var generation = Generation;
+        var choices = options.Actions().Where(a => a is not (RefreshAction.Account or RefreshAction.SystemTemp or RefreshAction.Volume))
+            .Select(RefreshEffect.Label).ToList();
+        if (options.UpdateRepair) { choices.Add(Text("Lỗi tải hoặc cài đặt · có thể khởi chạy dịch vụ và quét qua mạng", "Download or install errors · may start services and rescan online")); }
+        if (options.AllTemp) { choices.Insert(0, Text("Toàn bộ Temp tài khoản và Windows, kể cả tệp mới", "All account and Windows Temp, including new files")); }
+        if (plan.Store) { choices.Add(Text("Đặt lại cache Store", "Reset Store cache")); }
+        if (choices.Count == 0) { return true; }
+        var warning = Text("Xác nhận các mục tùy chọn cho lượt này", "Confirm optional actions for this run") +
+            "\n\n• " + string.Join("\n• ", choices) + "\n\n" +
+            Text("Có thể xóa vĩnh viễn dữ liệu hoặc thay đổi hệ thống. Đóng ứng dụng khác trước khi chạy.",
+                "May permanently remove data or change the system. Close other apps before running.");
+        if (options.Ip || options.Winsock)
+        {
+            warning += Text("\nCó thể mất cấu hình IP, ngắt VPN hoặc cần khởi động lại.", "\nIP settings may be lost, VPN disconnected or a restart required.");
+        }
+        _confirming = true;
+        try
+        {
+            return _confirmScope?.Invoke(warning) == true && generation == Generation && CanChoosePlan &&
+                plan == _plan && options == _options;
+        }
+        finally { _confirming = false; }
     }
     public bool HasBundle => _bundle is not null;
     private string? _local;
@@ -34,7 +129,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     internal bool Repairing => IsBusy && ActiveStep?.Task is WindowsRepairTask.RestoreHealth or WindowsRepairTask.RepairFiles;
     internal bool StopPending => _stop?.IsCancellationRequested == true;
     internal bool VerifiedFinish => !IsBusy && !_timedOut && _blocked is null && _failure is null &&
-        _result is { State: "Completed", RestartRequired: false, BatchJournalFailed: false } &&
+        (_result is { State: "Completed", RestartRequired: false, BatchJournalFailed: false, Repository: null or { ExitCode: 0 } } || RetryPassed) &&
         (!_showExtra || _extra.State == "Completed");
     internal bool HasOutcome => _result is not null || _blocked is not null || _failure is not null;
 
@@ -42,6 +137,78 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     {
         _showExtra = enabled;
         _extra.Update("Waiting", "", null);
+    }
+    private bool Stopped => _result?.State == "Cancelled" || _result?.Followthrough?.Reason == "Cancelled" ||
+        _result?.Batch?.Results.Any(r => r.State == "Cancelled") == true;
+
+    private string IndependentOutcome
+    {
+        get
+        {
+            var done = (_result?.Batch?.Results.Count(r => r.Passed || r.KeptOnly) ?? 0) +
+                (_result?.Followthrough?.Tools.Count(t => t.State is "Completed" or "Read") ?? 0);
+            return done > 0 ? Text($"Đã xong {done} mục khác · ", $"{done} other tasks finished · ") : "";
+        }
+    }
+    private string PartialHeadline()
+    {
+        if (_result is not { Maintenance.State: "Verified" or "NotNeeded", BatchJournalFailed: false } result ||
+            result.Steps.Count(s => s.Step is 1 or 2 && s.State == "Completed") != 2 ||
+            result.Followthrough is { WindowsState: not "Completed" })
+        { return Text("Hoàn tất một phần", "Partially completed"); }
+        var effects = result.Batch?.Results ?? [];
+        var tools = result.Followthrough?.Tools ?? [];
+        if (effects.Any(r => r.State is "Failed" or "RecoveryRequired") || tools.Any(t => t.State == "Failed"))
+        { return Text("Windows đạt · công cụ lỗi", "Windows passed · tool failed"); }
+        if (effects.Any(r => r.KeptOnly || r.State == "Skipped") && effects.All(r => r.Passed || r.KeptOnly || r.State == "Skipped") &&
+            tools.All(t => t.State is "Read" or "Completed"))
+        { return Text("Hoàn tất, có mục bỏ qua", "Finished with skips"); }
+        return Text("Windows đạt · cần xem thêm", "Windows passed · review extras");
+    }
+
+    private string ExtraIssues()
+    {
+        var issues = new List<string>();
+        foreach (var t in _result?.Followthrough?.Tools ?? [])
+        {
+            if (t.State is "Read" or "Completed") { continue; }
+            var name = t.Task switch { WindowsRepairTask.FlushDns => "DNS", WindowsRepairTask.ResetStoreCache => "Store", _ => "GPResult" };
+            issues.Add(name + " " + (t.State switch
+            {
+                "Failed" => Text("lỗi", "failed"),
+                "Skipped" => Text("bỏ qua", "skipped"),
+                "NeedsCheck" => Text("cần thử lại", "retest"),
+                _ => Text("chưa xác minh", "unverified")
+            }));
+        }
+        var results = _result?.Batch?.Results ?? [];
+        foreach (var r in results.Where(r => !r.Passed && !r.KeptOnly).OrderByDescending(r => r.State is "Failed" or "RecoveryRequired"))
+        {
+            issues.Add(RefreshEffect.Label(r.Action) + " " + (r.State switch
+            {
+                "Failed" => Text("lỗi", "failed"),
+                "Blocked" => Text("chưa chạy", "blocked"),
+                "Skipped" => Text("bỏ qua", "skipped"),
+                "Cancelled" => Text("đã dừng", "stopped"),
+                _ => Text("cần xem", "review")
+            }));
+        }
+        if (issues.Count == 1 && results.FirstOrDefault(r => r.State == "Blocked") is { Reason.Length: > 0 and <= 65 } blocked)
+        { return blocked.Reason; }
+        if (issues.Count == 0 && results.Any(r => r.KeptOnly))
+        {
+            var kept = results.Where(r => r.KeptOnly).ToArray();
+            var denied = kept.Sum(r => r.TempCounts?.Denied ?? 0);
+            var locked = kept.Sum(r => r.TempCounts?.Locked ?? 0);
+            if (denied > 0)
+            {
+                var name = kept.Length == 1 ? RefreshEffect.Label(kept[0].Action) + " · " : "";
+                return name + Text($"Thiếu quyền ở {denied:N0} mục/nhánh", $"Access denied for {denied:N0} entries/branches");
+            }
+            if (locked > 0) { return Text($"Đang dùng · giữ {locked:N0} mục", $"In use · kept {locked:N0} items"); }
+            return Text("Có mục được bảo vệ hoặc bị bỏ qua", "Protected or skipped items");
+        }
+        return string.Join(" · ", issues.Take(2)) + (issues.Count > 2 ? $" (+{issues.Count - 2})" : "");
     }
     private void CompleteExtras()
     {
@@ -56,8 +223,9 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         var verified = _result?.BatchJournalFailed == false &&
             (batch is null || batch.Results.All(r => r.State is "Completed" or "NotNeeded")) &&
             (follow is null || follow.Tools.All(r => r.State is "Completed" or "Read"));
-        var state = _result?.State == "Cancelled" ? "Cancelled" : verified ? "Completed" : "Partial";
-        _extra.Update(state, batch is not null ? "BatchFinished" : "ToolsFinished", null);
+        var state = Stopped ? "Cancelled" : verified ? "Completed" : "Partial";
+        var issues = ExtraIssues();
+        _extra.Update(state, issues.Length > 0 ? "Extras: " + issues : batch is not null ? "BatchFinished" : "ToolsFinished", null);
     }
     public double? ToolPercent { get; private set; }
     public string ProgressLabel => ToolPercent is double value ? $"{value:0.#}%" : "";
@@ -97,15 +265,22 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     // Only a run blocked before any servicing can retry the full plan.
     private bool BlockedBeforeStart => _result is { RestartRequired: true, RepairAttempted: false, VerificationOnly: false,
         Maintenance: { Attempted: false, State: "Skipped" }, Steps: [{ State: "RestartRequired" }, { State: "Skipped" }, { State: "Skipped" }, { State: "Skipped" }] };
+    internal static bool NewBoot(DateTimeOffset? saved, DateTimeOffset now, long uptimeMs) =>
+        saved is { } at && at > DateTimeOffset.UnixEpoch && now > at && uptimeMs >= 0 &&
+        (now - at).TotalMilliseconds > uptimeMs + 60000;
+    private bool BootObserved => _result is { RestartRequired: true } &&
+        NewBoot(_result.RecordedAt, DateTimeOffset.UtcNow, Environment.TickCount64);
     private bool VerifyAfterRestart => _result?.RestartRequired == true && !BlockedBeforeStart;
     public bool ShowTempShortcut => HasBundle && CanChoosePlan;
     public string TempShortcutLabel => Local("Dọn toàn bộ Temp, kể cả tệp mới", "All Temp, including recent files");
-    public string TempShortcutWarning => Local("Chỉ lượt này, xóa vĩnh viễn Temp tài khoản và Windows đủ điều kiện. Hãy đóng ứng dụng khác trước.",
+    public string TempShortcutWarning => Local("Xóa vĩnh viễn Temp tài khoản và Windows đủ điều kiện. Hãy đóng ứng dụng khác trước.",
         "Permanently delete eligible Temp files of all types and empty subfolders. Close other apps first.");
     public bool CanChoosePlan => !IsBusy && !VerifyAfterRestart && !RecoverySuggested;
     public string PlanLabel => HasBundle ? Local("Phạm vi", "Scope") + $" · {1 + _plan.Tasks.Length + _options.Actions().Count()}" : _plan.Mask == 0 ? Local("Phạm vi · Windows", "Scope · Windows") : Local("Phạm vi · Windows + ", "Scope · Windows + ") + _plan.Tasks.Length.ToString(System.Globalization.CultureInfo.CurrentCulture);
-    private void PlanChanged()
+    private void PlanChanged(bool save = true)
     {
+        if (save) { _retry = null; }
+        if (save) { SyncScope(save: true); }
         if (!IsBusy && _result is null)
         {
             PrepareExtras(HasBundle && (_plan.Mask != 0 || _options.Actions().Any()));
@@ -176,17 +351,44 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     public string DetailsLabel => Local("Chi tiết", "Details");
     public string CloseLabel => Local("Quay lại", "Back");
     public string ButtonLabel => IsBusy ? Text("Đang thực hiện…", "Working…") :
+        BlockedBeforeStart && BootObserved ? Text("Chạy làm mới", "Run refresh") :
         BlockedBeforeStart ? Text("Chạy lại sau khi khởi động", "Retry after restart") :
         VerifyAfterRestart ? Text("Kiểm tra sau khởi động lại", "Check after restart") :
         RecoverySuggested ? Text("Xem phục hồi sâu", "Review deep recovery") : HasBundle ? Text("Chạy làm mới", "Run refresh") : Text("Kiểm tra và bảo trì", "Check and maintain");
     public string Elapsed => _elapsed.Elapsed.TotalSeconds > 0 ? _elapsed.Elapsed.ToString(_elapsed.Elapsed.TotalHours >= 1 ? @"h\:mm\:ss" : @"mm\:ss", System.Globalization.CultureInfo.InvariantCulture) : "—";
     public string Symbol => IsBusy ? "···" : VerifiedFinish ? "✓" : _result is not null || _failure is not null || _blocked is not null ? "!" : "↻";
+    private string? FailureHint => _failure switch
+    {
+        null => null,
+        var value when value.Contains("WindowsRefreshRequiresStandardUI", StringComparison.Ordinal) =>
+            Text("Mở Nexalyt bằng lối tắt thường. App sẽ xin quyền quản trị khi chạy.", "Open Nexalyt normally. It requests elevation when needed."),
+        var value when value.Contains("AdminSessionClosed", StringComparison.Ordinal) =>
+            Text("Phiên quản trị đã đóng. Bấm Chạy làm mới để kết nối lại.", "Administrator session closed. Run refresh to reconnect."),
+        var value when value.Contains("WindowsRefreshConnectionTimeout", StringComparison.Ordinal) =>
+            Text("Quá hạn kết nối quản trị. Chưa gửi lệnh. Kiểm tra hộp thoại Windows rồi thử lại.", "Administrator connection timed out before submission. Check the Windows prompt and retry."),
+        var value when value.Contains("Journal", StringComparison.OrdinalIgnoreCase) =>
+            Text("Không xác minh được nhật ký. Xem Lịch sử trước khi chạy lại.", "Journal unavailable. Review history before retrying."),
+        var value when value.Contains("Program Files", StringComparison.Ordinal) =>
+            Text("Mở bản Nexalyt đã cài trong Program Files để chạy bảo trì.", "Open the installed Nexalyt in Program Files for maintenance."),
+        _ => Text("Mở Chi tiết để xem nguyên nhân. Không tự chạy lại.", "Open Details for the failure reason. No automatic retry.")
+    };
+
     public string Headline => _blocked is not null ? UiText.Translate(_blocked) : (_failure is not null ? Text("Chưa xác minh được kết quả", "Result could not be verified") :
-        IsBusy ? _stop?.IsCancellationRequested == true ? CurrentHeadline() : _local is not null ? Text("Đang xử lý", "Working") : CurrentHeadline() : BlockedBeforeStart ? Text("Windows đang chờ khởi động lại", "Windows restart pending") : _result is { RestartRequired: true } ? Text("Cần khởi động lại để xác minh", "Restart needed to verify") : _result is { Maintenance: not null, State: "Completed" } ? Text("Hoàn tất bảo trì Windows", "Windows maintenance completed") : _result?.State switch
+        IsBusy ? _stop?.IsCancellationRequested == true ? CurrentHeadline() : _local is not null ? Text("Đang xử lý", "Working") : CurrentHeadline() : BootObserved ? Text("Đã khởi động lại · cần kiểm tra", "Restart detected · check again") :
+        BlockedBeforeStart ? Text("Windows đang chờ khởi động lại", "Windows restart pending") : _result is { RestartRequired: true } ? Text("Cần khởi động lại để xác minh", "Restart needed to verify") :
+        Stopped ? Text("Đã dừng lượt này", "This run was stopped") :
+        _result is { ExtrasOnly: true } ? RetryPassed ? Text("Đã xong các mục thử lại", "Retried tasks completed") :
+            Text("Đã thử lại · xem chi tiết", "Retry finished · review details") :
+        _result?.Repository?.Inconsistent == true ? Text("Cần kiểm tra kho WMI", "Review the WMI repository") :
+        _result is { State: "Completed", Repository.ExitCode: not 0 } ? Text("DISM và SFC đạt · xem WMI", "DISM and SFC passed · review WMI") :
+        _result is { UnparsedCheck: not null } ? Text("Cần xem kết quả Windows", "Review Windows results") :
+        _result is { Maintenance.Detail: "Servicing status unavailable." } ? Text("Chưa đọc được trạng thái bảo trì", "Servicing status unavailable") :
+        _result is { Maintenance.State: "Blocked" } ? Text("Windows đang bận", "Windows is busy") :
+        _result is { Maintenance: not null, State: "Completed" } ? Text("Hoàn tất bảo trì Windows", "Windows maintenance completed") : _result?.State switch
         {
             "Completed" => _result.VerificationOnly ? Text("Kiểm tra lại đã đạt", "Verification passed") : _result.RepairAttempted ? Text("Đã sửa và xác minh", "Repaired and verified") : Text("Chưa phát hiện lỗi hệ thống", "No system corruption detected"),
             "Cancelled" => Text("Đã dừng lượt này", "This run was stopped"),
-            "Partial" => Text("Hoàn tất một phần", "Partially completed"),
+            "Partial" => Stopped ? Text("Đã dừng lượt này", "This run was stopped") : PartialHeadline(),
             "Failed" => Text("Chưa hoàn tất sửa chữa", "Repair did not complete"),
             "Pending" => Text("Lượt trước chưa có kết quả cuối", "Previous run has no final result"),
             "Running" => Text("Lượt trước chưa có kết quả cuối", "Previous run has no final result"),
@@ -197,12 +399,20 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         IsBusy && _elapsed.Elapsed - _lastSignal >= TimeSpan.FromMinutes(2) ? Text("Chưa có tiến độ mới. Có thể dừng sau bước đang chạy.", "No recent progress. You can stop after this step.") :
         !IsBusy && _timedOut ? Text("Đã hết 90 phút. Xem kết quả từng bước.", "90-minute limit reached. Review each step.") :
         IsBusy && ActiveTool.Length > 0 ? ActiveTool : IsBusy ? Text("Tiến trình được cập nhật ở mục Hoạt động.", "Follow the current step in Activity.") :
-        _failure is not null ? Text("Mở Chi tiết để xem nguyên nhân. Không tự chạy lại.", "Open Details for the failure reason. No automatic retry.") :
-        BlockedBeforeStart ? Text("Chưa chạy sửa chữa. Khởi động lại rồi bấm để chạy đầy đủ.", "Repair has not started. Restart, then press to run maintenance.") :
+        FailureHint is { } hint ? hint :
+        _result is { Repository.ExitCode: not 0 } ? RefreshEvidence.Repository(_result.Repository.ExitCode) :
+        _result is { ExtrasOnly: true, RestartRequired: false } ? Text("Chỉ thử lại mục đã chọn. Xem Chi tiết.", "Selected retry only. See Details.") :
+        BootObserved ? Text("Bấm để kiểm tra trạng thái Windows hiện tại.", "Check the current Windows state.") :
+        BlockedBeforeStart ? IndependentOutcome + Text("Khởi động lại để chạy DISM và SFC.", "Restart to run DISM and SFC.") :
         _result is { RestartRequired: true } ? Text("Lưu công việc rồi khởi động lại. Lượt sau chỉ kiểm tra Windows, không chạy lại mạng/Store.", "Save work and restart. The next run only verifies Windows; it does not repeat network/Store tools.") :
         _result?.BatchJournalFailed == true ? Text("Chưa xác minh được nhật ký dọn dẹp. Xem Chi tiết.", "Cleanup journal unverified. See Details.") :
-        !IsBusy && HasBundle && CanChoosePlan && AllTemp ? TempShortcutWarning :
-        _result?.Batch is { } batch && !_restored ? batch.Summary + Text(" · Xem Chi tiết", " · See Details") :
+        !IsBusy && _scopeError ? Text("Không thể đọc hoặc lưu Phạm vi. Kiểm tra các ô trước khi chạy.", "Scope could not be loaded or saved. Check selections before running.") :
+        _result?.UnparsedCheck is { } check && !_restored ? UnknownCheckHint(check) :
+        _result is { Maintenance.Detail: "Servicing status unavailable." } && !_restored ? IndependentOutcome + Text("Kiểm tra quyền truy cập rồi thử lại.", "Check access and retry.") :
+        _result is { Maintenance.State: "Blocked" } && !_restored ? IndependentOutcome + Text("Chạy lại khi Windows cài đặt xong. Xem Chi tiết.", "Retry when Windows finishes installing. See Details.") :
+        _result is null && !IsBusy && HasBundle && CanChoosePlan && AllTemp ? TempShortcutWarning :
+        !_restored && !Stopped && ActionHint() is { } next ? next :
+        _result?.Batch is { } batch && !_restored ? (batch.Results.Any(r => r.IsFileGroup) ? batch.FilesSummary : batch.Summary) + Text(" · Xem Chi tiết", " · See Details") :
         HasBundle && !RecoverySuggested && !_restored && _result is null ? Text("Bấm để sửa và dọn theo phạm vi trên. Không hoàn tác.", "Run repair and cleanup for this scope. No undo.") :
         _result?.Followthrough is { } follow && !_restored ? FollowthroughSummary(follow) :
         _result?.Maintenance is { } maintenance && !_restored ? MaintenanceSummary(maintenance) :
@@ -213,6 +423,49 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
             Text("Kết quả lượt trước đã lưu. Bấm để kiểm tra mới.", "Saved result from the previous run. Press to check again.") :
         _plan.Mask != 0 ? Text("Cho phép bảo trì Windows và các mục đã chọn. Xem Phạm vi trước khi chạy. Không có hoàn tác.", "Allow Windows maintenance and selected tools. Review Scope before running. No undo.") :
         _compact ? Text("Có thể tải tệp, bỏ thành phần cũ. Không hoàn tác.", "May download files and remove old components. No undo.") : Text("Bấm để cho phép sửa và dọn thành phần cũ đủ điều kiện. Có thể tải tệp từ Windows; Nexalyt không có hoàn tác.", "Press to allow repair and eligible old-component cleanup. Windows may download files; Nexalyt has no undo.");
+    private string? ActionHint()
+    {
+        if (_result is not { } result) { return null; }
+        var step = result.Steps.FirstOrDefault(s => s.State is "Failed" or "Unverified" && s.Task is not null ||
+            s is { Step: 3, State: "Partial", Task: not null } && s.Detail.Contains(" Exit=", StringComparison.Ordinal));
+        if (step is not null)
+        {
+            var name = step.Task is WindowsRepairTask.VerifyFiles or WindowsRepairTask.RepairFiles ? "SFC" : "DISM";
+            var message = Steps[step.Step].Description;
+            var exit = step.Detail.LastIndexOf(" Exit=", StringComparison.Ordinal);
+            var code = exit >= 0 ? step.Detail[exit..] :
+                step.Detail.StartsWith("HRESULT ", StringComparison.Ordinal) || step.Detail.StartsWith("Win32 ", StringComparison.Ordinal)
+                    ? " · " + step.Detail : "";
+            return IndependentOutcome + name + " · " + message + code;
+        }
+        var tool = result.Followthrough?.Tools.FirstOrDefault(t => t.State is "Failed" or "Unverified");
+        if (tool is not null)
+        {
+            var name = tool.Task switch { WindowsRepairTask.FlushDns => "DNS", WindowsRepairTask.ResetStoreCache => "Store", _ => "GPResult" };
+            var code = FailureCode(tool);
+            return name + (code.Length > 0 ? code : tool.ExitCode is int exit ? $" · Exit={exit}" : Text(" · Thiếu mã kết thúc", " · No exit code")) +
+                Text(" · Xem Chi tiết", " · See Details");
+        }
+        var failed = result.Batch?.Results.FirstOrDefault(r => r.State is "Failed" or "Unverified" or "RecoveryRequired");
+        if (failed is not null)
+        {
+            return RefreshEffect.Label(failed.Action) + (failed.ExitCode is int exit ? $" · Exit={exit}" : "") +
+                Text(" · Xem Chi tiết trước khi thử lại", " · See Details before retrying");
+        }
+        return null;
+    }
+
+    private static string UnknownCheckHint(WindowsRepairTask check)
+    {
+        var name = check switch
+        {
+            WindowsRepairTask.VerifyFiles => "SFC",
+            WindowsRepairTask.ScanHealth => "DISM /ScanHealth",
+            _ => "DISM /AnalyzeComponentStore"
+        };
+        return Text($"{name} trả mã 0, chưa đọc được kết luận. Xem Chi tiết.", $"{name} exited with code 0. Review its output in Details.");
+    }
+
     private static string FollowthroughSummary(RefreshFollowthrough value) => value.Tools.Any(tool => tool.State == "NeedsCheck") ?
         Text("Windows đã kiểm tra; cần thử lại Store để xác minh. Xem Chi tiết.", "Windows checked; retest Store to verify. See Details.") :
         value.Tools.All(tool => tool.State is "Completed" or "Read") ? Text("Các bước đã chọn đã kết thúc. DNS cần thử lại website; chính sách chưa được đánh giá là đúng hay lỗi.", "Selected steps finished. Retest the website for DNS; policies have not been judged healthy or faulty.") :
@@ -237,6 +490,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     internal void RefreshLanguage()
     {
         _language = UiText.Instance.Language;
+        if (!IsBusy && _result is not null) { CompleteExtras(); }
         foreach (var row in DisplaySteps) { row.RefreshLanguage(); }
         Notify();
     }
@@ -282,20 +536,37 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     }
     internal Task RunAsync() => RunSelectedAsync(null);
     internal Task RunSourceAsync(RepairSourceChoice source) { WindowsRepairSource.ValidateChoice(source); return RunSelectedAsync(source); }
-    private async Task RunSelectedAsync(RepairSourceChoice? source)
+    internal async Task RetryAsync()
     {
-        if (IsBusy || source is null && RecoverySuggested || source is not null && !CanChooseSource) { return; }
+        if (!CanRetry || _confirming || _retry is not { } retry || _confirmScope is null) { return; }
+        var generation = Generation;
+        var prompt = Text("Chạy lại các mục sau?", "Retry these tasks?") + "\n\n" + retry.Summary() +
+            Text("\n\nChỉ thực hiện phạm vi trên. Có thể xóa vĩnh viễn hoặc thay đổi hệ thống.", "\n\nOnly these tasks run. Changes or deletion can be permanent.");
+        if (retry.Options.Actions().Any(a => a is RefreshAction.Winsock or RefreshAction.Ip))
+        { prompt += Text("\nCó thể mất IP tĩnh, ngắt VPN hoặc cần khởi động lại.", "\nMay lose static IP, disconnect VPN or require a restart."); }
+        _confirming = true;
+        try { if (!_confirmScope(prompt)) { return; } }
+        finally { _confirming = false; }
+        if (CanRetry && ReferenceEquals(_retry, retry) && Generation == generation) { await RunSelectedAsync(null, retry); }
+    }
+    private async Task RunSelectedAsync(RepairSourceChoice? source, RefreshRetry? retry = null)
+    {
+        if (_confirming || IsBusy || source is null && RecoverySuggested || source is not null && !CanChooseSource) { return; }
         var verification = source is null && VerifyAfterRestart;
+        if (retry is null && source is null && !verification && HasBundle && !ConfirmScope()) { return; }
         Generation++;
         _blocked = _blockReason(); _failure = null;
         if (_blocked is not null) { Notify(); return; }
         if (verification && _verify is null) { _failure = "WindowsRefreshVerificationUnavailable"; Notify(); return; }
         _verificationMode = verification;
-        PrepareExtras(HasBundle && !verification && source is null && (_plan.Mask != 0 || _options.Actions().Any()));
+        var options = retry?.Options ?? _options;
+        var selected = retry?.Plan ?? _plan;
+        _retry = null;
+        PrepareExtras(HasBundle && !verification && source is null && (selected.Mask != 0 || options.Actions().Any()));
         _result = null; _restored = false; _hasContext = false; _latest.Clear();
         foreach (var step in Steps) { step.Update("Waiting", "", null); }
-        bool optionsExpanded = _options.AllTemp || source is not null;
-        _forecast.Begin(_previous, _duration, _plan, _options, HasBundle && !verification && source is null);
+        bool optionsExpanded = options.AllTemp || source is not null || retry is not null;
+        _forecast.Begin(_previous, _duration, selected, options, HasBundle && !verification && source is null && retry is null);
         IsBusy = true; _elapsed.Restart(); _lastSignal = TimeSpan.Zero; _timedOut = false;
         _stop = new();
         // The deadline applies even while minimized. Never kill a running Windows tool.
@@ -311,16 +582,20 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
                 if (context is null || ReferenceEquals(context, SynchronizationContext.Current)) { if (IsBusy && Generation == generation) { Apply(item); } }
                 else { context.Post(_ => { if (IsBusy && Generation == generation) { Apply(item); } }, null); }
             });
-            var options = _options;
-            _options = new();
-            var selected = _plan; // Immutable for this run; edits are blocked until the complete sequence drains.
-            _plan = new(Network: HasBundle); PlanChanged(); // Consume even when a runner throws synchronously before returning a Task.
+            if (_scopeDirectory is null && retry is null)
+            {
+                _options = new();
+                _plan = new(Network: HasBundle);
+                PlanChanged(save: false);
+            }
             var work = source is not null ? _sourceRun!(source, progress, _stop.Token) : verification ? _verify!(progress, _stop.Token) :
                 _bundle is not null ? _bundle(selected, options, progress, _stop.Token) :
                 _plannedRun is not null ? _plannedRun(selected, progress, _stop.Token) : selected.Mask == 0 ? _run(progress, _stop.Token) :
                 throw new InvalidOperationException("RefreshPlanRunnerUnavailable"); ActiveTask = work;
             var result = await work;
             _result = result;
+            if (source is null && !verification && HasBundle && !_stop.IsCancellationRequested)
+            { _retry = RefreshRetry.Create(result, selected, options); }
             _latest.Clear();
             foreach (var item in result.Steps) { Apply(item); }
             _hasContext = !string.IsNullOrWhiteSpace(ReadContext());
@@ -346,6 +621,13 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
     private void Apply(RefreshProgress progress)
     {
         if (progress.Step is < 0 or > 3) { return; }
+        if (progress.State == "Running" && progress.Detail is "WorkerActive" or "WorkerWaiting")
+        {
+            if (progress.Detail == "WorkerActive") { _lastSignal = _elapsed.Elapsed; }
+            Steps[progress.Step].Update(progress.State, progress.Detail, progress.Task, ToolPercent);
+            Changed(nameof(Headline)); Changed(nameof(Caption)); Changed(nameof(Activity));
+            return;
+        }
         _lastSignal = _elapsed.Elapsed;
         _local = progress.LocalPhase ? progress.Detail : null;
         ToolPercent = progress.State == "Running" && progress.ToolPercent is >= 0 and <= 100 ? progress.ToolPercent : null;
@@ -358,7 +640,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         if (progress.LocalPhase || HasBundle && progress.Task is (WindowsRepairTask.FlushDns or WindowsRepairTask.ResetStoreCache or WindowsRepairTask.UserPolicyReport))
         {
             _showExtra = true;
-            _extra.Update(progress.State, progress.LocalPhase ? "LocalMaintenance" : progress.Detail, progress.Task, ToolPercent);
+            _extra.Update(progress.State, progress.LocalPhase ? "Progress: " + progress.Detail : progress.Detail, progress.Task, ToolPercent);
             Changed(nameof(ActiveTool)); Changed(nameof(Activity)); Changed(nameof(Headline)); Changed(nameof(Caption));
             Changed(nameof(ToolPercent)); Changed(nameof(ProgressLabel)); return;
         }
@@ -379,24 +661,47 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
                 $"DISM/SFC · Passed {passed}/2 groups · Affected {affected} · Repaired and verified {repaired} · Outstanding {2 - passed}") + "\n\n";
         }
     }
-    internal string Details => IntegritySummary + (_result?.Batch is { } batch ? batch.Summary + "\n" +
-        string.Join("\n", batch.Results.Select(r => r.Describe())) + "\n\n" : "") + FollowthroughDetails + (_result?.Maintenance is { } maintenance ? MaintenanceSummary(maintenance) + "\n" + maintenance.State + "\n" + maintenance.Detail + "\n\n" : "") + (_result?.State == "Completed" ? Text("Thành phần và tệp Windows đã qua kiểm tra trong phạm vi lượt này. Độ mượt của máy cần đối chiếu thao tác thực tế.",
+    internal string Details => (CanRetry ? Text("Thử lại · ", "Retry · ") + _retry!.Summary() + "\n" : "") +
+        (_result?.Repository is { } repo ? RefreshEvidence.Repository(repo.ExitCode) + "\n" : "") +
+        (_result?.ExtrasOnly == true ? Text("Chỉ chạy lại các mục đã chọn. Không quét lại Windows.", "Selected tasks only. Windows checks did not repeat.") + "\n" : "") +
+        (_result?.UnparsedCheck is { } check ? UnknownCheckHint(check) + "\n" : "") + IntegritySummary + FollowthroughDetails + (_result?.Batch is { } batch ? batch.Summary + "\n" +
+        string.Join("\n", batch.Results.OrderBy(r => r.Passed).Select(r => r.Describe())) + "\n\n" : "") + (_result?.Maintenance is { } maintenance ? MaintenanceSummary(maintenance) + "\n" + maintenance.State + "\n" + maintenance.Detail + "\n\n" : "") + (_result?.State == "Completed" ? Text("Thành phần và tệp Windows đã qua kiểm tra trong phạm vi lượt này. Độ mượt của máy cần đối chiếu thao tác thực tế.",
         "Windows components and protected files passed this run's checks. Responsiveness still needs to be assessed with the actual task.") + "\n\n" : "") + string.Join("\n\n", _latest.Select(item => $"{Steps[item.Step].Title}\n{item.State}\n{item.Detail}")) +
         (_blocked is null ? "" : "\n" + _blocked) + (_failure is null ? "" : "\n" + _failure) + ContextDetails;
     private string FollowthroughDetails => _result?.Followthrough is not { } follow ? "" :
         Text("Windows · ", "Windows · ") + follow.WindowsState + "\n" + FollowthroughReason(follow.Reason) + "\n" + string.Join("\n\n", follow.Tools.Select(tool =>
             UiText.Translate(WindowsOptionalRepairs.Choices.Single(choice => choice.Task == tool.Task).Name) + " · " + ExtraState(tool.State) +
+            (tool is { State: "Unverified", ExitCode: null, FailureHResult: null } ? Text(" · Không có mã kết thúc được xác nhận", " · No confirmed exit code") : "") +
+            FailureCode(tool) +
             (tool.ExitCode is { } exit ? " · Exit=" + exit.ToString(System.Globalization.CultureInfo.InvariantCulture) : "") +
             "\n" + UiText.Translate(WindowsOptionalRepairs.Choices.Single(choice => choice.Task == tool.Task).Description) +
             (tool.Output.Length == 0 ? "" : "\n" + tool.Output) +
             (tool.Truncated ? "\n" + Text("Báo cáo đã rút gọn: chỉ hiện 8.000 ký tự đầu.", "Report truncated: only the first 8,000 characters are shown.") : ""))) + "\n\n";
+    private static string FailureCode(RefreshExtra tool)
+    {
+        if (tool.FailureHResult is not int hr) { return ""; }
+        if (hr == new TimeoutException().HResult) { return Text(" · Hết thời gian chờ, kiểm tra trước khi chạy lại", " · Timed out, check before retrying"); }
+        var reason = (tool.Win32Error ?? hr) switch
+        {
+            2 or 3 or unchecked((int)0x80070002) or unchecked((int)0x80070003) => Text("Không tìm thấy tệp hoặc đường dẫn", "File or path not found"),
+            5 or unchecked((int)0x80070005) => Text("Windows từ chối truy cập", "Access denied"),
+            32 or unchecked((int)0x80070020) => Text("Tệp đang được sử dụng", "File in use"),
+            740 => Text("Công cụ yêu cầu quyền cao hơn", "Elevation required"),
+            1223 => Text("Thao tác đã bị hủy", "Operation cancelled"),
+            _ => ""
+        };
+        return (reason.Length == 0 ? "" : " · " + reason) +
+            (tool.Win32Error is int code ? $" · Win32 {code}" : $" · HRESULT 0x{hr:X8}");
+    }
     private static string ExtraState(string state) => state switch
     { "Completed" => Text("Đã làm mới cache; cần thử lại website", "Cache refreshed; retest the website"), "Read" => Text("Đã đọc; chưa đánh giá chính sách", "Read; policies not assessed"),
         "NeedsCheck" => Text("Đã chạy; cần thử lại Store", "Tool finished; retest Store"), "Skipped" => Text("Đã bỏ qua", "Skipped"), "Pending" => Text("Đang chờ", "Pending"),
         "Running" => Text("Đang chạy", "Running"), "Failed" => Text("Công cụ báo lỗi", "Tool reported an error"), _ => Text("Chưa xác minh", "Unverified") };
     private static string FollowthroughReason(string reason) => reason switch
-    { "Busy" => Text("Windows đang bận; đã bỏ qua các bước còn lại.", "Windows became busy; remaining steps were skipped."),
-        "RestartRequired" => Text("Windows yêu cầu khởi động lại; chưa chạy các mục còn lại.", "Windows requires a restart; remaining items were not started."),
+    { "StandardAccount" => Text("Mở Nexalyt bằng lối tắt thường để thử lại Store hoặc báo cáo chính sách.", "Open Nexalyt normally to retry Store or the user policy report."),
+        "StatusUnavailable" => Text("Không đọc được trạng thái bảo trì. Đã bỏ qua Store.", "Servicing status unavailable. Store skipped."),
+        "Busy" => Text("Windows đang bận. Các công cụ phụ thuộc phải chờ.", "Windows is busy. Dependent tools were deferred."),
+        "RestartRequired" => Text("Windows cần khởi động lại. Xem từng mục bên dưới.", "Windows needs a restart. Review individual results below."),
         "Cancelled" => Text("Đã dừng giữa các bước.", "Stopped between tools."), "Disconnected" => Text("Không còn đủ điều kiện tiếp tục.", "Continuation requirements were no longer met."),
         "ToolFailed" => Text("Một công cụ báo lỗi. Xem kết quả từng mục.", "One tool failed. Review individual results."), "ToolUnverified" => Text("Có kết quả chưa xác minh. Xem từng mục.", "A result is unverified. Review individual results."), _ => "" };
     private string ContextDetails
@@ -535,14 +840,22 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
     public string Color => State switch { "Running" => "#67E6DA", "Completed" => "#70D6B3", "Waiting" or "Pending" or "Skipped" => "#9AADC6", _ => "#E8B97A" };
     public string Description => Detail switch
     {
-        "WaitingForServicing" => WindowsRefreshViewModel.Text("Chờ Windows hoàn tất · tự tiếp tục khi sẵn sàng", "Waiting for Windows · resumes automatically"),
+        "Retrying read-only check after Windows became idle." => WindowsRefreshViewModel.Text("Windows đã rảnh · đang kiểm tra lại", "Windows is idle · checking again"),
+        "WorkerActive" => WindowsRefreshViewModel.Text("Tiến trình đang hoạt động", "Process activity detected"),
+        "WorkerWaiting" => WindowsRefreshViewModel.Text("Đang chờ phản hồi của Windows", "Waiting for Windows to respond"),
+        "VerifyRepository" => WindowsRefreshViewModel.Text("Kiểm tra kho WMI", "Checking the WMI repository"),
+        "IndependentRetry" => WindowsRefreshViewModel.Text("Ngoài phạm vi thử lại", "Outside retry scope"),
+        "WaitingForServicing" => WindowsRefreshViewModel.Text("Chờ Windows · tự kiểm tra lại mỗi 2 giây", "Waiting for Windows · rechecking every 2s"),
         "Windows Update · SSD/HDD · DNS" => WindowsRefreshViewModel.Text("Kiểm tra dịch vụ, ổ đĩa và mạng", "Checking services, storage and network"),
+        _ when Index == 4 && Detail.StartsWith("Extras: ", StringComparison.Ordinal) => Detail[8..],
         "BatchFinished" or "ToolsFinished" => State == "Completed" ? WindowsRefreshViewModel.Text("Đã hoàn tất các tác vụ", "Selected tasks completed") :
             WindowsRefreshViewModel.Text("Xem kết quả từng mục", "Review individual results"),
+        _ when Index == 4 && Detail.StartsWith("Progress: ", StringComparison.Ordinal) => Detail[10..],
         "LocalMaintenance" => WindowsRefreshViewModel.Text("Đang chạy theo phạm vi đã chọn", "Running selected tasks"),
         "Running selected troubleshooting tool." => WindowsRefreshViewModel.Text("Đang xử lý mục đã chọn", "Processing the selected item"),
         "Selected tool finished; functional results are separate." => WindowsRefreshViewModel.Text("Công cụ đã kết thúc · xem kết quả riêng", "Tool finished · review its result"),
         "Windows requires a restart before maintenance." => WindowsRefreshViewModel.Text("Windows còn công việc cần khởi động lại", "Windows has pending restart work"),
+        "Servicing status unavailable." => WindowsRefreshViewModel.Text("Không đọc được trạng thái bảo trì", "Servicing status unavailable"),
         "Another Windows servicing or installation task is active." => WindowsRefreshViewModel.Text("Có cập nhật hoặc cài đặt khác đang chạy", "Another update or installation is running"),
         "Component cleanup and subsequent Windows integrity checks passed." => WindowsRefreshViewModel.Text("Đã dọn và kiểm tra lại Windows", "Cleanup and Windows rechecks passed"),
         "Windows integrity passed; component cleanup is not recommended." => WindowsRefreshViewModel.Text("Không cần dọn thành phần", "Component cleanup is not needed"),
@@ -573,6 +886,16 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
     };
     private string? KnownFailure => Detail switch
     {
+        "Win32 2" or "Win32 3" or "HRESULT 0x80070002" or "HRESULT 0x80070003" =>
+            WindowsRefreshViewModel.Text("Thiếu công cụ Windows", "Missing Windows tool"),
+        "Win32 5" or "HRESULT 0x80070005" => WindowsRefreshViewModel.Text("Windows từ chối truy cập", "Windows denied access"),
+        "Win32 740" => WindowsRefreshViewModel.Text("Công cụ cần quyền quản trị", "Tool needs elevation"),
+        var text when State == "Unverified" && text.Contains(" · HRESULT 0x80070002", StringComparison.Ordinal) =>
+            WindowsRefreshViewModel.Text("Thiếu công cụ Windows · xem Chi tiết", "Missing Windows tool · see Details"),
+        var text when State == "Unverified" && text.Contains(" · HRESULT 0x80070005", StringComparison.Ordinal) =>
+            WindowsRefreshViewModel.Text("Windows từ chối truy cập", "Access denied by Windows"),
+        var text when State == "Unverified" && text.EndsWith(" Exit=0.", StringComparison.Ordinal) =>
+            WindowsRefreshViewModel.Text("Mã 0 · cần đọc kết luận gốc", "Exit 0 · check original output"),
         "RepairSourceBuildMismatch" => WindowsRefreshViewModel.Text("Nguồn khác bản dựng Windows · chưa sửa", "Source Windows build differs · no repair started"),
         "RepairSourceOlderThanWindows" => WindowsRefreshViewModel.Text("Nguồn cũ hơn bản Windows đang dùng · chưa sửa", "Source is older than installed Windows · no repair started"),
         "RepairSourceEditionMismatch" => WindowsRefreshViewModel.Text("Index nguồn không khớp edition Windows", "Source index does not match the Windows edition"),
