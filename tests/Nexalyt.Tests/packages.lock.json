@@ -42,9 +42,9 @@
       },
       "YamlDotNet": {
         "type": "Direct",
-        "requested": "[16.3.0, )",
-        "resolved": "16.3.0",
-        "contentHash": "SgMOdxbz8X65z8hraIs6hOEdnkH6hESTAIUa7viEngHOYaH+6q5XJmwr1+yb9vJpNQ19hCQY69xbFsLtXpobQA=="
+        "requested": "[18.1.1, )",
+        "resolved": "18.1.1",
+        "contentHash": "K/mJp2XLo+4WXQqCIQmY1wBg5rUOq/sNcVUqF5jukMswYKVVzOPMVMDTBfTCOvyLIk9CXSVemJBaIMu2aDHQIg=="
       },
       "BlackSharp.Core": {
         "type": "Transitive",
@@ -294,15 +294,15 @@
       "Nexalyt": {
         "type": "Project",
         "dependencies": {
-          "Nexalyt.Contracts": "[1.0.0, )",
-          "Nexalyt.Domain": "[1.0.0, )",
-          "Nexalyt.Modules.Telemetry": "[1.0.0, )"
+          "Nexalyt.Contracts": "[1.0.6, )",
+          "Nexalyt.Domain": "[1.0.6, )",
+          "Nexalyt.Modules.Telemetry": "[1.0.6, )"
         }
       },
       "nexalyt.contracts": {
         "type": "Project",
         "dependencies": {
-          "Nexalyt.Domain": "[1.0.0, )"
+          "Nexalyt.Domain": "[1.0.6, )"
         }
       },
       "nexalyt.domain": {
@@ -312,13 +312,13 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Diagnostics.Tracing.TraceEvent": "[4.0.2, )",
-          "Nexalyt.Contracts": "[1.0.0, )"
+          "Nexalyt.Contracts": "[1.0.6, )"
         }
       },
       "nexalyt.modules.telemetry": {
         "type": "Project",
         "dependencies": {
-          "Nexalyt.Contracts": "[1.0.0, )"
+          "Nexalyt.Contracts": "[1.0.6, )"
         }
       },
       "nexalyt.sensorhost": {
