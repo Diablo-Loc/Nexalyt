@@ -551,6 +551,8 @@ public sealed class WinUtilEmbeddingTests
         var eventPrefix = $@"Local\Nexalyt.EmbeddingFixture.{Guid.NewGuid():N}";
         using var advance = new EventWaitHandle(false, EventResetMode.AutoReset, eventPrefix + ".Advance");
         using var settled = new EventWaitHandle(false, EventResetMode.AutoReset, eventPrefix + ".Settled");
+        using var closed = new EventWaitHandle(false, EventResetMode.ManualReset, eventPrefix + ".Closed");
+        using var observedDrain = new EventWaitHandle(false, EventResetMode.AutoReset, eventPrefix + ".ObservedDrain");
         start.ArgumentList.Add("-GeometryEventPrefix");
         start.ArgumentList.Add(eventPrefix);
         using var child = System.Diagnostics.Process.Start(start)!;
@@ -566,7 +568,13 @@ public sealed class WinUtilEmbeddingTests
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         timer.Tick += (_, _) =>
         {
-            drained |= view.SessionStatus.Contains("còn tác vụ", StringComparison.Ordinal);
+            // Only acknowledge the actual status after ShowDialog returns, never a transient detach.
+            if (!drained && closed.WaitOne(0) && !child.HasExited &&
+                !host.ContainsChildFrom(child.Id) && view.SessionStatus.Contains("còn tác vụ", StringComparison.Ordinal))
+            {
+                drained = true;
+                observedDrain.Set();
+            }
             if (!attached && host.IsVisible && host.ContainsChildFrom(child.Id))
             {
                 attached = true;
@@ -588,10 +596,10 @@ public sealed class WinUtilEmbeddingTests
         timer.Start();
         try { ProductExperienceTests.PumpFixtureTask(observed.WaitAsync(TimeSpan.FromSeconds(25)), TimeSpan.FromSeconds(26)); }
         finally { timer.Stop(); }
+        Assert.AreEqual(0, child.ExitCode, error.GetAwaiter().GetResult());
         Assert.IsTrue(drained, "Closing the child window must show remaining-work status until process exit.");
         Assert.IsTrue(attached, "The owned child must attach to the real HwndHost.");
         Assert.IsTrue(retained, "Removing and restoring the visual must retain the host and child.");
-        Assert.AreEqual(0, child.ExitCode, error.GetAwaiter().GetResult());
         Assert.AreEqual(2, resizeStage, "Owned host must grow and shrink before geometry verification.");
         StringAssert.Contains(output.GetAwaiter().GetResult(), "EMBEDDED-FIXTURE-OK");
         }
