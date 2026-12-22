@@ -1,5 +1,14 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.2 · local Windows Refresh follow-up · build 72
+
+Installed rc.1 matched all 532 files. The selected run on Windows 11 completed
+DISM/SFC, WMI, DNS and policy reporting. No cleanup action was blocked.
+WSReset failed to start with Win32 740. The user phase continued. A missing
+WER archive was incorrectly counted as an incomplete scan. rc.2 delegates the
+fixed WSReset launch to Windows from the same standard UI and distinguishes
+missing optional roots from unreadable ones. No automatic rerun or restart.
+
 ## 1.0.7-rc.1 · local Windows Refresh fix · build 71
 
 The 1.0.6 report showed successful integrity checks, DNS and a policy read.

@@ -665,6 +665,15 @@ internal sealed partial class MaintenanceViewModel
         RefreshAction.Account or RefreshAction.SystemTemp => null,
         _ => throw new IOException("UnexpectedFileSource")
     };
+    internal static bool OptionalRootPresent(string root)
+    {
+        // RequirePlainPath tolerates missing components but still checks each
+        // ancestor for redirects. Access errors must not look like an empty scan.
+        var present = false;
+        MaintenanceInspection.RequirePlainPath(root, sourcePresent: () => present = true);
+        return present;
+    }
+
     internal static async Task<RefreshEffect> RefreshFilesAsync(RefreshAction action, bool all, bool pace,
         IProgress<RefreshProgress> progress, CancellationToken token, bool administrative = false)
     {
@@ -675,9 +684,7 @@ internal sealed partial class MaintenanceViewModel
         if (source is not null)
         {
             var root = SafeCleaner.Root(source);
-            try { MaintenanceInspection.RequirePlainPath(root); }
-            catch (DirectoryNotFoundException) { return new(action, "NotNeeded"); }
-            catch (FileNotFoundException) { return new(action, "NotNeeded"); }
+            if (!OptionalRootPresent(root)) { return new(action, "NotNeeded"); }
             row.ScanCursors.Add(new(source, root, true));
         }
         else { InitializeCleanupCursors(row); }

@@ -220,9 +220,12 @@ function Assert-NexalytNativeSource {
         # successful drain, protected System32 shutdown.exe /r /t 0, no force, shell or elevation.
         'src/Nexalyt.Desktop/RefreshEvidence.cs' = '5EF98A6ABFC239B1B8C1178D4AC1B678E6EFC00435D32515E7DAB6BA6C9C7D4C'
         'src/Nexalyt.Desktop/RefreshRetry.cs' = '25F3D30D9F311AB8B2A5ACB488143224C4CA40EA08972361C5D37630736F5859'
-        'src/Nexalyt.Desktop/RefreshBatch.cs' = '066AC7CC4AABC3D7986AD5B327B8D0F3E385BE4641BA4BDA557275AD2617CE24'
+        'src/Nexalyt.Desktop/RefreshBatch.cs' = '88371FEFE502081F867BFCF0EA2C8BB9A7A7DD8F9701105D92FCC5BF461EF2D8'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = 'A621C3D9CF71D6B4EB8943D580651080A841413ABF6539E490A5AA123AB4536C'
-        'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '00271B9AE2BAC8F0BE7A9987E87B02B8ADAD5B9827F548E1FAA69BE7E46A8A33'
+        # 1.0.7-rc.2: optional missing roots still check ancestors. Standard-user UI opens only the
+        # held System32 WSReset.exe with the default open verb, no arguments or forced elevation.
+        # Windows handles manifest permissions. No shell input, reinstall, credential or retry path.
+        'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '9039BA69E13095E983B37A465C93B0E2AE6E0BDB2E724485B03047A347820562'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = 'BFF50F2D7AC9A19C102FC02503680CC527FB78472E0189E8900D3FCBE2962DA6'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
         # RC request 246 returns after a fixed Nexalyt receipt, before servicing. Stable builds reject both endpoints.
@@ -236,7 +239,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         # Store checkpoint audit: display labels ignored only; canonical identity/version/location unchanged.
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'A0CF98DD8629E07F7F6E460AAE7D5FCE683E21494D242CB1C605CD929399214A'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = 'B915AA03CF831791F939218595269A49782369F0A1527696BE3CD7A262A5938C'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = '4A64D24E762A9788F2EF8888D770168765132E148729577949ACFA7B589CEA21'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'C59B4EBF86689C9364B970A0801BCB86BE493D323518D464944B62712251D6D9'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
     }

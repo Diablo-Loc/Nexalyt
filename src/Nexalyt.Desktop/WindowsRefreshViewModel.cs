@@ -101,7 +101,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
             .Select(RefreshEffect.Label).ToList();
         if (options.UpdateRepair) { choices.Add(Text("Lỗi tải hoặc cài đặt · có thể khởi chạy dịch vụ và quét qua mạng", "Download or install errors · may start services and rescan online")); }
         if (options.AllTemp) { choices.Insert(0, Text("Toàn bộ Temp tài khoản và Windows, kể cả tệp mới", "All account and Windows Temp, including new files")); }
-        if (plan.Store) { choices.Add(Text("Đặt lại cache Store", "Reset Store cache")); }
+        if (plan.Store) { choices.Add(Text("Đặt lại cache Store · Windows có thể yêu cầu xác nhận quyền", "Reset Store cache · Windows may request permission")); }
         if (choices.Count == 0) { return true; }
         var warning = Text("Xác nhận các mục tùy chọn cho lượt này", "Confirm optional actions for this run") +
             "\n\n• " + string.Join("\n• ", choices) + "\n\n" +

@@ -455,14 +455,46 @@ public sealed class WindowsRefreshMaintenanceTests
     }
 
     [TestMethod]
-    public async Task LostStoreExitStillAllowsSelectedReadOnlyReportButNeverBypassesStopOrJournal()
+    public void StoreUsesOnlyProtectedSystemExecutableViaOpenWithoutArgumentsOrForcedElevation()
+    {
+        var command = WindowsRepair.StoreCommand();
+        Assert.AreEqual(Path.Combine(Environment.SystemDirectory, WindowsRepair.Command(WindowsRepairTask.ResetStoreCache).File), command.FileName);
+        Assert.AreEqual(Environment.SystemDirectory, command.WorkingDirectory);
+        Assert.IsTrue(command.UseShellExecute);
+        Assert.AreEqual("open", command.Verb);
+        Assert.AreEqual("", command.Arguments);
+        Assert.HasCount(0, command.ArgumentList);
+        Assert.IsFalse(command.RedirectStandardInput || command.RedirectStandardOutput || command.RedirectStandardError);
+        Assert.IsTrue(WindowsOptionalRepairs.StandardUser(WindowsRepairTask.ResetStoreCache));
+    }
+
+    [TestMethod]
+    public void OptionalArchiveMissingIsNotAnUnreadableEntryAndDoesNotCreateAnything()
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var archive = Path.Combine(root, "WER", "ReportArchive");
+            Assert.IsFalse(MaintenanceViewModel.OptionalRootPresent(archive));
+            Assert.IsFalse(Directory.Exists(Path.GetDirectoryName(archive)));
+            Directory.CreateDirectory(archive);
+            Assert.IsTrue(MaintenanceViewModel.OptionalRootPresent(archive));
+            Assert.ThrowsExactly<IOException>(() => MaintenanceViewModel.OptionalRootPresent("relative"));
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); }
+    }
+
+    [TestMethod]
+    [DataRow(5)]
+    [DataRow(740)]
+    public async Task LostStoreExitStillAllowsSelectedReadOnlyReportButNeverBypassesStopOrJournal(int errorCode)
     {
         var initial = WindowsRefreshPlan.Attach(VerifiedCore(), new(Store: true, Policies: true));
         var calls = 0;
         Task<RepairResult> Run(WindowsRepairTask task)
         {
             calls++;
-            if (task == WindowsRepairTask.ResetStoreCache) { throw new System.ComponentModel.Win32Exception(5, "private-fixture-path"); }
+            if (task == WindowsRepairTask.ResetStoreCache) { throw new System.ComponentModel.Win32Exception(errorCode, "private-fixture-path"); }
             Assert.AreEqual(WindowsRepairTask.UserPolicyReport, task);
             return Task.FromResult(WindowsRepair.Interpret(task, 0, "owned"));
         }
@@ -473,7 +505,7 @@ public sealed class WindowsRefreshMaintenanceTests
         using var model = new WindowsRefreshViewModel(() => null, (_, _) => throw new AssertFailedException());
         model.AcceptLatest(result);
         Assert.Contains("Store", model.DisplaySteps.Last().Description);
-        Assert.Contains("Win32 5", model.Details);
+        Assert.Contains($"Win32 {errorCode}", model.Details);
         Assert.DoesNotContain("private-fixture-path", model.Details);
         Assert.DoesNotContain("private-fixture-path", System.Text.Json.JsonSerializer.Serialize(result));
         Assert.IsFalse(model.VerifiedFinish);

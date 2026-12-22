@@ -260,6 +260,13 @@ internal static class WindowsRepair
         if (!source.Validated) { throw new IOException("RepairSourceNotValidated"); }
         return RunToolAsync(WindowsRepairTask.RestoreHealth, ("Dism.exe", WindowsRepairSource.RepairArguments(source.Choice)), _ => Task.CompletedTask);
     }
+    // WSReset can request highestAvailable. Let Windows open the fixed protected
+    // binary from this user's session. Never force elevation or supply arguments.
+    internal static ProcessStartInfo StoreCommand() => new(Path.Combine(Environment.SystemDirectory, "WSReset.exe"))
+    {
+        UseShellExecute = true, Verb = "open", WorkingDirectory = Environment.SystemDirectory
+    };
+
     private static async Task<RepairResult> RunToolAsync(WindowsRepairTask task, (string File, string[] Arguments) command, Func<string, Task> report,
         Func<bool, Task>? pulse = null)
     {
@@ -271,6 +278,21 @@ internal static class WindowsRepair
         ProtectedPath(path, false);
         using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { throw new IOException("WindowsToolReparseRejected"); }
+        if (task == WindowsRepairTask.ResetStoreCache)
+        {
+            var store = StoreCommand();
+            if (path != store.FileName || command.Arguments.Length != 0) { throw new IOException("UnexpectedStoreCommand"); }
+            WindowsOptionalRepairs.AssertStandardContext(task);
+            using var reset = Process.Start(store) ?? throw new IOException("StoreProcessUnavailable");
+            using var waitForStore = new CancellationTokenSource();
+            try
+            {
+                if (!await WatchToolAsync(task, reset.WaitForExitAsync(waitForStore.Token), () => TimeSpan.Zero, null))
+                { throw new TimeoutException("OptionalToolTimeout"); }
+                return Interpret(task, reset.ExitCode, "");
+            }
+            finally { waitForStore.Cancel(); }
+        }
         var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory, RedirectStandardOutput = true, RedirectStandardError = true };
         if (command.File == "sfc.exe") { start.StandardOutputEncoding = Encoding.Unicode; start.StandardErrorEncoding = Encoding.Unicode; }
         if (task is WindowsRepairTask.AnalyzeDelivery or WindowsRepairTask.CleanDelivery or WindowsRepairTask.ScheduleCheck or WindowsRepairTask.RecoverUpdate)
