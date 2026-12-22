@@ -217,6 +217,13 @@ public partial class WindowsRefreshView : UserControl
         }
     }
 
+    private void RestartClick(object sender, RoutedEventArgs args)
+    {
+        if (!Model.CanOfferRestart || _recoveryReview || Window.GetWindow(this) is not MainWindow main) { return; }
+        if (_admission() is { } reason) { MessageBox.Show(main, UiText.Translate(reason), "Nexalyt"); return; }
+        main.OfferRefreshRestart(Model);
+    }
+
     private void FrameChanged(object sender, SizeChangedEventArgs args) { RefreshLayout(); if (Model?.IsBusy == true) { UpdateMotion(); } }
     private void RefreshLayout()
     {
@@ -251,7 +258,9 @@ public partial class WindowsRefreshView : UserControl
         Station.Padding = new(ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12, ActualWidth < 650 ? 12 : 24, tight ? 6 : compact ? 8 : 12);
         ActivityPanel.Margin = new(ActualWidth < 650 ? 12 : 28, tight ? 8 : compact ? 10 : 18, 12, tight ? 6 : compact ? 8 : 16);
         DetailsButton.MinHeight = compact ? 28 : 34; DetailsButton.Padding = new(12, compact ? 4 : 8, 12, compact ? 4 : 8);
-        PlanButton.Visibility = Model.IsBusy || ActualWidth < 760 ? Visibility.Collapsed : Visibility.Visible;
+        RestartButton.MaxWidth = ActualWidth < 760 ? 116 : 170;
+        RestartButton.FontSize = ActualWidth < 760 ? 11 : 13;
+        PlanButton.Visibility = Model.IsBusy || ActualWidth < (Model.CanOfferRestart ? 1050 : 760) ? Visibility.Collapsed : Visibility.Visible;
         PlanButton.MinHeight = compact ? 28 : 34; PlanButton.Padding = DetailsButton.Padding;
         RefreshStepPage();
         RefreshDetails();
@@ -317,6 +326,7 @@ public partial class WindowsRefreshView : UserControl
     private void UpdateOverlayLabels()
     {
         RetryRemaining.Content = WindowsRefreshViewModel.Text("Chạy lại mục chưa xong", "Retry unfinished tasks");
+        DetailsRestartButton.Visibility = !_recoveryReview && Model.CanOfferRestart ? Visibility.Visible : Visibility.Collapsed;
         RetryRemaining.Visibility = !_recoveryReview && Model.CanRetry ? Visibility.Visible : Visibility.Collapsed;
         OverlayTitle.Text = _recoveryReview ? WindowsRefreshViewModel.Text("Phục hồi sâu bằng Windows Update", "Deep recovery through Windows Update") : Model.DetailsLabel;
         OpenRecoveryButton.Content = WindowsRefreshViewModel.Text("Mở phục hồi Windows", "Open Windows recovery");

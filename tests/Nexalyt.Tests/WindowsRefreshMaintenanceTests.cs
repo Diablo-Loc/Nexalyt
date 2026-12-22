@@ -970,6 +970,143 @@ public sealed class WindowsRefreshMaintenanceTests
         finally { SafeCleanerTests.RemoveFixture(ledger); }
     }
 
+    [TestMethod]
+    [DataRow("TiWorker")]
+    [DataRow("dism")]
+    [DataRow("sfc")]
+    [DataRow("MoUsoCoreWorker")]
+    public async Task WorkerAfterIntegrityKeepsAccountStepsAndWaitsOnceForSystemChanges(string worker)
+    {
+        var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            WindowsServicingState Busy() => new(false, true) { Worker = worker, TiWorkerPresent = worker == "TiWorker" };
+            var selected = new RefreshOptions(AllTemp: true, Recent: true, Bin: true, Thumbnails: true,
+                DirectX: true, Reports: true, Dumps: true, UpdateRepair: true);
+            var plan = new RefreshPlan(true, true, true);
+            var tools = new List<WindowsRepairTask>();
+            Task<RepairResult> Run(WindowsRepairTask task)
+            {
+                tools.Add(task);
+                return Task.FromResult(new RepairResult("Completed", "ok", 0, false, ""));
+            }
+            var core = WindowsRefreshPlan.Attach(VerifiedCore(), plan);
+            foreach (var helper in new[] { true, false })
+            {
+                core = await WindowsRefreshPlan.RunPhaseAsync(core, helper, Run, _ => { }, new Updates(),
+                    () => true, Busy, default, independentUserTools: true);
+            }
+            CollectionAssert.AreEqual(plan.Tasks, tools);
+            var waited = TimeSpan.Zero;
+            var ready = new RefreshBatch.Readiness(Busy, (time, _) => { waited += time; return Task.CompletedTask; });
+            var ran = new List<RefreshAction>();
+            var result = await RefreshBatch.FinishAsync(core, selected, async action =>
+            {
+                if (!RefreshBatch.UserOnly(action, selected.AllTemp) &&
+                    await ready.CheckAsync(action, new Updates(), default) is { } hold) { return hold; }
+                Assert.AreEqual(TimeSpan.Zero, waited);
+                ran.Add(action);
+                return new(action, action == RefreshAction.DirectX ? "Failed" : "Completed");
+            }, new Updates(), default, ledger, Busy);
+            CollectionAssert.AreEqual(new[] { RefreshAction.Account, RefreshAction.Thumbnails, RefreshAction.DirectX,
+                RefreshAction.Reports, RefreshAction.Dumps, RefreshAction.Recent, RefreshAction.Bin }, ran);
+            Assert.AreEqual(TimeSpan.FromSeconds(30), waited);
+            var saved = RefreshBatch.Reopen(ledger, core);
+            Assert.AreEqual("Partial", result.State);
+            var holds = saved.Batch!.Results.Where(r => r.State == "Blocked").ToArray();
+            CollectionAssert.AreEqual(new[] { RefreshAction.SystemTemp, RefreshAction.UpdateRepair }, holds.Select(r => r.Action).ToArray());
+            Assert.IsTrue(holds.All(r => r.Hold == worker && r.Describe().Contains(worker, StringComparison.Ordinal)));
+        }
+        finally { SafeCleanerTests.RemoveFixture(ledger); }
+    }
+
+    [TestMethod]
+    public async Task IdleGuardRechecksAndStopsOnCancellationDeniedAccessOrRestart()
+    {
+        var calls = 0;
+        var ready = new RefreshBatch.Readiness(() => new(false, ++calls < 3) { Worker = "MSI" }, (_, _) => Task.CompletedTask);
+        Assert.IsNull(await ready.CheckAsync(RefreshAction.Account, new Updates(), default));
+        Assert.AreEqual(3, calls);
+        ready = new(() => throw new UnauthorizedAccessException(), (_, _) => throw new AssertFailedException());
+        Assert.AreEqual("Unknown", (await ready.CheckAsync(RefreshAction.SystemTemp, new Updates(), default))!.Hold);
+        ready = new(() => new(true, false), (_, _) => throw new AssertFailedException());
+        Assert.IsTrue((await ready.CheckAsync(RefreshAction.UpdateRepair, new Updates(), default))!.Restart);
+        using var stop = new CancellationTokenSource();
+        ready = new(() => new(false, true), (_, _) => { stop.Cancel(); return Task.CompletedTask; });
+        await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => ready.CheckAsync(RefreshAction.SystemTemp, new Updates(), stop.Token));
+    }
+
+    [TestMethod]
+    public async Task RestartRequiresFreshOutcomeAndUsesOnlyNonForcedLocalCommand()
+    {
+        var result = VerifiedCore();
+        using var model = new WindowsRefreshViewModel(() => null, (_, _) => Task.FromResult(result));
+        Assert.IsFalse(model.CanOfferRestart);
+        await model.RunAsync();
+        Assert.IsTrue(model.CanOfferRestart);
+        model.AcceptLatest(result);
+        Assert.IsFalse(model.CanOfferRestart);
+        result = result with { State = "Cancelled" };
+        await model.RunAsync();
+        Assert.IsFalse(model.CanOfferRestart);
+        var command = WindowsRepair.RestartCommand();
+        Assert.AreEqual(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), command.FileName);
+        Assert.IsFalse(command.UseShellExecute);
+        Assert.HasCount(3, command.ArgumentList);
+        Assert.AreEqual("/r", command.ArgumentList[0]);
+        Assert.AreEqual("/t", command.ArgumentList[1]);
+        Assert.AreEqual("0", command.ArgumentList[2]);
+    }
+
+    [TestMethod]
+    public async Task ComponentWorkerAtPreflightCannotAuthorizeSystemChangesButDoesNotStopUserSteps()
+    {
+        static WindowsServicingState Worker() => new(false, true) { TiWorkerPresent = true };
+        var progress = new Updates();
+        var core = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), _ => throw new AssertFailedException(),
+            _ => { }, progress, () => true, Worker, false, default);
+        var tools = new List<WindowsRepairTask>();
+        var attached = WindowsRefreshPlan.Attach(core, new(false, true, true));
+        var phase = await WindowsRefreshPlan.RunPhaseAsync(attached, false, task =>
+        {
+            tools.Add(task);
+            if (task == WindowsRepairTask.ResetStoreCache) { throw new FileNotFoundException(); }
+            return Task.FromResult(new RepairResult("Partial", "", 0, false, "policy text"));
+        }, _ => { }, progress, () => true, Worker, default, independentUserTools: true);
+        CollectionAssert.AreEqual(new[] { WindowsRepairTask.ResetStoreCache, WindowsRepairTask.UserPolicyReport }, tools);
+        Assert.AreEqual("Unverified", phase.Followthrough!.Tools[0].State);
+        Assert.AreEqual("Read", phase.Followthrough.Tools[1].State);
+        var ran = new List<RefreshAction>();
+        var end = await RefreshBatch.FinishAsync(phase, new(AllTemp: true, Reports: true, Bin: true, UpdateRepair: true),
+            action =>
+            {
+                ran.Add(action);
+                return Task.FromResult(new RefreshEffect(action, "Completed"));
+            }, progress, default, servicing: Worker);
+        CollectionAssert.AreEqual(new[] { RefreshAction.Account, RefreshAction.Reports, RefreshAction.Bin }, ran);
+        Assert.AreEqual("Partial", end.State);
+        Assert.IsTrue(end.Batch!.Results.Where(r => r.Action is RefreshAction.SystemTemp or RefreshAction.UpdateRepair).All(r => r.State == "Skipped"));
+        using var model = new WindowsRefreshViewModel(() => null, (_, _) => Task.FromResult(end));
+        await model.RunAsync();
+        Assert.IsTrue(model.Details.IndexOf(RefreshEffect.Label(RefreshAction.SystemTemp), StringComparison.Ordinal) <
+            model.Details.IndexOf("policy text", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task StoreRechecksBeforeStartingAndCannotConsumeTheNextReport()
+    {
+        var calls = 0;
+        var state = WindowsRefreshPlan.Attach(VerifiedCore(), new(false, true, true));
+        var phase = await WindowsRefreshPlan.RunPhaseAsync(state, false, task =>
+        {
+            Assert.AreEqual(WindowsRepairTask.UserPolicyReport, task);
+            return Task.FromResult(new RepairResult("Partial", "", 0, false, "policy text"));
+        }, _ => { }, new Updates(), () => true,
+            () => ++calls == 1 ? Idle() : new(false, true) { Worker = "MSI" }, default, independentUserTools: true);
+        Assert.IsTrue(phase.Followthrough!.Tools is [{ State: "Skipped" }, { State: "Read" }]);
+        Assert.AreEqual("Busy", phase.Followthrough.Reason);
+    }
+
     private sealed class Updates : IProgress<RefreshProgress> { public void Report(RefreshProgress value) { } }
     private static RepairResult Healthy(WindowsRepairTask task) => WindowsRepair.Interpret(task, 0,
         task == WindowsRepairTask.ScanHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations.");

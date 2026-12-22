@@ -212,6 +212,8 @@ internal static class WindowsRefresh
     private static void Validate(RefreshResult result)
     {
         WindowsRefreshPlan.Validate(result);
+        if (result.Repository is { } repo && (!Enum.IsDefined(repo.Issue) || repo.Issue != RepositoryIssue.None && repo.ExitCode is not null))
+        { throw new IOException("InvalidRepositoryReport"); }
         if (result.ExtrasOnly && (result.VerificationOnly || result.RepairAttempted || result.RecoverySuggested ||
             result.Repository is not null || result.UnparsedCheck is not null || result.Maintenance is not { State: "Skipped", Attempted: false } ||
             result.Steps is not [{ State: "Skipped" }, { State: "Skipped" }, { State: "Skipped" }, { State: "Skipped" }] ||
@@ -785,7 +787,7 @@ internal static class WindowsRefresh
                 updates.Clear();
                 await Send(new("RefreshProgress", "", Progress: new(3, "Running", "VerifyRepository")));
                 CheckToolContext(Environment.ProcessPath!);
-                result = result with { Repository = new(await WindowsRepair.VerifyRepositoryAsync(Connected, interrupted.Token)) };
+                result = result with { Repository = await WindowsRepair.VerifyRepositoryAsync(Connected, interrupted.Token) };
                 SaveCore(result);
             }
             if (plan is not null)

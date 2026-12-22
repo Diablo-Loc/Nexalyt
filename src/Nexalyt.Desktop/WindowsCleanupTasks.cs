@@ -7,6 +7,14 @@ namespace Nexalyt.Desktop;
 internal sealed record WindowsServicingState(bool RestartRequired, bool ActiveTask)
 {
     internal bool Unreadable { get; init; }
+    internal string? Worker { get; init; }
+
+    // Component servicing does not own the current user's Store cache or the
+    // read-only WMI query. Never infer this from a generic busy/unknown result.
+    internal bool ComponentWorkerOnly => ActiveTask && !Unreadable && !RestartRequired &&
+        (TiWorkerPresent || Worker is "MoUsoCoreWorker" or "dism" or "sfc");
+    internal string HoldCode => Unreadable ? "Unknown" : RestartRequired ? "Reboot" :
+        TiWorkerPresent ? "TiWorker" : Worker ?? "Busy";
 
     // An inaccessible registry or process provider cannot clear a servicing guard.
     // Distinguish it from a busy worker, so unrelated tasks do not wait five minutes.
@@ -189,20 +197,20 @@ internal static class WindowsCleanupTasks
         // The installer process can remain resident long after its execute sequence.
         // Never acquire or create the system mutex. An inaccessible marker is a busy signal.
         using var installation = machine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Installer\InProgress");
-        if (installation is not null) { return new(false, true); }
+        if (installation is not null) { return new(false, true) { Worker = "MSI" }; }
         try
         {
             if (Mutex.TryOpenExisting(@"Global\_MSIExecute", out var executing))
-            { executing.Dispose(); return new(false, true); }
+            { executing.Dispose(); return new(false, true) { Worker = "MSI" }; }
         }
-        catch (UnauthorizedAccessException) { return new(false, true); }
+        catch (UnauthorizedAccessException) { return new(false, true) { Unreadable = true }; }
         foreach (var name in new[] { "MoUsoCoreWorker", "dism", "sfc", "TiWorker" })
         {
             var processes = Process.GetProcessesByName(name);
             try
             {
                 if (processes.Length == 0) { continue; }
-                if (name != "TiWorker") { return new(false, true); }
+                if (name != "TiWorker") { return new(false, true) { Worker = name }; }
                 DateTime? started = null;
                 if (processes.Length == 1)
                 {

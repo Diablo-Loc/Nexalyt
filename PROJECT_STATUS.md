@@ -1,5 +1,20 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.1 · local Windows Refresh fix · build 71
+
+The 1.0.6 report showed successful integrity checks, DNS and a policy read.
+Store was deferred for servicing. Six cleanup entries were blocked again
+on retry. The old journal did not identify the worker. No process identity
+can be inferred from that run.
+
+The local candidate separates per-user actions from component servicing,
+rechecks protected work with a shared bounded grace period and keeps fixed
+hold codes in its receipts. WMI verification is read-only. The restart action
+is offered only for a fresh terminal result. It requires explicit confirmation
+and successful application shutdown preparation. The fixed local command
+does not force-close applications. No reboot, real file deletion or servicing
+operation is part of the fixture qualification. Public 1.0.6 remains unchanged.
+
 ## 1.0.6 · private release candidate · build 70
 
 The installed rc.5 (build 69) completed a default Windows Refresh on one Windows 11

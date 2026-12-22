@@ -5,8 +5,23 @@ using System.Text.RegularExpressions;
 
 namespace Nexalyt.Desktop;
 
+internal enum RepositoryIssue { None, Busy, Restart, Status, Cancelled, TimedOut, Unavailable, Access, Interrupted }
 internal sealed record RepositoryReport(int? ExitCode)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public RepositoryIssue Issue { get; init; }
+    internal string Summary => Issue switch
+    {
+        RepositoryIssue.Busy => WindowsRefreshViewModel.Text("WMI · tạm hoãn vì Windows đang cài đặt", "WMI · deferred during installation"),
+        RepositoryIssue.Restart => WindowsRefreshViewModel.Text("WMI · chờ khởi động lại", "WMI · waiting for restart"),
+        RepositoryIssue.Status => WindowsRefreshViewModel.Text("WMI · không đọc được trạng thái bảo trì", "WMI · servicing status unavailable"),
+        RepositoryIssue.Cancelled => WindowsRefreshViewModel.Text("WMI · đã hủy", "WMI · cancelled"),
+        RepositoryIssue.TimedOut => WindowsRefreshViewModel.Text("WMI · quá 45 giây, chưa có kết quả", "WMI · no result after 45 seconds"),
+        RepositoryIssue.Access => WindowsRefreshViewModel.Text("WMI · Windows từ chối quyền truy cập", "WMI · access denied"),
+        RepositoryIssue.Interrupted => WindowsRefreshViewModel.Text("WMI · mất kết nối", "WMI · disconnected"),
+        RepositoryIssue.Unavailable => WindowsRefreshViewModel.Text("WMI · không thể chạy winmgmt.exe", "WMI · could not run winmgmt.exe"),
+        _ => RefreshEvidence.Repository(ExitCode)
+    };
     internal bool Inconsistent => ExitCode is 1358 or unchecked((int)0x8007054E);
 }
 

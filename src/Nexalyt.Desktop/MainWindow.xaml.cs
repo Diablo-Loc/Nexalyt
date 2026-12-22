@@ -1319,6 +1319,34 @@ public partial class MainWindow : Window
         if (optional.CleanupPending) { throw new System.IO.IOException("IntelUhdCleanupUnconfirmed"); }
     }
 
+    private bool _restartOnClose;
+    private bool ReadyForRefreshRestart => _experienceEnabled && !_closing && !_allowClose && !WaitingForMaintenanceClose &&
+        !_maintenanceCloseQueued && !_maintenance.IsWorking && !_maintenance.EmbeddedWinUtilOpen &&
+        !HasActiveBenchmark && !_viewModel.CanStopRecording && !_viewModel.HasUnsavedSystemRecordings;
+
+    internal void OfferRefreshRestart(WindowsRefreshViewModel model)
+    {
+        if (!model.CanOfferRestart) { return; }
+        var generation = model.Generation;
+        var title = WindowsRefreshViewModel.Text("Khởi động lại Windows", "Restart Windows");
+        if (!ReadyForRefreshRestart)
+        {
+            MessageBox.Show(this, WindowsRefreshViewModel.Text(
+                "Hãy lưu phiên ghi, đóng WinUtil và chờ các tác vụ kết thúc trước khi khởi động lại.",
+                "Save recordings, close WinUtil and wait for active tasks to finish before restarting."), title);
+            return;
+        }
+        if (MessageBox.Show(this, WindowsRefreshViewModel.Text(
+                "Lưu công việc ở tất cả ứng dụng trước khi tiếp tục. Đóng Nexalyt và khởi động lại máy ngay?",
+                "Save work in all apps first. Close Nexalyt and restart your PC now?"),
+                title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes ||
+            !ReadyForRefreshRestart || !model.CanOfferRestart || generation != model.Generation) { return; }
+        _restartOnClose = true;
+        _explicitExit = true;
+        try { Close(); }
+        finally { _restartOnClose = false; if (!_closing) { _explicitExit = false; } }
+    }
+
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
         if (_allowClose)
@@ -1333,6 +1361,9 @@ public partial class MainWindow : Window
         }
 
         if (WaitingForMaintenanceClose) { return; }
+        // Single use. A cancelled/failed close cannot arm a later normal exit.
+        var restart = _restartOnClose && ReadyForRefreshRestart;
+        _restartOnClose = false;
         if (!ConfirmProductClose(out var stopTasks)) { return; }
         if (_maintenance.IsWorking || (!stopTasks && (HasActiveBenchmark || _viewModel.CanStopRecording)))
         {
@@ -1374,6 +1405,13 @@ public partial class MainWindow : Window
         _diagnosticsPage?.Dispose();
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
+        if (restart && (_maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
+            _viewModel.HasUnsavedSystemRecordings || !await WindowsRepair.RequestRestartAsync()))
+        {
+            MessageBox.Show(this, WindowsRefreshViewModel.Text(
+                "Chưa xác nhận được yêu cầu khởi động lại. Nếu máy chưa khởi động lại, hãy dùng menu Start.",
+                "Restart request unconfirmed. If Windows does not restart, use the Start menu."), "Nexalyt");
+        }
         _allowClose = true;
         Close();
     }
