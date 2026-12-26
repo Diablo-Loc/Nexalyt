@@ -22,7 +22,7 @@ Không có khẳng định pháp lý về tên thương hiệu Nexalyt: chưa tr
 
 ## Remediation sources checked 2026-10-21
 
-- [YamlDotNet 16.3.0](https://www.nuget.org/packages/YamlDotNet/16.3.0), [upstream MIT license at package commit](https://github.com/aaubry/YamlDotNet/blob/ae480660f4fb26f3eb0b41c1d1fcf21c0e9d9e73/LICENSE.txt): exact restored nuspec confirms MIT/no extra selected asset dependencies.
+- [YamlDotNet 18.1.2](https://www.nuget.org/packages/YamlDotNet/18.1.2), [upstream MIT license at package commit](https://github.com/aaubry/YamlDotNet/blob/96e95091cd4f554fe0e6b5adfdd78032aed87272/LICENSE.txt): exact restored nuspec confirms MIT/no extra selected asset dependencies.
 - [Tomlyn 0.19.0](https://www.nuget.org/packages/Tomlyn/0.19.0), [upstream license at package commit](https://github.com/xoofx/Tomlyn/blob/ee3e3ca5b1f016b0db21ceb74d6c85d28a08ca16/license.txt): exact nuspec confirms BSD-2-Clause/no extra selected asset dependencies. Used only for TOML validation in tests, not app runtime.
 - [Microsoft Windows 11 Home/Pro lifecycle](https://learn.microsoft.com/en-us/lifecycle/products/windows-11-home-and-pro): Home 23H2 no longer serviced at audit date. Edition-specific eligibility and real supported-client evidence remain distinct from compilation.
 

@@ -738,7 +738,9 @@ internal sealed class GamingGemini : IDisposable
             using var json = await JsonDocument.ParseAsync(data, cancellationToken: deadline.Token).ConfigureAwait(false);
             foreach (var model in ParseModels(json.RootElement))
             { if (found.Count >= 256 && !found.ContainsKey(model.Id)) { throw new InvalidDataException("Danh sách model vượt giới hạn hiển thị an toàn."); } found[model.Id] = model; }
-            next = json.RootElement.TryGetProperty("nextPageToken", out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+            if (json.RootElement.TryGetProperty("nextPageToken", out var value) && value.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+            { throw new InvalidDataException("Phân trang model không hợp lệ."); }
+            next = value.ValueKind == JsonValueKind.String ? value.GetString() : null;
             if (string.IsNullOrEmpty(next)) { return found.Count == 0 ? throw new InvalidDataException("Key chưa có model chat hỗ trợ generateContent.") : found.Values.OrderBy(m => m.Name, StringComparer.Ordinal).ToArray(); }
             if (next.Length > 512 || next.Any(char.IsControl)) { throw new InvalidDataException("Phân trang model không hợp lệ."); }
         }
@@ -748,10 +750,11 @@ internal sealed class GamingGemini : IDisposable
     internal static IReadOnlyList<GeminiModelOption> ParseModels(JsonElement root)
     {
         var result = new List<GeminiModelOption>();
-        if (!root.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() > 100)
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("models", out var models) || models.ValueKind != JsonValueKind.Array || models.GetArrayLength() > 100)
         { throw new InvalidDataException("Danh sách model không hợp lệ."); }
         foreach (var item in models.EnumerateArray())
         {
+            if (item.ValueKind != JsonValueKind.Object) { throw new InvalidDataException("Danh sách model không hợp lệ."); }
             if (!item.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String || name.GetString() is not { } path ||
                 !path.StartsWith("models/", StringComparison.Ordinal)) { continue; }
             var id = path[7..];

@@ -170,6 +170,11 @@ public sealed class ReleaseDistributionTests
             { name, state = "uploaded", size = 100, browser_download_url = "https://github.com/owned-fixture/distribution/releases/download/" + tag + "/" + name }) });
         foreach (var tag in new[] { "v1.0.01", "v1.0.1\n", "v1.0.1-rc.0", "v1.0.1?file" })
         { Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(Response(tag), Owned)); }
+        var malformed = System.Text.Json.Nodes.JsonNode.Parse(Response())!;
+        malformed["body"] = false;
+        Assert.ThrowsExactly<InvalidDataException>(() => ReleaseDistribution.ParseRelease(JsonSerializer.SerializeToUtf8Bytes(malformed), Owned));
+        malformed["body"] = null;
+        Assert.AreEqual("", ReleaseDistribution.ParseRelease(JsonSerializer.SerializeToUtf8Bytes(malformed), Owned).Notes);
         var valid = ReleaseDistribution.ParseRelease(Response(), Owned);
         Assert.IsFalse(valid.SignedAssetListed);
         var signed = System.Text.Json.Nodes.JsonNode.Parse(Response())!;

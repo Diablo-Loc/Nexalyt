@@ -71,7 +71,8 @@ internal static class WindowsOptionalRepairs
                 JournalEvidence(result));
             return result;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+            or TimeoutException or InvalidDataException or InvalidOperationException or NotSupportedException or OperationCanceledException or System.Security.SecurityException)
         { journal.Append("RecoveryRequired", "Selected tool result is unverified. No automatic retry. " + error.GetType().Name); throw; }
     }
 }

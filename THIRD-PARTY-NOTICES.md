@@ -40,7 +40,7 @@ Metadata .nuspec trong cache NuGet chính thức đã được đọc ngày 2026
 
 ## Remediation configuration parsers (test-only)
 
-Downloaded exact .nuspec files were checked on 2026-10-21: [YamlDotNet 16.3.0](https://www.nuget.org/packages/YamlDotNet/16.3.0), MIT; [Tomlyn 0.19.0](https://www.nuget.org/packages/Tomlyn/0.19.0), BSD-2-Clause. Neither selected net8.0 asset adds a dependency. These two are not covered by the preceding all-MIT table claim and are not shipped in Nexalyt app/source ZIP binaries. If redistributing development tooling binaries, retain exact upstream copyright/license/notices, including BSD conditions. Source commits and content hashes are recorded in dependency documentation/lock. Legal release clearance remains separate.
+Reviewed test-only packages include [YamlDotNet 18.1.2](https://www.nuget.org/packages/YamlDotNet/18.1.2), MIT; [Tomlyn 0.19.0](https://www.nuget.org/packages/Tomlyn/0.19.0), BSD-2-Clause. The selected net10.0 YAML and net8.0 TOML assets add no dependencies. These two are not covered by the preceding all-MIT table claim and are not shipped in Nexalyt app/source ZIP binaries. If redistributing development tooling binaries, retain exact upstream copyright/license/notices, including BSD conditions. Source commits and content hashes are recorded in dependency documentation/lock. Legal release clearance remains separate.
 
 REA is not installed, selected, downloaded or distributed; identity/version/license remain unverified, not a cleared dependency. See docs/RESEARCH-TOOLS.md before proposing any use.
 

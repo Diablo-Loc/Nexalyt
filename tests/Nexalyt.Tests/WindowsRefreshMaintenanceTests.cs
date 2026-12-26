@@ -820,6 +820,45 @@ public sealed class WindowsRefreshMaintenanceTests
         Assert.AreEqual("Completed", result.State);
     }
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task LockedLeafDoesNotPreventSiblingCleanupOrLoseReasonOnReopen(bool temp)
+    {
+        var root = SafeCleanerTests.CreateFixture();
+        var ledger = SafeCleanerTests.CreateFixture();
+        try
+        {
+            var action = temp ? RefreshAction.Account : RefreshAction.DirectX;
+            var source = temp ? SafeCleaner.ManualTempGroup : CleanupSources.DirectX;
+            var nested = Directory.CreateDirectory(Path.Combine(root, "owned")).FullName;
+            var locked = Path.Combine(nested, "private-locked.idx");
+            var free = Path.Combine(nested, "private-free.idx");
+            foreach (var file in new[] { locked, free })
+            {
+                File.WriteAllText(file, "owned");
+                File.SetAttributes(file, FileAttributes.Archive | FileAttributes.Temporary);
+                File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddDays(-20));
+            }
+            using var lease = File.Open(locked, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var row = new CleanupGroup(CleanupKind.UserTemp, "owned", "", "", () => false);
+            row.ScanCursors.Add(new(source, root, true));
+            var result = await MaintenanceViewModel.ProcessRefreshFilesAsync(action, row, true, false, new Updates(), _ => root, ledger, default);
+            Assert.IsFalse(File.Exists(free), result.Describe());
+            Assert.IsTrue(File.Exists(locked));
+            Assert.AreEqual(1L, result.Deleted);
+            Assert.IsTrue(result.KeptOnly, result.Describe());
+            var core = VerifiedCore();
+            RefreshBatch.Record(ledger, core.Operation, [action], null);
+            RefreshBatch.Record(ledger, core.Operation, [action], new([result]));
+            var saved = RefreshBatch.Reopen(ledger, core).Batch!.Results.Single();
+            Assert.AreEqual(1L, saved.TempCounts?.Locked ?? saved.CacheLocked, saved.Describe());
+            if (temp) { Assert.AreEqual(1L, saved.TempCounts!.NonEmpty, saved.Describe()); }
+            Assert.IsFalse(saved.Describe().Contains("private-"));
+            Assert.IsFalse((saved with { CacheDenied = saved.Held + 1 }).ValidRetention);
+        }
+        finally { SafeCleanerTests.RemoveFixture(root); SafeCleanerTests.RemoveFixture(ledger); }
+    }
+    [TestMethod]
     public async Task ProtectedOnlyTempCannotBeReportedAsEmpty()
     {
         var root = SafeCleanerTests.CreateFixture();
@@ -993,7 +1032,7 @@ public sealed class WindowsRefreshMaintenanceTests
             RefreshBatch.Record(ledger, core.Operation, actions, null);
             RefreshBatch.Record(ledger, core.Operation, actions, new(actions.Select(action =>
                 new RefreshEffect(action, "Partial", 1, 12345678901, 1000, 123, Reason: "sensitive")
-                { TempCounts = action is RefreshAction.Account or RefreshAction.SystemTemp ? new(false, 128, 22, 3) { Locked = 20, Denied = 80, Protected = 900, ObservedBytes = 1234567890123, RemainingBytes = 99999999999 } : null }).ToArray()));
+                { CacheLocked = action is RefreshAction.DirectX or RefreshAction.Recent or RefreshAction.Thumbnails or RefreshAction.Reports or RefreshAction.Dumps ? 200 : 0, TempCounts = action is RefreshAction.Account or RefreshAction.SystemTemp ? new(false, 128, 22, 3) { Locked = 20, Denied = 80, NonEmpty = 100, Protected = 800, ObservedBytes = 1234567890123, RemainingBytes = 99999999999 } : null }).ToArray()));
             var saved = RefreshBatch.Reopen(ledger, core);
             Assert.HasCount(actions.Length, saved.Batch!.Results);
             Assert.IsTrue(saved.Batch.Results.All(row => row.Reason.Length == 0));

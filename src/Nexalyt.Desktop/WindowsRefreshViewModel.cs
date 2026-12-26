@@ -205,8 +205,8 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         if (issues.Count == 0 && results.Any(r => r.KeptOnly))
         {
             var kept = results.Where(r => r.KeptOnly).ToArray();
-            var denied = kept.Sum(r => r.TempCounts?.Denied ?? 0);
-            var locked = kept.Sum(r => r.TempCounts?.Locked ?? 0);
+            var denied = kept.Sum(r => r.TempCounts?.Denied ?? r.CacheDenied);
+            var locked = kept.Sum(r => r.TempCounts?.Locked ?? r.CacheLocked);
             if (denied > 0)
             {
                 var name = kept.Length == 1 ? RefreshEffect.Label(kept[0].Action) + " · " : "";

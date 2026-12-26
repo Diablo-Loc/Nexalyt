@@ -1,5 +1,22 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.3 · private stability candidate · build 73
+
+Manual Windows tools report timeout without replay. Independent read-only
+cleanup eligibility checks can continue after a failed source, but cancellation,
+pending recovery and restart still stop the queue. Temp and cache retention
+reports distinguish observed locks, denied access and nonempty folders.
+No new cleanup target or authority. Late Live helper retirement can clear
+a wait deadline, never an unconfirmed exit. Preserve the rolling resource
+limits. Reject malformed Gemini catalogs and release notes before UI use.
+
+ReleaseReview passed 1,953 safe cases, 3 recovery-scale cases and 27 packaging
+checks. Patched the test-only YAML dependency (ADR0009). No real cleanup,
+Windows repair, new network consent, rollback fault injection or publication.
+Eight-hour guard inputs are supplied samples. Real endurance, sleep/wake,
+multi-machine and supported OS qualification remain open. No retroactive
+attribution of retained files from older receipts.
+
 ## 1.0.7-rc.2 · local Windows Refresh follow-up · build 72
 
 Installed rc.1 matched all 532 files. The selected run on Windows 11 completed

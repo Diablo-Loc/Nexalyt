@@ -79,10 +79,12 @@ function Assert-NexalytNativeSource {
         if ($actual -cne '73F7CE759EB5E06B553B8B0B4A0481B8198CD69112DCB051E465DF69884B86BF') { throw 'Review signed update endpoints, bounds, opt-out and handoff.' }
         return
     }
+    # rc.3 review: malformed release notes and Gemini model pages rejected locally.
+    # No endpoint, authority, consent, request, signature or response limit changes.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/ReleaseDistribution.cs') {
         $canonicalRelease = $Content.Replace("`r`n", "`n")
         $releaseHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalRelease)))
-        if ($releaseHash -cne 'C2109AB46B0B0537E9822F6B0DEA077F437AB7022DBDCCC13931E93C0A83DF86') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
+        if ($releaseHash -cne '432B2031FAD65A99F07BD722FB91765A38154BD953F354720DE51A762E810E13') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
         return
     }
     # Phase07 owner-authorized, consented Sentry reporting. Public embedded official DSN,
@@ -220,17 +222,19 @@ function Assert-NexalytNativeSource {
         # successful drain, protected System32 shutdown.exe /r /t 0, no force, shell or elevation.
         'src/Nexalyt.Desktop/RefreshEvidence.cs' = '5EF98A6ABFC239B1B8C1178D4AC1B678E6EFC00435D32515E7DAB6BA6C9C7D4C'
         'src/Nexalyt.Desktop/RefreshRetry.cs' = '25F3D30D9F311AB8B2A5ACB488143224C4CA40EA08972361C5D37630736F5859'
-        'src/Nexalyt.Desktop/RefreshBatch.cs' = '88371FEFE502081F867BFCF0EA2C8BB9A7A7DD8F9701105D92FCC5BF461EF2D8'
+        # rc.3: bounded counts for denied/locked cache and nonempty folders, verified receipts,
+        # journal uncertain tool outcomes. Same deletion, helper, scope and consent checks.
+        'src/Nexalyt.Desktop/RefreshBatch.cs' = '7EFF0762ACB64544433593916B7481B1C2B89A910944E0D6D45FF395C0F5E81B'
         'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = 'A621C3D9CF71D6B4EB8943D580651080A841413ABF6539E490A5AA123AB4536C'
         # 1.0.7-rc.2: optional missing roots still check ancestors. Standard-user UI opens only the
         # held System32 WSReset.exe with the default open verb, no arguments or forced elevation.
         # Windows handles manifest permissions. No shell input, reinstall, credential or retry path.
-        'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '9039BA69E13095E983B37A465C93B0E2AE6E0BDB2E724485B03047A347820562'
+        'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '0681A454AB5AB7710FEB98B036AF5516324362411A94429E858D4CF486CE71B3'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = 'BFF50F2D7AC9A19C102FC02503680CC527FB78472E0189E8900D3FCBE2962DA6'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
         # RC request 246 returns after a fixed Nexalyt receipt, before servicing. Stable builds reject both endpoints.
         # Verified admin helper opens its own journal with admin role. UI remains standard, waits via broker.
-        'src/Nexalyt.Desktop/WindowsRefresh.cs' = 'F97A0BEF152074588FCCF42C2C17C75ADC541E86F5A8015D2F607B12B58E4038'
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '6B5C44732371AB5EB16BD6AF853D7FACCB0737DF13A3762901A194398097268A'
         'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = '6C503A04B932AFA563C1A7D74B6EA51B0209CC8AC999C3D868A190ED26366537'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
@@ -308,7 +312,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'E9F2AF60782048DC0A02B30769F7A72FFA3728C76F381AF7B2863BCC7FA6BCE8'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '6F84FDEA2476729EAD06966E3E391B9D1BDFC0D498263336D5304EEB0827517E'
         # Manual Temp only: batch intent hashes and outcome receipts. Held leaves and reviewed empty subfolders only, no recursive deletes.
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '44DB69CEFD8102613EA32E76E3E57063E30E7FE3F5B48625DED07D2BB3A9161F'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '47AAB19976B0055B45D7CF3D2A334AD848E3BF3EDCAE6AB10004F689BC1FBD59'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)
@@ -408,7 +412,7 @@ function Assert-NexalytNativeSource {
         # Approved analysis UI: current-event numeric focus, bounded before/inside/after windows and static local rule codes.
         # Transport class unchanged; no UI text, names, PIDs, paths, UTC, auto-send or collector added.
         # Review: artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
-        if ($geminiHash -cne '4BE72E8E3B9895CC75E9891037CCDEC9915536D7A986733AC4DDCD4EC0A4FED5') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        if ($geminiHash -cne '5B3920BCE3E086E48C3C2BF72D474477BD9BB84D79697265B222FB6956DDBF25') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

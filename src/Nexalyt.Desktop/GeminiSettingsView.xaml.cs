@@ -44,7 +44,7 @@ public partial class GeminiSettingsView : UserControl
             SettingsStatus.Text = UiText.Translate($"Kết nối thành công · {models.Count} model được Google liệt kê cho generateContent. Chọn model tại Gaming Lab; quyền/quota sẽ được kiểm tra khi gửi.");
         }
         catch (OperationCanceledException) { if (!lifetime.IsCancellationRequested) { SettingsStatus.Text = UiText.Translate("Kết nối quá thời gian. Bạn có thể thử lại."); } }
-        catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or System.Text.Json.JsonException or InvalidDataException or ArgumentException)
+        catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or System.Text.Json.JsonException or InvalidDataException or ArgumentException or InvalidOperationException or TimeoutException)
         { if (!lifetime.IsCancellationRequested) { SettingsStatus.Text = UiText.Translate(error is InvalidDataException or ArgumentException ? error.Message : "Chưa kết nối được Google. Kiểm tra mạng rồi thử lại."); } }
         finally { _loading = null; LoadModelsButton.IsEnabled = SaveKeyButton.IsEnabled = true; }
     }

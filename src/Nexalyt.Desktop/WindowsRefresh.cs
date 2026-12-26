@@ -606,7 +606,7 @@ internal static class WindowsRefresh
                 }
                 var receipt = JsonSerializer.Deserialize<TempReceipt>(line);
                 if (receipt?.Operation != operation || receipt.Result is not { Action: RefreshAction.SystemTemp, TempCounts: { Valid: true } counts } ||
-                    counts.All != all || receipt.Result.Bytes < 0 || receipt.Result.Deleted < 0 || receipt.Result.Held < 0)
+                    !receipt.Result.ValidRetention || counts.All != all || receipt.Result.Bytes < 0 || receipt.Result.Deleted < 0 || receipt.Result.Held < 0)
                 { break; }
                 await AdministrationSession.WaitForHelperExitAsync(child, CancellationToken.None);
                 if (AdministrationSession.HelperExitCode(child) == 0) { return receipt.Result; }

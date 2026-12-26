@@ -1,5 +1,13 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Live retirement and long-session regression · 1.0.7-rc.3
+
+Keep canceled sensor sessions owned until retirement completes. A UI wait
+deadline can expire independently of retirement. Unconfirmed helper exits
+continue to block restart and close. Exercise late completion and rolling
+guard limits with supplied samples. Synthetic duration does not qualify
+physical endurance, sleep/wake or cross-machine compatibility.
+
 ## Live during maintenance · 2026-12-12
 
 Coalesce overview invalidations, prevent concurrent freshness ticks, and back

@@ -121,6 +121,25 @@ public sealed class MonitoringSessionTests
     }
 
     [TestMethod]
+    [DataRow(1)]
+    [DataRow(4)]
+    [DataRow(20)]
+    [DataRow(64)]
+    public void RollingGuardKeepsEightHoursBoundedAndStillDetectsSustainedLoad(int cpu)
+    {
+        var budget = new DevelopmentLab.ResourceBudget(cpu, rolling: true);
+        var workerMs = 0;
+        const int intervals = 8 * 60 * 30;
+        for (int i = 0; i <= intervals + 3; i++)
+        {
+            workerMs += (i > intervals || i % 10 is 2 or 3 ? 60 : 10) * cpu;
+            budget.Add(i * 2000, new(0, 1, 1, 1), new(workerMs, 1, 1, 1));
+            Assert.AreEqual(i == intervals + 3 ? "CpuBudgetExceeded" : null, budget.FailureCode);
+        }
+        Assert.AreEqual(DevelopmentLab.ResourceBudget.MaximumPoints, budget.Points.Count);
+    }
+
+    [TestMethod]
     public void ResourceBudgetRequiresThreeConsecutiveCpuIntervalsAndIncludesWorker()
     {
         var budget = new DevelopmentLab.ResourceBudget(1);
@@ -776,6 +795,21 @@ public sealed class MonitoringSessionTests
 
     private static readonly MetricCapability[] GuardCapabilities =
         [new("cpu.utilization", "%", "SuppliedOnly", "test-only"), new("memory.physical.used.percent", "%", "SuppliedOnly", "test-only")];
+
+    [TestMethod]
+    public async Task LateSensorRetirementReleasesOnlyTemporaryBlock()
+    {
+        using var stop = new CancellationTokenSource();
+        var session = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Assert.IsFalse(MainWindow.SensorStopBlocked(false, session.Task, stop));
+        stop.Cancel();
+        Assert.IsFalse(await MainWindow.WaitForSensorStopAsync(session.Task, TimeSpan.Zero));
+        Assert.IsTrue(MainWindow.SensorStopBlocked(false, session.Task, stop));
+        session.SetResult();
+        Assert.IsTrue(await MainWindow.WaitForSensorStopAsync(session.Task, TimeSpan.FromSeconds(1)));
+        Assert.IsFalse(MainWindow.SensorStopBlocked(false, session.Task, stop));
+        Assert.IsTrue(MainWindow.SensorStopBlocked(true, session.Task, stop));
+    }
 
     private sealed class FailingReportWriter : StringWriter
     {

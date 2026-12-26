@@ -37,6 +37,30 @@ public sealed class MaintenanceAuditTests
         finally { SynchronizationContext.SetSynchronizationContext(previous); }
     }
     [TestMethod]
+    public async Task ManualTimeoutEndsBusyStateWithoutRetryOrLateProgress()
+    {
+        using var model = Model();
+        var choice = model.RepairChoices[0];
+        IProgress<string>? late = null;
+        var calls = 0;
+        var history = 0;
+        await model.RepairCoreAsync(choice, (_, progress) =>
+        {
+            calls++;
+            late = progress;
+            return Task.FromException<RepairResult>(new TimeoutException("private-detail"));
+        }, () => { history++; return Task.CompletedTask; });
+        late!.Report("late");
+        Assert.AreEqual(1, calls);
+        Assert.AreEqual(1, history);
+        Assert.IsTrue(model.CanManage);
+        Assert.IsFalse(model.RepairActive);
+        Assert.IsFalse(model.CanSuggestedRepair);
+        StringAssert.Contains(model.RepairStatus, choice.Name);
+        Assert.IsFalse((model.RepairStatus + model.RepairOutput + model.RepairNextStep).Contains("private-detail"));
+        Assert.AreNotEqual("late", model.RepairOutput);
+    }
+    [TestMethod]
     public async Task ManualRepairFinalOutputCannotBecomeRunningAgainFromLateProgress()
     {
         using var model = Model(); IProgress<string>? captured = null; var calls = 0;
@@ -49,6 +73,31 @@ public sealed class MaintenanceAuditTests
         var finalStatus = model.RepairStatus; captured!.Report("Supplied delayed output");
         Assert.AreEqual(finalStatus, model.RepairStatus); Assert.AreEqual("Supplied final output", model.RepairOutput);
         Assert.AreEqual(1, calls); Assert.IsTrue(model.CanManage); Assert.IsFalse(model.RepairActive);
+    }
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AnalysisTimeoutKeepsFailedGroupOutAndHonorsCancellation(bool cancel)
+    {
+        using var model = Model();
+        var rows = model.CleanupGroups.Where(row => row.Kind is CleanupKind.Components or CleanupKind.Delivery).ToArray();
+        foreach (var row in rows) { row.Selected = true; }
+        var calls = 0;
+        await model.AnalyzeCleanupCoreAsync((_, _) =>
+        {
+            if (++calls == 1)
+            {
+                return cancel ? Task.FromCanceled<RepairResult>(new CancellationToken(true))
+                    : Task.FromException<RepairResult>(new TimeoutException("sensitive"));
+            }
+            return Task.FromResult(new RepairResult("Ready", "supported", 0, false, ""));
+        }, () => Task.CompletedTask);
+        Assert.AreEqual(cancel ? 1 : 2, calls);
+        Assert.IsFalse(rows[0].Ready);
+        Assert.IsFalse(rows[0].Details.Contains("sensitive"));
+        Assert.AreEqual(!cancel, rows[1].Ready);
+        if (!cancel) { Assert.IsFalse(rows[0].Selected); }
+        Assert.IsTrue(model.CanManage);
     }
     [TestMethod]
     public async Task CleanupAnalysisPreservesEachFinalResultAndAdmitsTheSupportedAction()

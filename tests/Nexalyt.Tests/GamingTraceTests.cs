@@ -264,6 +264,17 @@ public sealed class GamingTraceTests
     }
 
     [TestMethod]
+    [DataRow("null")]
+    [DataRow("[]")]
+    [DataRow("{\"models\":[null]}")]
+    [DataRow("{\"models\":[123]}")]
+    public void GeminiCatalogRejectsMalformedObjectsAsInvalidData(string json)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        Assert.ThrowsExactly<InvalidDataException>(() => GamingGemini.ParseModels(document.RootElement));
+    }
+
+    [TestMethod]
     public void GeminiCatalogKeepsOnlyChatGenerationModelsAndExplainsApiFailures()
     {
         using var document = System.Text.Json.JsonDocument.Parse("""
