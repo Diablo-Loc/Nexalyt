@@ -1,5 +1,21 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.5 · private Gaming Lab candidate · build 75
+
+New and pre-option profiles request GPU timing only on benchmark start.
+Explicit light mode is preserved. Hybrid GPU summaries suppress sparse or
+mixed adapter means. Multi-second stalls keep their full statistical weight
+and get separate advice and system read context, including in the bounded
+local Gemini payload. Mismatched capture modes cannot rank or overlay runs.
+
+Replayed a user-initiated game session from build 74 locally, without a new
+capture or external transmission. All intervals matched their frame timeline
+and the selected range excluded the earlier long stall. The archive retains
+aggregate coverage and up to 20 detailed spikes, not independent raw GPU
+truth. Additional devices and paired performance trials are still open.
+ReleaseReview passed 1,961 safe tests, three recovery scale tests and
+27 packaging checks. No public release.
+
 ## 1.0.7-rc.4 · private Gaming Lab candidate · build 74
 
 Optional PresentMon GPU tracking is off by default. The benchmark layout

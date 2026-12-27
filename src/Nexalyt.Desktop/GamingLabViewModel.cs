@@ -11,22 +11,38 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
 {
     public IReadOnlyList<GamingHardwarePoint> Timeline { get; init; } = [];
     public string CpuLoad => Percent(CpuMean);
-    public string GpuLoad => Percent(GpuMean);
+    // A hybrid system can expose only a handful of attributable adapter samples.
+    // Keep individual points, but don't present sparse or mixed readings as session means.
+    internal bool GpuRepresentative(Func<GamingHardwarePoint, double?> select)
+    {
+        if (Count <= 0 || Timeline.Count != Count) { return false; }
+        var valid = Timeline.Where(p => p.GpuIdentityVerified && select(p).HasValue).ToArray();
+        // A single verified snapshot in a legacy archive can lack the adapter key.
+        if (Count == 1) { return valid.Length == 1; }
+        return valid.Length * 2 >= Count && valid.Length == Timeline.Count(p => select(p).HasValue) &&
+            valid.Select(p => p.GpuAdapterKey).Distinct().ToArray() is [not null];
+    }
+    private string GpuReading(Func<GamingHardwarePoint, double?> select, string unit) =>
+        GpuRepresentative(select) ? Mean(select, unit) : "N/A";
+    public string GpuLoad => GpuRepresentative(p => p.Gpu) ? Percent(GpuMean) : "N/A";
     public string RamLoad => Percent(RamMean);
     public string CpuThermal => Mean(point => point.CpuTemperature, "°C");
-    public string GpuThermal => Mean(point => point.GpuTemperature, "°C");
+    public string GpuThermal => GpuReading(point => point.GpuTemperature, "°C");
     public string CpuClock => Clock();
     public string GpuSource => Timeline.FirstOrDefault(point => point.GpuSource is not null)?.GpuSource ?? "Chưa có nguồn";
-    public string GpuClock => Mean(point => point.GpuClockMhz, "MHz");
+    public string GpuClock => GpuReading(point => point.GpuClockMhz, "MHz");
     private string Clock() => Timeline.Any(point => point.CpuEffectiveMhz.HasValue)
         ? $"{Mean(point => point.CpuEffectiveMhz, "MHz")} hiệu dụng"
         : $"{Mean(point => point.CpuReportedMhz, "MHz")} Windows";
     public string CpuSessionReadings => $"{CpuThermal} · {CpuPower} · {Mean(Timeline.Any(point => point.CpuEffectiveMhz.HasValue) ? point => point.CpuEffectiveMhz : point => point.CpuReportedMhz, "MHz")}";
-    public string GpuSessionReadings => $"{GpuThermal} · {GpuPower} · {GpuClock}";
+    public string GpuSessionReadings => Count > 0 && !GpuRepresentative(p => p.Gpu)
+        ? $"Đã ghép GPU · {Timeline.Count(p => p.GpuIdentityVerified && p.Gpu.HasValue)}/{Count} mẫu"
+        : $"{GpuThermal} · {GpuPower} · {GpuClock}";
     public string CpuPower => Mean(point => point.CpuPower, "W");
-    public string GpuPower => Mean(point => point.GpuPower, "W");
+    public string GpuPower => GpuReading(point => point.GpuPower, "W");
     public string RamCapacity => Capacity(point => point.RamUsed, point => point.RamTotal);
-    public string VramCapacity => Capacity(point => point.VramUsed, point => point.VramTotal);
+    public string VramCapacity => GpuRepresentative(p => p.VramTotal > 0 ? p.VramUsed : null)
+        ? Capacity(point => point.VramUsed, point => point.VramTotal) : "N/A";
     private string Capacity(Func<GamingHardwarePoint, double?> used, Func<GamingHardwarePoint, double?> total)
     {
         var pairs = Timeline.Where(point => used(point).HasValue && total(point) is > 0).ToArray();
@@ -51,7 +67,7 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
         Timeline.Select(select).Average() is { } mean ? $"{mean:0.#} {unit}".TrimEnd() : "N/A";
     private static string Percent(double? value) => value is { } percent ? $"{percent:0.#}%" : "N/A";
     public string Text => Count == 0 ? "Không có mẫu phần cứng đồng thời."
-        : $"{Count} mẫu hệ thống · CPU {Percent(CpuMean)} · RAM {Percent(RamMean)} · GPU hệ thống {Percent(GpuMean)}";
+        : $"{Count} mẫu hệ thống · CPU {Percent(CpuMean)} · RAM {Percent(RamMean)} · GPU hệ thống {GpuLoad}";
 }
 
 internal sealed record GamingStreamView(GameFrameSeries Stream, GameFrameMetrics? Metrics, bool UnlocatedLoss)
@@ -370,7 +386,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         : session.Trace.HasKnownLoss || session.Trace.LimitReached || metrics.Intervals < 31 ? "Hạn chế"
         : session.Trace.EventsLost is null || session.Trace.BuffersLost is null || session.Trace.OverflowedPresents is null
             ? "Chưa đủ dữ liệu về mất sự kiện" : "Frame không báo mất · cảm biến xem riêng";
-    private bool ComparableStreams => !ReferenceEquals(Session, Comparison) && AnalysisStream is { Metrics: not null } current &&
+    private bool ComparableStreams => Session?.Trace.GpuTrackingRequested == Comparison?.Trace.GpuTrackingRequested && SameGameStreams;
+    private bool SameGameStreams => !ReferenceEquals(Session, Comparison) && AnalysisStream is { Metrics: not null } current &&
         ComparisonAnalysisStream is { Metrics: not null } previous &&
         string.Equals(current.Stream.Application, previous.Stream.Application, StringComparison.OrdinalIgnoreCase) &&
         Session?.Trace is { HasKnownLoss: false, LimitReached: false } &&
@@ -518,7 +535,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         get
         {
             if (!HasComparison) { return "Chọn phiên đối chiếu."; }
-            if (!ComparableStreams) { return "Chọn hai phiên cùng game có dữ liệu liên tục."; }
+            if (!SameGameStreams) { return "Chọn hai phiên cùng game có dữ liệu liên tục."; }
             if (Session!.Trace.GpuTrackingRequested != Comparison!.Trace.GpuTrackingRequested)
             { return "Khác chế độ GPU Busy / Wait. Đo lại cùng chế độ để so hiệu năng."; }
             if (!LossKnown(Session!) || !LossKnown(Comparison!)) { return "Thiếu bộ đếm mất dữ liệu; chỉ xem chênh lệch."; }

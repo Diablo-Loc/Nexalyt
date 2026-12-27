@@ -22,7 +22,7 @@ internal sealed record ProductPreferences
     public int RecordingMinutes { get; init; } = 5;
     public int RecordingSeconds { get; init; }
     public bool SessionDiagnostics { get; init; }
-    public bool BenchmarkGpuTiming { get; init; }
+    public bool BenchmarkGpuTiming { get; init; } = true;
     public string? BenchmarkDirectory { get; init; }
     public int UiSeconds => Performance == "economy" ? 3 : Performance == "custom" ? CustomUiSeconds : 1;
     internal bool Valid => Version == 1 && Language is "vi" or "en" && Performance is "standard" or "economy" or "custom" &&

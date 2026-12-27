@@ -175,6 +175,8 @@ public sealed class GamingBenchmarkArchiveTests
         var mixed = new GamingLabViewModel { Session = session,
             Comparison = reference with { Trace = trace with { GpuTrackingRequested = true } } };
         StringAssert.Contains(mixed.ComparisonAssessment, "Khác chế độ GPU");
+        Assert.IsNull(mixed.ChartReference);
+        Assert.IsNull(mixed.ResourceComparison);
         var model = new GamingLabViewModel { Session = session, Comparison = reference };
         Assert.IsNull(model.SetComparisonScopes(5, 25, 10, 30));
         Assert.AreEqual(5d, model.AnalysisStream!.Stream.AnalysisStartSeconds);

@@ -1,5 +1,23 @@
 # Gaming Lab — rà soát trước nâng cấp
 
+## GL-F01 · 1.0.7-rc.5 · bản thử nội bộ
+
+GPU Busy / Wait mặc định bật khi bắt đầu benchmark, giữ giá trị đã lưu nếu
+người dùng từng chọn chế độ nhẹ. Tùy chọn này không mở thêm nguồn lúc khởi
+động hay xem báo cáo. Không xếp hạng hoặc chồng biểu đồ hai chế độ khác nhau.
+
+Khung từ một giây được giữ trong FPS và phân vị. Khi xem khung này, ưu tiên
+kiểm tra tải cảnh và khoảng dừng trước khi đổi cấu hình. Chỉ đối chiếu tốc độ
+đọc toàn hệ thống khi có ít nhất hai mẫu hợp lệ ở mỗi phía, cách nhau tối đa
+ba giây. Không gán I/O cho game. Ẩn trung bình GPU của phiên khi không ghép
+được duy nhất một adapter hoặc dưới một nửa số mẫu có giá trị của chỉ số đó.
+Đây là quy tắc trình bày. Chi tiết từng mẫu vẫn có thể xem ở mốc tương ứng.
+
+Đã kiểm tra phiên game thật từ rc.4 trên laptop đồ họa lai. Kiểm tra được
+độ phủ, đồng hồ khung, thống kê và cách đọc lại phiên. Không có trace độc
+lập đồng thời để kết luận sai số từng khung hoặc chi phí tăng thêm. Chưa
+kiểm chứng nhiều cấu hình, nhiều API đồ họa hoặc phiên có tạo khung.
+
 ## Theo dõi GL-F01 · 1.0.7-rc.4 · bản thử nội bộ
 
 Cài đặt → Ghi & dữ liệu → Gaming Lab · GPU Busy / Wait → Lưu & áp dụng.

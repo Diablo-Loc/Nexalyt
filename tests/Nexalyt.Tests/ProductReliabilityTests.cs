@@ -15,7 +15,7 @@ public sealed class ProductReliabilityTests
         var root = Directory.CreateTempSubdirectory("Nexalyt-owned-preferences-");
         try
         {
-            var expected = new ProductPreferences { Language = "en", Performance = "economy", RecordingMinutes = 3, BenchmarkGpuTiming = true };
+            var expected = new ProductPreferences { Language = "en", Performance = "economy", RecordingMinutes = 3, BenchmarkGpuTiming = false };
             AppPreferences.Write(root.FullName, expected);
             Assert.AreEqual(expected, AppPreferences.Read(root.FullName)); Assert.AreEqual(3, expected.UiSeconds);
             Assert.ThrowsExactly<ArgumentException>(() => AppPreferences.Write(root.FullName, expected with { Language = "xx" }));

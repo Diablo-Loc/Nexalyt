@@ -10,9 +10,48 @@ public sealed class GamingTraceTests
 {
     private static readonly int[] AnalysisWidths = [320, 720, 1200];
     [TestMethod]
+    public void LongFrameKeepsGpuTimingButDoesNotPrescribeTuningOrBlameStorage()
+    {
+        static GamingHardwarePoint Reading(double time, double? read) =>
+            new(time, 2, 40, null, 60, 30, null, null) { DiskReadBytesPerSecond = read * 1_000_000 };
+        var points = new[] { Reading(5, 0), Reading(7, 1), Reading(9, 2), Reading(10, 25), Reading(12, 75), Reading(14, 200) };
+        var evidence = GamingDiagnosis.ReadBurst(points, 10, 14);
+        Assert.IsNotNull(evidence);
+        StringAssert.Contains(evidence, "50 MB/s");
+        Assert.IsNull(GamingDiagnosis.ReadBurst(points[..4], 10, 14));
+        Assert.IsNull(GamingDiagnosis.ReadBurst(points[2..], 10, 14));
+        Assert.IsNull(GamingDiagnosis.ReadBurst([.. points[..4], Reading(12, null)], 10, 14));
+        var timing = new GamingFrameTiming(3999, 1, 300, 3600);
+        var spike = new GamingSpike("10 s", "4000 ms", "") { DurationMilliseconds = 4000, FrameTiming = timing, Burst = evidence };
+        Assert.AreEqual("long_frame", spike.Solutions.Single().Code);
+        StringAssert.Contains(spike.DisplayEvidence, "GPU Wait 3600");
+        StringAssert.Contains(spike.DisplayEvidence, "GPU Busy 300");
+        StringAssert.Contains(spike.DisplayEvidence, "toàn máy");
+        StringAssert.Contains(spike.DisplaySolution, "Giữ nguyên");
+        Assert.AreEqual("long_frame", GamingDiagnosis.Solutions(4000, timing, points[3]).Single().Code);
+    }
+
+    [TestMethod]
+    public void SparseHybridGpuSamplesDoNotStandInForTheWholeSession()
+    {
+        var valid = new GamingHardwarePoint(1, 2, 40, 6, 65, 40, 52, 7)
+            { GpuIdentityVerified = true, GpuAdapterKey = "gpu1", VramTotal = 8, VramUsed = .5 };
+        var ambiguous = new GamingHardwarePoint(2, 2, 40, null, 65, 40, null, null);
+        var summary = new GamingHardwareSummary(3, 2, 40, 6)
+            { Timeline = [valid, ambiguous, ambiguous with { Seconds = 3 }] };
+        Assert.AreEqual("N/A", summary.GpuLoad);
+        Assert.AreEqual("N/A", summary.VramCapacity);
+        StringAssert.Contains(summary.GpuSessionReadings, "1/3");
+        StringAssert.Contains(summary.GpuDetails, "52");
+        Assert.AreEqual("N/A", (summary with { Timeline = [valid, valid with { GpuAdapterKey = "gpu2" }, ambiguous] }).GpuThermal);
+        Assert.AreEqual("52 °C", (summary with { Timeline = [valid, valid, valid] }).GpuThermal);
+    }
+
+    [TestMethod]
     public void OptionalGpuTrackingChangesOnlyTheGpuSwitch()
     {
-        Assert.IsFalse(new ProductPreferences().BenchmarkGpuTiming);
+        Assert.IsTrue(new ProductPreferences().BenchmarkGpuTiming);
+        Assert.IsTrue(System.Text.Json.JsonSerializer.Deserialize<ProductPreferences>("{}")!.BenchmarkGpuTiming);
         var light = GamingCapture.CaptureStartInfo("fixture.exe", 123, "fixture-session", false);
         var deep = GamingCapture.CaptureStartInfo("fixture.exe", 123, "fixture-session", true);
         Assert.IsTrue(light.ArgumentList.Remove("--no_track_gpu"));
