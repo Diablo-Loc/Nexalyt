@@ -130,6 +130,18 @@ public sealed class ProductExperienceTests
     // MSTest's STA await context does not pump that dispatcher across later tests.
     // Exercise the real continuation queue with a bounded frame instead of deadlocking
     // the fixture or extending the hang timeout.
+    // Product close normally persists window bounds to the signed-in user's profile.
+    // Nonparallel UI fixtures must opt out before enabling the product close handler.
+    internal sealed class TransientWindowPreferences : IDisposable
+    {
+        private readonly ProductPreferences _previous = AppPreferences.Current;
+        private static readonly System.Reflection.PropertyInfo Current = typeof(AppPreferences)
+            .GetProperty(nameof(AppPreferences.Current), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+
+        public TransientWindowPreferences() => Current.SetValue(null, _previous with { RememberWindow = false });
+        public void Dispose() => Current.SetValue(null, _previous);
+    }
+
     internal sealed class FixtureDispatcherContext : IDisposable
     {
         private readonly SynchronizationContext? _previous = SynchronizationContext.Current;
@@ -259,6 +271,7 @@ public sealed class ProductExperienceTests
     [DoNotParallelize]
     public void NestedLiveSelectionDoesNotScheduleWholeShellLocalization()
     {
+        using var preferences = new TransientWindowPreferences();
         using var context = new FixtureDispatcherContext();
         var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
         var window = new MainWindow(model);

@@ -14,6 +14,12 @@ FPS/P99 in both modes. Checked 482 paired timings over 17 reference streams.
 Live game compatibility, UAC and overhead still need a user-initiated run.
 No public release.
 
+Installed build 74 from 7565105 locally. All 532 files and recovery setup
+verified. Two window fixtures now opt out of saving bounds to the user
+profile. The fixture change is test-only. All 99 focused tests passed with
+installed assemblies. All four checked preference files matched the original
+digests after restoring the default field written during the first run.
+
 ## 1.0.7-rc.3 · private stability candidate · build 73
 
 Manual Windows tools report timeout without replay. Independent read-only

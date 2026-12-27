@@ -53,6 +53,7 @@ public sealed class MonitoringSessionTests
     [DoNotParallelize]
     public async Task GuardStoppedSessionRequiresFreshWindowAndReportsItsOwnCause()
     {
+        using var preferences = new ProductExperienceTests.TransientWindowPreferences();
         for (var round = 0; round < 2; round++)
         {
             SupportSourceState.UpdateLiveFailure(null, null, null); // Fresh app context, without real processes.
