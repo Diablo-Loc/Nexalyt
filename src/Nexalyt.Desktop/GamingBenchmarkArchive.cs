@@ -102,7 +102,9 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             stream.Frames.Zip(stream.Frames.Skip(1)).Any(pair => pair.Second.Qpc <= pair.First.Qpc) ||
             stream.RangeFrames.Zip(stream.RangeFrames.Skip(1)).Any(pair => pair.Second.Seconds < pair.First.Seconds || pair.Second.Frame.Qpc <= pair.First.Frame.Qpc) ||
             stream.Timeline.Zip(stream.Timeline.Skip(1)).Any(pair => pair.Second.StartSeconds <= pair.First.StartSeconds || pair.Second.StartSeconds < pair.First.EndSeconds) ||
-            stream.Timeline.Any(p => p.Stutters < 0 || p.Stutters > p.Intervals || p.PacingPairs < 0 || p.PacingPairs > p.Intervals || p.UnevenPairs < 0 || p.UnevenPairs > p.PacingPairs || !Timing(p.Timing)) ||
+            stream.Timeline.Any(p => p.Stutters < 0 || p.Stutters > p.Intervals || p.PacingPairs < 0 || p.PacingPairs > p.Intervals || p.UnevenPairs < 0 || p.UnevenPairs > p.PacingPairs ||
+                p.GpuPairs is { } pairs && (pairs < 0 || pairs > p.Intervals || pairs > 0 && (p.Timing.GpuBusy is null || p.Timing.GpuWait is null)) ||
+                !Timing(p.Timing)) ||
             stream.AnalysisStartSeconds is { } from && !FiniteTime(from) || stream.AnalysisEndSeconds is { } to && !FiniteTime(to) ||
             stream.AnalysisStartSeconds is { } begin && stream.AnalysisEndSeconds is { } end && end <= begin;
         if (stream.Histogram.Length > 0 && stream.Histogram.Sum(n => (long)n) != stream.IntervalCount) { bad = true; }

@@ -229,7 +229,10 @@ void RequestPresentMonShutdown(const PROCESS_INFORMATION& capture) {
 }
 
 int wmain(int argc, wchar_t* argv[]) {
-    if (argc != 7 || !NonceValid(argv[1])) return 2;
+    // Only a fixed opt-in token is accepted. No caller-provided option reaches PresentMon.
+    if ((argc != 7 && argc != 8) || !NonceValid(argv[1])) return 2;
+    const bool gpuTiming = argc == 8;
+    if (gpuTiming && wcscmp(argv[7], L"gpu") != 0) return 2;
     unsigned long long parentPid = 0, parentTime = 0, targetPid = 0, targetTime = 0, seconds = 0;
     if (!ParseNumber(argv[2], parentPid) || !ParseNumber(argv[3], parentTime) || !ParseNumber(argv[4], targetPid) ||
         !ParseNumber(argv[5], targetTime) || (!ParseNumber(argv[6], seconds) && wcscmp(argv[6], L"0") != 0) ||
@@ -289,7 +292,8 @@ int wmain(int argc, wchar_t* argv[]) {
     const std::wstring session = L"Nexalyt-Gaming-" + nonce;
     PROCESS_INFORMATION capture{};
     const std::wstring arguments = L"--process_id " + std::to_wstring(targetPid) + L" --session_name " + session +
-        L" --output_stdout --no_console_stats --no_track_input --no_track_gpu --track_frame_type --track_etw_status --qpc_time"
+        L" --output_stdout --no_console_stats --no_track_input" + (gpuTiming ? L"" : L" --no_track_gpu") +
+        L" --track_frame_type --track_etw_status --qpc_time"
         L" --set_circular_buffer_size 4096 --v2_metrics --terminate_on_proc_exit";
     if (!Start(executable, arguments, zero.get(), childOutput.get(), childError.get(), capture)) return 7;
     Handle child(capture.hProcess), thread(capture.hThread);

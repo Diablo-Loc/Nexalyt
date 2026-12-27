@@ -22,6 +22,29 @@ public sealed class GamingBenchmarkArchiveTests
         string.Join('\n', Enumerable.Range(1, 2401).Select(i => $"owned.exe,42,0xA,{Stopwatch.Frequency + (long)i * Stopwatch.Frequency / 60},16.667,Application,1"));
 
     [TestMethod]
+    public async Task GpuCoverageAndFrameTimingRoundTripWithoutInventingMissingPairs()
+    {
+        var csv = OwnedCsv().Split('\n');
+        csv[0] += ",GPUBusy,GPUWait";
+        for (int i = 1; i < csv.Length; i++) { csv[i] += i == 100 ? ",NA,1" : ",8,0"; }
+        using var reader = new StringReader(string.Join('\n', csv));
+        var trace = (await GamingTraceReader.ReadAsync(reader, 42, null, TestContext.CancellationToken, Stopwatch.Frequency))
+            with { GpuTrackingRequested = true };
+        var snapshot = Snapshot() with { Schema = 2, Trace = trace, Hardware = [], Processes = [], CaptureStart = Stopwatch.Frequency, DurationSeconds = 41 };
+        using var bytes = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(bytes, snapshot, TestContext.CancellationToken);
+        var loaded = await GamingBenchmarkArchive.ReadAsync(bytes, TestContext.CancellationToken);
+        var stream = loaded.Trace.Streams.Single();
+        Assert.IsTrue(loaded.Trace.GpuTrackingRequested);
+        Assert.AreEqual(stream.IntervalCount - 1, stream.Timeline.Sum(p => p.GpuPairs));
+        Assert.AreEqual(8d, stream.Timeline[0].Timing.GpuBusy);
+        Assert.AreEqual(0d, stream.Timeline[0].Timing.GpuWait);
+        var altered = stream.Timeline.ToArray();
+        altered[0] = altered[0] with { GpuPairs = altered[0].Intervals + 1 };
+        Assert.ThrowsExactly<InvalidDataException>(() => (loaded with { Trace = trace with { Streams = [stream with { Timeline = altered }] } }).Validate());
+    }
+
+    [TestMethod]
     public async Task ReaderProducedFractionalBucketsSaveAndReopenWithoutChangingMetrics()
     {
         using var reader = new StringReader(OwnedCsv());
@@ -149,6 +172,9 @@ public sealed class GamingBenchmarkArchiveTests
         var session = new GamingSessionView("game.exe", "fixture", trace, [stream], new(points.Length, 20, 45, null) { Timeline = points }, DateTimeOffset.UtcNow)
         { CaptureStart = start, DurationSeconds = 40 };
         var reference = session with { Name = "reference" };
+        var mixed = new GamingLabViewModel { Session = session,
+            Comparison = reference with { Trace = trace with { GpuTrackingRequested = true } } };
+        StringAssert.Contains(mixed.ComparisonAssessment, "Khác chế độ GPU");
         var model = new GamingLabViewModel { Session = session, Comparison = reference };
         Assert.IsNull(model.SetComparisonScopes(5, 25, 10, 30));
         Assert.AreEqual(5d, model.AnalysisStream!.Stream.AnalysisStartSeconds);

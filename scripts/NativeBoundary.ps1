@@ -369,16 +369,17 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs' -and $Content -match '\bCardEnvironmentReader\b') {
         throw "Card environment sensor activation outside the owned worker: $RelativePath"
     }
+    # rc.4: optional fixed gpu token only omits --no_track_gpu. Same PID, identity, input exclusion, pipe and stop checks.
     # Benchmark UAC relay: fixed executable, bounded input, authenticated local pipes and owned process cleanup.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingEtwRelay.cpp') {
         $relayHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
-        if ($relayHash -cne 'C8734C065A50B901F1ED548DCF307066B21AA3305DBAD869DC79AB425BE23CD8') { throw 'Gaming relay source drift: review launch, trust and cleanup.' }
+        if ($relayHash -cne '9B9EEA8035B97D66DF65AC324E8FE7DD3AE6D64A548876B8E006B46C2AAAFD7F') { throw 'Gaming relay source drift: review launch, trust and cleanup.' }
         return
     }
     # Phase 02 signed, fixed-version console. Only reads one selected PID through bounded stdout.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingCapture.cs') {
         $gamingSourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($gamingSourceHash -cne 'EAA831F3B30289194E74BB94D5D03F9C2F945D36D18BE71D832458B9B91F079D') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
+        if ($gamingSourceHash -cne '27E1B94AA77E1DB9DF15FC1E8203013368FF6058D67EFFD07EADAF171778F184') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
         return
     }
     $gamingDataSource = $RelativePath -cin @(
@@ -412,7 +413,8 @@ function Assert-NexalytNativeSource {
         # Approved analysis UI: current-event numeric focus, bounded before/inside/after windows and static local rule codes.
         # Transport class unchanged; no UI text, names, PIDs, paths, UTC, auto-send or collector added.
         # Review: artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
-        if ($geminiHash -cne '5B3920BCE3E086E48C3C2BF72D474477BD9BB84D79697265B222FB6956DDBF25') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # rc.4: selected numeric GPU window aggregates only. Consent, endpoint, request limits and redaction preserved.
+        if ($geminiHash -cne '679F87270CBDDB6DEDA5EE17C310C404047D3C095DDEEE2A7558E774C5661CA4') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

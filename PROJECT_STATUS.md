@@ -1,5 +1,19 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.4 · private Gaming Lab candidate · build 74
+
+Optional PresentMon GPU tracking is off by default. The benchmark layout
+is unchanged. Analysis now plots GPU Busy and Wait alongside frametime,
+retains paired sample coverage and separates single-frame observations
+from sustained drops. Mixed tracking modes prompt a matched rerun. See
+[Gaming Lab](docs/GAMING-LAB-AUDIT.md) for relay build and trial steps.
+
+ReleaseReview passed 1,959 safe tests, three recovery scale tests and
+27 packaging checks. Offline replay matched 196 intervals with identical
+FPS/P99 in both modes. Checked 482 paired timings over 17 reference streams.
+Live game compatibility, UAC and overhead still need a user-initiated run.
+No public release.
+
 ## 1.0.7-rc.3 · private stability candidate · build 73
 
 Manual Windows tools report timeout without replay. Independent read-only

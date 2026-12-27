@@ -26,6 +26,8 @@ public readonly record struct GamingTimelinePoint(double StartSeconds, double En
     public int Stutters { get; init; }
     public int PacingPairs { get; init; }
     public int UnevenPairs { get; init; }
+    // Null for older archives. Two means alone do not prove they cover the same frames.
+    public int? GpuPairs { get; init; }
     public GamingFrameTiming Timing { get; init; }
 }
 
@@ -36,6 +38,7 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
 {
     public GameFrameMetrics? Summary { get; init; }
     public GamingTimelinePoint[] Timeline { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<GamingTimelinePoint>? TimingTimeline { get; init; }
     public int[] Histogram { get; init; } = [];
     public IReadOnlyList<GamingTimedFrame> RangeFrames { get; init; } = [];
@@ -152,6 +155,7 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
 public sealed record GamingTrace(GameFrameSeries[] Streams, int Rows, uint? EventsLost, uint? BuffersLost,
     uint? OverflowedPresents, bool LimitReached, bool UnlocatedLoss = false)
 {
+    public bool GpuTrackingRequested { get; init; }
     public bool HasPreStopEtwSnapshot { get; init; }
     public bool HasKnownLoss => EventsLost is > 0 || BuffersLost is > 0 || OverflowedPresents is > 0;
 }
@@ -581,6 +585,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
                 Stutters = bucket.Stutters,
                 PacingPairs = bucket.Pairs,
                 UnevenPairs = bucket.Uneven,
+                GpuPairs = bucket.GpuPairs,
                 Timing = new(bucket.CpuBusy.Mean, bucket.CpuWait.Mean, bucket.GpuBusy.Mean, bucket.GpuWait.Mean),
             });
             empty = false;
@@ -622,7 +627,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
 
     private struct Bucket
     {
-        internal int Count, Stutters, Pairs, Uneven;
+        internal int Count, Stutters, Pairs, Uneven, GpuPairs;
         internal TimingMean CpuBusy, CpuWait, GpuBusy, GpuWait;
         internal double Sum, Min, Max;
         internal bool Gap;
@@ -639,6 +644,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
             if (uneven) { Uneven++; }
             CpuBusy.Add(timing.CpuBusy); CpuWait.Add(timing.CpuWait);
             GpuBusy.Add(timing.GpuBusy); GpuWait.Add(timing.GpuWait);
+            if (timing.GpuBusy.HasValue && timing.GpuWait.HasValue) { GpuPairs++; }
         }
 
         internal void Merge(Bucket following)
@@ -650,6 +656,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
             Count += following.Count;
             Stutters += following.Stutters;
             Pairs += following.Pairs; Uneven += following.Uneven;
+            GpuPairs += following.GpuPairs;
             CpuBusy.Merge(following.CpuBusy); CpuWait.Merge(following.CpuWait);
             GpuBusy.Merge(following.GpuBusy); GpuWait.Merge(following.GpuWait);
             Sum += following.Sum;

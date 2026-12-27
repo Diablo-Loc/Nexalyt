@@ -67,13 +67,26 @@ internal sealed record GamingSpike(string Position, string Frametime, string Nea
     {
         "cpu_heat_clock" => "Nhiệt CPU tăng, xung hiệu dụng giảm", "gpu_heat_clock" => "Nhiệt GPU tăng, xung nguồn báo giảm",
         "cpu_work" => "Thời gian xử lý phía CPU kéo dài", "cpu_wait" => "Khung hình chờ lâu phía CPU",
+        "gpu_wait" => "Khoảng chờ GPU kéo dài", "gpu_busy_rise" => "FPS giảm khi GPU xử lý lâu hơn",
+        "gpu_wait_rise" => "FPS giảm cùng lúc GPU chờ lâu hơn",
         "gpu_frame" => "GPU xử lý lâu trong khung hình", "gpu_load" => "Tải GPU cao gần mốc khựng",
         "cpu_load" => "Tải CPU toàn máy cao gần mốc khựng", "ram_pressure" => "RAM toàn máy gần đầy quanh mốc khựng",
         "vram_pressure" => "VRAM gần đầy quanh mốc khựng", _ => DurationMilliseconds is { } ms ? $"Khung hình kéo dài {ms:0.##} ms" : Frametime,
     };
-    public string DisplayEvidence => string.Join("\n", (DurationMilliseconds is { } duration ? new[] { $"• Frametime tại mốc: {duration:0.##} ms." } : Array.Empty<string>()).Concat(Solutions.Select(s => "• " + s.Observation)).Concat(
+    public string DisplayEvidence => string.Join("\n", (DurationMilliseconds is { } duration ? new[] { $"• Frametime tại mốc: {duration:0.##} ms." } : Array.Empty<string>()).Concat(GpuEvidence).Concat(Solutions.Select(s => "• " + s.Observation)).Concat(
         Sample is { } p ? GamingDiagnosis.SensorFacts(p).Select(s => "• " + s) : []).DefaultIfEmpty(
         DurationMilliseconds is { } ms ? $"• Frametime tại mốc: {ms:0.##} ms." : "• " + Frametime + " trong khoảng " + Position + "."));
+    private IEnumerable<string> GpuEvidence
+    {
+        get
+        {
+            if (DurationMilliseconds is null) { yield break; }
+            if (FrameTiming.GpuBusy is { } busy && !Solutions.Any(s => s.Code == "gpu_frame"))
+            { yield return $"• GPU Busy {busy:0.##} ms trên khung này."; }
+            if (FrameTiming.GpuWait is { } wait && !Solutions.Any(s => s.Code == "gpu_wait"))
+            { yield return $"• GPU Wait {wait:0.##} ms trên khung này."; }
+        }
+    }
     private IEnumerable<string> DistinctActions => Solutions.Select(s => s.Action).Distinct(StringComparer.Ordinal);
     public string DisplaySolution => string.Join("\n\n", DistinctActions.Take(3).Select((action, i) => $"{i + 1}. {action}").DefaultIfEmpty(
         "Chơi lại đúng cảnh hai lần, giữ nguyên thiết lập và thời lượng. Tách đoạn tải màn nếu chỉ muốn so gameplay; giữ lại đoạn đó khi điều tra loading."));
@@ -146,11 +159,16 @@ internal static class GamingDiagnosis
                 "Lặp lại cùng thao tác ở lượt đầu và lượt đã tải xong. Nếu CPU Busy vẫn kéo dài, thử giảm một mức khoảng cách hiển thị hoặc mật độ vật thể trong game, giữ độ phân giải.")); }
             if (wait) { result.Add(new("cpu_wait", $"CPU Wait {timing.CpuWait:0.##} / {duration:0.##} ms của khung.",
                 "Giữ giới hạn FPS/VSync ở lượt đối chứng. So cảnh đứng yên với cảnh di chuyển/tải vùng mới để phân biệt nhịp chờ và tải cảnh; CPU Wait không phải tải CPU.")); }
-            if (timing.GpuBusy is >= 0 and var gpuBusy && gpuBusy <= duration * 1.02 && gpuBusy >= duration * .85)
-            { result.Add(new("gpu_frame", $"GPU Busy {gpuBusy:0.##} ms trong khung {duration:0.##} ms.",
+            // GPU work can overlap CPU frames. Compare durations, never sum them into a frame budget.
+            if (timing.GpuWait is > 0 and var gpuWait && timing.GpuBusy is >= 0 and var busyMs &&
+                gpuWait >= Math.Max(4, duration * .5) && gpuWait > busyMs)
+            { result.Add(new("gpu_wait", $"GPU Wait {gpuWait:0.##} ms. GPU có khoảng nghỉ giữa các đợt xử lý.",
+                "Giữ nguyên đồ họa. So cùng cảnh khi giữ và bỏ giới hạn FPS trong game. Đối chiếu CPU Wait và GPU Wait để kiểm tra nhịp đồng bộ.")); }
+            else if (timing.GpuBusy is >= 0 and var gpuBusy && gpuBusy >= duration * .85)
+            { result.Add(new("gpu_frame", $"GPU Busy {gpuBusy:0.##} ms, frametime {duration:0.##} ms. Hai khoảng có thể chồng lấn.",
                 "Thử giảm một mức độ phân giải hoặc render scale, giữ các thiết lập khác. So GPU Busy và frametime ở đúng cảnh.")); }
         }
-        if (sample?.Gpu >= 95 && !result.Any(r => r.Code == "gpu_frame"))
+        if (sample?.Gpu >= 95 && !result.Any(r => r.Code is "gpu_frame" or "gpu_wait"))
         { result.Add(new("gpu_load", $"Tải GPU cùng adapter gần mốc: {sample.Gpu:0.#}% (toàn adapter).",
             "Thử giảm một mức render scale trong game. So cùng cảnh và cùng GPU; kiểm tra ứng dụng khác dùng GPU nếu tải vẫn cao khi game nghỉ.")); }
         if (sample?.Cpu >= 90)
@@ -267,7 +285,7 @@ internal static class GamingDiagnosis
             {
                 StartSeconds = pattern.Start, EndSeconds = pattern.End,
                 PatternKind = pattern.Kind, FpsChange = pattern.FpsChange,
-                TrendSolutions = ScopedTrends(session, stream, pattern.Start, pattern.End),
+                TrendSolutions = GpuTrends(stream.Stream, pattern).Concat(ScopedTrends(session, stream, pattern.Start, pattern.End)).ToArray(),
                 Summary = title + "; đây là hiện tượng đo được, chưa xác nhận nguyên nhân.",
                 Suspected = evidence.Suspicion, Interpretation = evidence.Suspicion,
                 FirstStep = evidence.FirstStep, Missing = evidence.Missing,
@@ -276,6 +294,54 @@ internal static class GamingDiagnosis
         }).ToArray();
         return spikes.Concat(episodes).ToArray();
     }
+    internal readonly record struct GpuWindow(int Frames, double FrameMs, double Busy, double Wait);
+
+    // Require complete, adjacent buckets. With partial coverage the busy and wait means
+    // can be computed from different frames. Never use those for a before/after inference.
+    internal static GpuWindow? GpuMean(IReadOnlyList<GamingTimelinePoint> points)
+    {
+        if (points.Count == 0) { return null; }
+        var frames = 0;
+        double ms = 0, busy = 0, wait = 0;
+        for (int i = 0; i < points.Count; i++)
+        {
+            var p = points[i];
+            if (p.GapBefore || p.Intervals < 8 || p.GpuPairs != p.Intervals ||
+                p.Timing.GpuBusy is not { } b || p.Timing.GpuWait is not { } w ||
+                i > 0 && Math.Abs(points[i - 1].EndSeconds - p.StartSeconds) > .001) { return null; }
+            frames += p.Intervals;
+            ms += p.MeanMilliseconds * p.Intervals;
+            busy += b * p.Intervals;
+            wait += w * p.Intervals;
+        }
+        return new(frames, ms / frames, busy / frames, wait / frames);
+    }
+
+    internal static IReadOnlyList<GamingAdvice> GpuTrends(GameFrameSeries stream, GamingPattern pattern)
+    {
+        if (stream.TimelineContinuityUnknown || pattern.Kind != GamingPatternKind.SustainedDrop) { return []; }
+        var points = stream.TimingTimeline ?? stream.Timeline;
+        var before = points.Where(p => p.EndSeconds <= pattern.Start).TakeLast(3).ToArray();
+        var within = points.Where(p => p.StartSeconds >= pattern.Start && p.EndSeconds <= pattern.End).ToArray();
+        if (before.Length != 3 || within.Length == 0 || before[^1].EndSeconds != pattern.Start ||
+            within[0].StartSeconds != pattern.Start || within[^1].EndSeconds != pattern.End ||
+            GpuMean(before) is not { } a || GpuMean(within) is not { } b ||
+            b.FrameMs < Math.Max(a.FrameMs * 1.25, a.FrameMs + 4)) { return []; }
+        var threshold = Math.Max(2, (b.FrameMs - a.FrameMs) / 2);
+        var leads = new List<GamingAdvice>(2);
+        if (b.Busy - a.Busy >= threshold && b.Busy >= b.FrameMs * .75)
+        {
+            leads.Add(new("gpu_busy_rise", $"GPU Busy trung bình {a.Busy:0.##} → {b.Busy:0.##} ms khi frametime tăng {a.FrameMs:0.##} → {b.FrameMs:0.##} ms.",
+                "Giảm riêng render scale một mức và đo lại cùng cảnh. Nếu GPU Busy và frametime cùng giảm qua hai lượt, ưu tiên giảm tải kết xuất."));
+        }
+        if (b.Wait - a.Wait >= threshold && b.Wait >= b.Busy)
+        {
+            leads.Add(new("gpu_wait_rise", $"GPU Wait trung bình {a.Wait:0.##} → {b.Wait:0.##} ms. GPU Busy {a.Busy:0.##} → {b.Busy:0.##} ms.",
+                "Giữ độ phân giải. Đối chiếu CPU Wait, giới hạn FPS và VSync trong cùng cảnh. Khoảng chờ chưa xác định thành phần gây chậm."));
+        }
+        return leads;
+    }
+
     internal static IReadOnlyList<GamingPattern> Patterns(GameFrameSeries stream)
     {
         var points = stream.Timeline;
@@ -638,6 +704,17 @@ internal static class GamingDiagnosis
             return FormattableString.Invariant($"samples={p.Length},cpu_pct={Mean(p, p => p.Cpu):F2},gpu_adapter_pct={Mean(p, p => p.Gpu):F2},ram_pct={Mean(p, p => p.Ram):F2},cpu_c={Mean(p, p => p.CpuTemperature):F2},gpu_c={Mean(p, p => p.GpuTemperature):F2},cpu_effective_mhz={Mean(p, p => p.CpuEffectiveMhz):F2},gpu_source_mhz={Mean(p, p => p.GpuClockMhz):F2},cpu_w={Mean(p, p => p.CpuPower):F2},gpu_w={Mean(p, p => p.GpuPower):F2},ram_used_GiB={Mean(p, p => p.RamUsed):F2},vram_used_GiB={Mean(p, p => p.VramUsed):F2},system_read_Bps={Mean(p, p => p.DiskReadBytesPerSecond):F2},system_write_Bps={Mean(p, p => p.DiskWriteBytesPerSecond):F2}");
         }
         var numeric = FormattableString.Invariant($"selected_start_s={start:F4};selected_end_s={end:F4};selected_frame_ms={canonical.DurationMilliseconds:F4};selected_cpu_busy_ms={canonical.FrameTiming.CpuBusy:F4};selected_cpu_wait_ms={canonical.FrameTiming.CpuWait:F4};selected_gpu_busy_ms={canonical.FrameTiming.GpuBusy:F4};selected_gpu_wait_ms={canonical.FrameTiming.GpuWait:F4};selected_sensor_s={canonical.Sample?.Seconds:F4}");
+        string GpuRange(double from, double to)
+        {
+            if (stream.Stream.TimelineContinuityUnknown || session.Trace.HasKnownLoss || session.Trace.LimitReached) { return "unavailable"; }
+            var groups = (stream.Stream.TimingTimeline ?? stream.Stream.Timeline)
+                .Where(p => p.StartSeconds >= from && p.EndSeconds <= to).ToArray();
+            return GpuMean(groups) is { } measured
+                ? FormattableString.Invariant($"start_s={groups[0].StartSeconds:F3},end_s={groups[^1].EndSeconds:F3},pairs={measured.Frames},frame_ms={measured.FrameMs:F3},busy_ms={measured.Busy:F3},wait_ms={measured.Wait:F3}")
+                : "unavailable";
+        }
+        numeric += "; gpu_before=[" + GpuRange(Math.Max(lower, start - 5), start) +
+            "]; gpu_inside=[" + GpuRange(start, end) + "]; gpu_after=[" + GpuRange(end, Math.Min(upper, end + 5)) + "]";
         return evidence + "; FOCUS: " + numeric + "; selected_before_5s=[" + Window(points.Where(p => p.Seconds < start)) +
             "]; selected_inside=[" + Window(points.Where(p => p.Seconds >= start && p.Seconds <= end)) +
             "]; selected_after_5s=[" + Window(points.Where(p => p.Seconds > end)) + "]; local_rule_codes=" +
@@ -676,7 +753,7 @@ internal static class GamingDiagnosis
             FormattableString.Invariant($"relative_s={spike.Seconds:F3}, frame_ms={spike.Frame.Milliseconds:F3}, cpu_busy_ms={spike.Timing.CpuBusy:F3}, cpu_wait_ms={spike.Timing.CpuWait:F3}, gpu_busy_ms={spike.Timing.GpuBusy:F3}, gpu_wait_ms={spike.Timing.GpuWait:F3}")));
         var sensorEvidence = string.Join(" | ", near.Take(4).Select(point =>
             FormattableString.Invariant($"sample_relative_s={point.Seconds:F3}, cpu_pct={point.Cpu:F2}, gpu_source_pct={point.Gpu:F2}, ram_pct={point.Ram:F2}, cpu_c={point.CpuTemperature:F2}, gpu_c={point.GpuTemperature:F2}, cpu_w={point.CpuPower:F2}, gpu_w={point.GpuPower:F2}, cpu_effective_mhz={point.CpuEffectiveMhz:F2}, cpu_reported_mhz={point.CpuReportedMhz:F2}, gpu_source_mhz={point.GpuClockMhz:F2}, ram_used_GiB={point.RamUsed:F2}, ram_total_GiB={point.RamTotal:F2}, vram_used_GiB={point.VramUsed:F2}, vram_total_GiB={point.VramTotal:F2}, disk_read_Bps={point.DiskReadBytesPerSecond:F2}, disk_write_Bps={point.DiskWriteBytesPerSecond:F2}")));
-        return FormattableString.Invariant($"scope={session.AnalysisRange ?? "whole session"}; retained_spikes_with_nearby_hardware={near.Length}; spike_cpu_samples={cpuSamples}; spike_gpu_samples={gpuSamples}; spike_thermal_samples={thermalSamples}; pacing_segments_shown={pacingCount}; fps_drop_segments_shown={drops.Length}; fps_drop_seconds_shown={dropSeconds:F2}; timeline_buckets_with_cpu_timing={cpuBusyBuckets}; retained_heavy_spikes_mostly_cpu_busy={heavyTiming.Busy}; retained_heavy_spikes_mostly_cpu_wait={heavyTiming.Wait}; timeline_buckets_with_gpu_timing={gpuBusyBuckets}; Intervals={m.Intervals}; FPS={m.AverageFps:F2}; p99_ms={p99:F2}; one_percent_low={m.OnePercentLow}; quantiles_approximate={m.PercentilesAreApproximate}; stutter_candidates={m.StutterCandidates}; known_loss={session.Trace.HasKnownLoss}; truncated={session.Trace.LimitReached}; unknown_loss_counters={session.Trace.EventsLost is null || session.Trace.BuffersLost is null || session.Trace.OverflowedPresents is null}; hardware_samples={hardware.Count}; mean_system_cpu_pct={hardware.CpuMean}; mean_system_ram_pct={hardware.RamMean}; mean_selected_system_gpu_pct={Mean(fullPoints.Select(p => p.Gpu))}; retained_frame_evidence=[{frameEvidence}]; nearby_system_samples=[{sensorEvidence}]; empty_fields=missing_not_zero; {fullEvidence}; Diễn giải bắt buộc: {contextMeaning} Số bucket có timing chỉ là độ phủ dữ liệu, không phải tải cao, không nói CPU/GPU bận đồng thời. CPU Busy là thời gian phía CPU của frame, không phải % tải CPU. Xung CPU reported không phải effective; xung GPU là giá trị nguồn báo, chưa là xung hiệu dụng. I/O và RAM là toàn hệ thống, VRAM là cùng adapter không phải riêng game. Chưa có cờ nguồn xác nhận throttling; không suy throttling từ nhiệt độ hoặc xung giảm.");
+        return FormattableString.Invariant($"scope={session.AnalysisRange ?? "whole session"}; retained_spikes_with_nearby_hardware={near.Length}; spike_cpu_samples={cpuSamples}; spike_gpu_samples={gpuSamples}; spike_thermal_samples={thermalSamples}; pacing_segments_shown={pacingCount}; fps_drop_segments_shown={drops.Length}; fps_drop_seconds_shown={dropSeconds:F2}; timeline_buckets_with_cpu_timing={cpuBusyBuckets}; retained_heavy_spikes_mostly_cpu_busy={heavyTiming.Busy}; retained_heavy_spikes_mostly_cpu_wait={heavyTiming.Wait}; timeline_buckets_with_gpu_timing={gpuBusyBuckets}; Intervals={m.Intervals}; FPS={m.AverageFps:F2}; p99_ms={p99:F2}; one_percent_low={m.OnePercentLow}; quantiles_approximate={m.PercentilesAreApproximate}; stutter_candidates={m.StutterCandidates}; known_loss={session.Trace.HasKnownLoss}; truncated={session.Trace.LimitReached}; unknown_loss_counters={session.Trace.EventsLost is null || session.Trace.BuffersLost is null || session.Trace.OverflowedPresents is null}; hardware_samples={hardware.Count}; mean_system_cpu_pct={hardware.CpuMean}; mean_system_ram_pct={hardware.RamMean}; mean_selected_system_gpu_pct={Mean(fullPoints.Select(p => p.Gpu))}; retained_frame_evidence=[{frameEvidence}]; nearby_system_samples=[{sensorEvidence}]; empty_fields=missing_not_zero; {fullEvidence}; Diễn giải bắt buộc: {contextMeaning} GPU Busy là thời gian GPU xử lý khung của tiến trình. GPU Wait là khoảng nghỉ giữa các đợt GPU xử lý, không phải CPU đợi GPU. CPU và GPU có thể chồng lấn, không cộng các thời gian hoặc suy ra nghẽn từ một mốc. Số bucket có timing chỉ là độ phủ dữ liệu, không phải tải cao, không nói CPU/GPU bận đồng thời. CPU Busy là thời gian phía CPU của frame, không phải % tải CPU. Xung CPU reported không phải effective; xung GPU là giá trị nguồn báo, chưa là xung hiệu dụng. I/O và RAM là toàn hệ thống, VRAM là cùng adapter không phải riêng game. Chưa có cờ nguồn xác nhận throttling; không suy throttling từ nhiệt độ hoặc xung giảm.");
     }
 }
 

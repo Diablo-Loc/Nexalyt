@@ -129,7 +129,7 @@ try {
         )
         if (Test-Path -LiteralPath (Join-Path $gamingSource 'Nexalyt.GamingEtwRelay.exe') -PathType Leaf) {
             $gamingFiles += @{ Source = 'Nexalyt.GamingEtwRelay.exe'; Name = 'Nexalyt.GamingEtwRelay.exe';
-                SHA256 = '0B76F884A599D2043F5EFB20BC7134827265FB776590FAD38AEF42C7B79A71C9' }
+                SHA256 = '06BDFD363CB924A3206DD2CE21B00CD20201DB9EEAFE168BCA0CD5AAD46C9863' }
         }
         foreach ($asset in $gamingFiles) {
             $path = Assert-NexalytWritePath -Root $root -Path (Join-Path $gamingSource $asset.Source)

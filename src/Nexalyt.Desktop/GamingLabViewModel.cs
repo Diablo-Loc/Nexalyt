@@ -518,7 +518,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         get
         {
             if (!HasComparison) { return "Chọn phiên đối chiếu."; }
-            if (!ComparableStreams) { return "Chưa đủ dữ liệu cùng game để đánh giá."; }
+            if (!ComparableStreams) { return "Chọn hai phiên cùng game có dữ liệu liên tục."; }
+            if (Session!.Trace.GpuTrackingRequested != Comparison!.Trace.GpuTrackingRequested)
+            { return "Khác chế độ GPU Busy / Wait. Đo lại cùng chế độ để so hiệu năng."; }
             if (!LossKnown(Session!) || !LossKnown(Comparison!)) { return "Thiếu bộ đếm mất dữ liệu; chỉ xem chênh lệch."; }
             if (!ComparisonConditionsConfirmed) { return "Chưa xác nhận cùng cảnh và điều kiện đo."; }
             var left = AnalysisStream!.Metrics!; var right = ComparisonAnalysisStream!.Metrics!;
@@ -708,7 +710,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         });
     }
 
-    internal async Task StartAsync(bool elevated = false)
+    internal async Task StartAsync(bool elevated = false, bool gpuTiming = false)
     {
         if (!CanStart || elevated && !CanTryWithPermission || Target is not { } target) { return; }
         var admission = await PrepareSessionAdmissionAsync();
@@ -736,7 +738,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         await BeginAsync(async () =>
         {
             SetStatus("Đang bắt đầu thu khung hình cho " + target.Name + "…");
-            var captured = await Task.Run(() => GamingCapture.RunAsync(target, duration, signal, elevated, started));
+            var captured = await Task.Run(() => GamingCapture.RunAsync(target, duration, signal, elevated, started, gpuTiming));
             SetPermissionMissing(false);
             var endClockQpc = Stopwatch.GetTimestamp(); var endClockUtc = DateTimeOffset.UtcNow;
             var mappedClock = MapCaptureClock(captured.StartedAt, clock, endClockQpc, endClockUtc);
@@ -764,7 +766,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             }
             if (captured.Trace.Streams.Any(stream => stream.IntervalCount > 0))
             {
-                var session = await Task.Run(() => BuildSession(captured.Trace, "Live ETW", hardware));
+                var session = await Task.Run(() => BuildSession(captured.Trace with { GpuTrackingRequested = gpuTiming }, "Live ETW", hardware));
                 var processPoints = _processSamples.Where(sample => sample.StartedAt >= captured.StartedAt && sample.CompletedAt <= captured.EndedAt)
                     .Select(sample => new GamingProcessPoint(Stopwatch.GetElapsedTime(captured.StartedAt, sample.CompletedAt).TotalSeconds, sample.Rows) { ReadStartSeconds = Stopwatch.GetElapsedTime(captured.StartedAt, sample.StartedAt).TotalSeconds, CoverageNote = $"{sample.Inspected}/{sample.Enumerated} tiến trình; {sample.CpuReads} lượt CPU; {sample.UnavailableReads} không đọc được; " + (sample.Limited ? "phạm vi một phần" : "trong phạm vi") })
                     .ToArray();
@@ -778,7 +780,11 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                     EndEvent = $"{Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds:0.0} s · " + (_stopEvent ?? captured.Status) + (_hardwareStride > 1 ? $" · Cảm biến được lấy mẫu thưa, khoảng {_hardwareStride} s; thống kê frame vẫn dùng toàn bộ khoảng nhận được." : ""),
                 }, admission.Eviction);
             }
-            SetStatus(captured.Status);
+            var gpuStatus = gpuTiming && captured.Trace.Rows > 0
+                ? captured.Trace.Streams.Any(s => s.Timeline.Any(p => p.Timing.GpuBusy.HasValue || p.Timing.GpuWait.HasValue))
+                    ? " · GPU Busy / Wait" : " · PresentMon không trả thời gian GPU."
+                : "";
+            SetStatus(captured.Status + gpuStatus);
         });
     }
 

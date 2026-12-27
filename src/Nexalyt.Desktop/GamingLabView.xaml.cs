@@ -162,10 +162,18 @@ public partial class GamingLabView : UserControl
     }
     internal void StopForPowerTransition() => _model?.Stop("Đã dừng do máy chuyển trạng thái nguồn.");
 
+    private bool _gpuChannelPreferred;
     private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(GamingLabViewModel.ComparisonAnalysisStream) or nameof(GamingLabViewModel.AnalysisStream)) { SetComparisonFields(); }
         if (args.PropertyName != nameof(GamingLabViewModel.AnalysisStream)) { return; }
+        var preferGpu = _model?.AnalysisStream?.Stream.Timeline.Any(p => p.Timing.GpuBusy.HasValue || p.Timing.GpuWait.HasValue) == true;
+        if (preferGpu != _gpuChannelPreferred)
+        {
+            if (preferGpu && DiagnosisChannel.SelectedValue is "Io") { DiagnosisChannel.SelectedValue = "GpuTime"; }
+            if (!preferGpu && DiagnosisChannel.SelectedValue is "GpuTime") { DiagnosisChannel.SelectedValue = "Io"; }
+            _gpuChannelPreferred = preferGpu;
+        }
         AnalysisError.Text = string.Empty;
         SetAnalysisFields();
         RefreshWindowsCorrelation();
@@ -539,16 +547,17 @@ public partial class GamingLabView : UserControl
         }
         _startingBenchmark = true;
         var previousSession = model.Session;
+        var gpuTiming = AppPreferences.Current.BenchmarkGpuTiming;
         _captureTimer.Start();
         try
         {
-            if (!model.CanTryWithPermission) { await model.StartAsync(); }
+            if (!model.CanTryWithPermission) { await model.StartAsync(gpuTiming: gpuTiming); }
             if (model.CanTryWithPermission && model.Target is { } target)
             {
                 var consent = ProductMessage.Show(Window.GetWindow(this),
-                    $"Windows cần quyền bổ sung để thu khung hình cho {target.Name} trong {model.DurationLabel}. Tiếp tục để Windows hỏi xác nhận? Chỉ bộ thu được cấp quyền, Nexalyt vẫn chạy quyền thường.",
+                    $"Windows cần quyền bổ sung để thu khung hình cho {target.Name} trong {model.DurationLabel}{(gpuTiming ? " · GPU Busy / Wait" : "")}. Tiếp tục để Windows hỏi xác nhận? Chỉ bộ thu được cấp quyền, Nexalyt vẫn chạy quyền thường.",
                     "Cấp quyền thu benchmark", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-                if (consent == MessageBoxResult.Yes) { await model.StartAsync(elevated: true); }
+                if (consent == MessageBoxResult.Yes) { await model.StartAsync(elevated: true, gpuTiming: gpuTiming); }
             }
         }
         finally { _captureTimer.Stop(); _model?.UpdateCaptureTime(); _startingBenchmark = false; }
@@ -1191,6 +1200,14 @@ public sealed class GamingDiagnosticChart : FrameworkElement
         base.OnMouseMove(e);
         if (ActualWidth <= 68 || End <= StartSeconds) { return; }
         var seconds = StartSeconds + Math.Clamp((e.GetPosition(this).X - 48) / (ActualWidth - 60), 0, 1) * (End - StartSeconds);
+        if (Channel == "GpuTime")
+        {
+            var point = GpuPoints().FirstOrDefault(p => p.StartSeconds <= seconds && (seconds < p.EndSeconds || seconds == End && seconds == p.EndSeconds));
+            if (point.Intervals == 0) { ToolTip = null; return; }
+            var coverage = point.GpuPairs is { } pairs ? $" · {pairs}/{point.Intervals} khung có cả hai" : "";
+            ToolTip = $"{point.StartSeconds:0.##}–{point.EndSeconds:0.##} s · TB theo khung{coverage}\nGPU Busy {N(point.Timing.GpuBusy)} / GPU Wait {N(point.Timing.GpuWait)} · ms";
+            return;
+        }
         var near = Points?.MinBy(p => Math.Abs(p.Seconds - seconds));
         if (near is null || Math.Abs(near.Seconds - seconds) > 2) { ToolTip = $"{seconds:0.##} s · Không có số đo cảm biến gần mốc"; return; }
         var (a, b) = Values(near, Channel);
@@ -1199,6 +1216,8 @@ public sealed class GamingDiagnosticChart : FrameworkElement
         ToolTip = $"Mẫu gốc {near.Seconds:0.##} s · {labels}\n{N(a)} / {N(b)}";
     }
     protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); ToolTip = null; }
+    private IEnumerable<GamingTimelinePoint> GpuPoints() => (Series?.TimingTimeline ?? Series?.Timeline ?? [])
+        .Where(p => p.StartSeconds >= StartSeconds && p.EndSeconds <= End);
     private double End => EndSeconds > StartSeconds ? EndSeconds : Series?.Timeline.LastOrDefault().EndSeconds ?? StartSeconds;
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
     {
@@ -1257,9 +1276,22 @@ public sealed class GamingDiagnosticChart : FrameworkElement
         if (frames.Length == 0) { Text("Không có số đo khung hình", left, 58, muted); }
         var labels = Channel switch { "Load" => "CPU / GPU · %", "Thermal" => "CPU / GPU · °C", "Clock" => "CPU hiệu dụng / GPU nguồn báo · MHz", "Power" => "CPU / GPU · W", "Memory" => "RAM / VRAM · GiB", _ => "Đọc / ghi toàn máy · MB/s" };
         // Labels and lines have the same stable order: cyan first, purple second.
-        Text(labels, left, 119);
-        var samples = (Points ?? []).Where(p => p.Seconds >= StartSeconds && p.Seconds <= end).ToArray();
-        var readings = samples.Select(p => Values(p, Channel)).ToArray();
+        var gpu = Channel == "GpuTime";
+        if (gpu)
+        {
+            Text("GPU Busy", left, 119, cyan);
+            Text("Wait · ms", left + 76, 119, purple);
+        }
+        else { Text(labels, left, 119); }
+        var samples = gpu ? GpuPoints().Select(p =>
+            (Seconds: (p.StartSeconds + p.EndSeconds) / 2, Gap: p.GapBefore || Series?.TimelineContinuityUnknown == true,
+             A: p.Timing.GpuBusy, B: p.Timing.GpuWait, Start: p.StartSeconds, End: p.EndSeconds)).ToArray()
+            : (Points ?? []).Where(p => p.Seconds >= StartSeconds && p.Seconds <= end).Select(p =>
+            {
+                var values = Values(p, Channel);
+                return (p.Seconds, Gap: false, values.A, values.B, Start: p.Seconds, End: p.Seconds);
+            }).ToArray();
+        var readings = samples;
         var sensorScale = Channel == "Load" ? 100 : Math.Max(1, readings.SelectMany(v => new[] { v.A, v.B }).Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(1).Max());
         Axis(146, bottom, sensorScale);
         for (var line = 0; line < 2; line++)
@@ -1269,7 +1301,8 @@ public sealed class GamingDiagnosticChart : FrameworkElement
             {
                 var value = line == 0 ? readings[i].A : readings[i].B;
                 if (value is not { } v || !double.IsFinite(v)) { previous = null; previousTime = null; continue; }
-                if (previousTime is { } t && (samples[i].Seconds - t > 3 || samples[i].Seconds <= t)) { previous = null; }
+                if (previousTime is { } t && (samples[i].Gap || samples[i].Seconds <= t ||
+                    (gpu ? samples[i].Start != samples[i - 1].End : samples[i].Seconds - t > 3))) { previous = null; }
                 var p = new Point(X(samples[i].Seconds), bottom - (bottom - 146) * Math.Clamp(v / sensorScale, 0, 1));
                 var brush = line == 0 ? cyan : purple;
                 if (previous is { } last) { drawingContext.DrawLine(new(brush, 1.5) { DashStyle = line == 0 ? DashStyles.Solid : DashStyles.Dash }, last, p); }
@@ -1277,7 +1310,7 @@ public sealed class GamingDiagnosticChart : FrameworkElement
                 previous = p; previousTime = samples[i].Seconds;
             }
         }
-        if (!readings.Any(v => v.A.HasValue || v.B.HasValue)) { Text("Không có số đo phần cứng", left, 168, muted); }
+        if (!readings.Any(v => v.A.HasValue || v.B.HasValue)) { Text(gpu ? "Phiên này không có thời gian GPU trong đoạn" : "Không có số đo phần cứng", left, 168, muted); }
         foreach (var ratio in ActualWidth < 400 ? new[] { 0d, .5, 1 } : new[] { 0d, .25, .5, .75, 1 })
         { var time = StartSeconds + span * ratio; Text($"{time:0.#} s", Math.Clamp(X(time) - 12, left, right - 35), ActualHeight - 17, muted); }
         if (SelectedSeconds is { } selected && selected >= StartSeconds && selected <= end)

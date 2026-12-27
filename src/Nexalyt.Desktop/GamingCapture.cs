@@ -30,7 +30,7 @@ internal static class GamingCapture
     internal static bool IsValidDuration(int seconds) => seconds == 0 || seconds is >= MinimumCaptureSeconds and <= MaximumCaptureSeconds;
     private const int ErrorTextLimit = 4096;
     private const string RelayFile = "Nexalyt.GamingEtwRelay.exe";
-    private const string RelayHash = "0B76F884A599D2043F5EFB20BC7134827265FB776590FAD38AEF42C7B79A71C9";
+    private const string RelayHash = "06BDFD363CB924A3206DD2CE21B00CD20201DB9EEAFE168BCA0CD5AAD46C9863";
     private static readonly string ProtectedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nexalyt");
     private static readonly string InstalledUi = Path.Combine(ProtectedRoot, "ui");
 
@@ -63,7 +63,7 @@ internal static class GamingCapture
         finally { foreach (var process in processes) { process.Dispose(); } }
     }
 
-    internal static async Task<GamingCaptureResult> RunAsync(GamingTarget target, int captureSeconds, Task stop, bool elevated = false, IProgress<long>? started = null)
+    internal static async Task<GamingCaptureResult> RunAsync(GamingTarget target, int captureSeconds, Task stop, bool elevated = false, IProgress<long>? started = null, bool gpuTiming = false)
     {
         if (captureSeconds != 0) { ArgumentOutOfRangeException.ThrowIfLessThan(captureSeconds, MinimumCaptureSeconds); }
         ArgumentOutOfRangeException.ThrowIfGreaterThan(captureSeconds, MaximumCaptureSeconds);
@@ -76,15 +76,13 @@ internal static class GamingCapture
         { throw new InvalidOperationException("Tiến trình đã thay đổi. Làm mới danh sách và chọn lại."); }
         if (stop.IsCompleted) { throw new OperationCanceledException(); }
 
-        if (elevated) { return await RunElevatedAsync(target, captureSeconds, stop, current, started).ConfigureAwait(false); }
+        if (elevated) { return await RunElevatedAsync(target, captureSeconds, stop, current, started, gpuTiming).ConfigureAwait(false); }
 
         var ui = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
         var binary = Path.Combine(ui, "gaming", FileName);
         using var lease = DevelopmentLab.OpenGamingCaptureBinary(ui, binary, Sha256, 980320);
         var session = "Nexalyt-Gaming-" + Guid.NewGuid().ToString("N");
-        var start = StartInfo(binary, output: true, "--process_id", target.ProcessId.ToString(CultureInfo.InvariantCulture),
-            "--session_name", session, "--output_stdout", "--no_console_stats", "--no_track_input", "--no_track_gpu",
-            "--set_circular_buffer_size", "4096", "--track_frame_type", "--track_etw_status", "--qpc_time", "--v2_metrics", "--terminate_on_proc_exit");
+        var start = CaptureStartInfo(binary, target.ProcessId, session, gpuTiming);
         if (captureSeconds > 0) { start.ArgumentList.Add("--timed"); start.ArgumentList.Add(captureSeconds.ToString(CultureInfo.InvariantCulture)); start.ArgumentList.Add("--terminate_after_timed"); }
         if (stop.IsCompleted) { throw new OperationCanceledException(); }
         using var process = Process.Start(start) ?? throw new IOException("Không thể mở trình thu khung hình.");
@@ -137,7 +135,7 @@ internal static class GamingCapture
         error.Contains("failed to start trace session: access denied.", StringComparison.OrdinalIgnoreCase) ||
         error.Contains("requires either administrative privileges", StringComparison.OrdinalIgnoreCase);
 
-    private static async Task<GamingCaptureResult> RunElevatedAsync(GamingTarget target, int seconds, Task stop, Process parent, IProgress<long>? captureStarted)
+    private static async Task<GamingCaptureResult> RunElevatedAsync(GamingTarget target, int seconds, Task stop, Process parent, IProgress<long>? captureStarted, bool gpuTiming)
     {
         if (!ElevatedRelayInstalled) { throw new IOException("Trình thu có quyền cao chưa được cài ở thư mục bảo vệ."); }
         var directory = Path.Combine(InstalledUi, "gaming");
@@ -160,7 +158,7 @@ internal static class GamingCapture
             Verb = "runas",
             WorkingDirectory = directory,
             WindowStyle = ProcessWindowStyle.Hidden,
-            Arguments = FormattableString.Invariant($"{nonce} {parent.Id} {parent.StartTime.ToFileTimeUtc()} {target.ProcessId} {new DateTime(target.StartTicks, DateTimeKind.Utc).ToFileTimeUtc()} {seconds}"),
+            Arguments = FormattableString.Invariant($"{nonce} {parent.Id} {parent.StartTime.ToFileTimeUtc()} {target.ProcessId} {new DateTime(target.StartTicks, DateTimeKind.Utc).ToFileTimeUtc()} {seconds}") + (gpuTiming ? " gpu" : ""),
         };
         if (stop.IsCompleted) { throw new OperationCanceledException(); }
         using var helper = Process.Start(launch) ?? throw new IOException("Không mở được trợ giúp thu khung hình.");
@@ -302,6 +300,16 @@ internal static class GamingCapture
             catch (TimeoutException) { }
             return false;
         }
+    }
+
+    internal static ProcessStartInfo CaptureStartInfo(string binary, int pid, string session, bool gpuTiming)
+    {
+        var info = StartInfo(binary, output: true, "--process_id", pid.ToString(CultureInfo.InvariantCulture),
+            "--session_name", session, "--output_stdout", "--no_console_stats", "--no_track_input",
+            "--set_circular_buffer_size", "4096", "--track_frame_type", "--track_etw_status", "--qpc_time", "--v2_metrics", "--terminate_on_proc_exit");
+        // PresentMon 2.6 enables GPU timings by default. Never collect input.
+        if (!gpuTiming) { info.ArgumentList.Add("--no_track_gpu"); }
+        return info;
     }
 
     private static ProcessStartInfo StartInfo(string file, bool output, params string[] arguments)

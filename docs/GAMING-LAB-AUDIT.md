@@ -1,5 +1,40 @@
 # Gaming Lab — rà soát trước nâng cấp
 
+## Theo dõi GL-F01 · 1.0.7-rc.4 · bản thử nội bộ
+
+Cài đặt → Ghi & dữ liệu → Gaming Lab · GPU Busy / Wait → Lưu & áp dụng.
+Mặc định tắt. Chỉ lần đo tiếp theo mới dùng tùy chọn này. Nhánh thường
+và nhánh UAC dùng cùng PresentMon 2.6.0. Nhánh chuyên sâu bỏ duy nhất
+`--no_track_gpu`, vẫn tắt thu đầu vào và chỉ nhận luồng đúng PID.
+
+Trong Phân tích & Giải pháp, chọn kênh GPU Busy / Wait. Biểu đồ dùng trung
+bình theo khoảng thời gian, còn mốc khựng được lưu có số đo riêng khi có
+nguồn. Không cộng các khoảng CPU và GPU chồng lấn. So sánh đoạn tụt FPS
+với ba khoảng liền trước chỉ khi có đủ cặp trên cùng luồng. Gợi ý kiểm
+chứng từng thay đổi ở cùng cảnh. Phiên cũ vẫn đọc được, không suy số cặp
+từ hai giá trị trung bình. Giữ cùng chế độ đo khi so sánh hai lượt.
+
+Đã phát lại gold-0.etl (dwm.exe) ở cả hai chế độ. Cùng 197 dòng và 196
+khoảng hợp lệ, FPS và P99 không đổi. Đối chiếu thêm ba CSV gold-0/1/2-v2
+tách theo PID và swap chain, 17 luồng có khoảng hợp lệ, 482 cặp. Chưa đo
+chi phí ETW, quyền UAC hay kết quả trong game thật trên bản này.
+
+### Đóng gói relay
+
+Từ thư mục gốc trong x64 Developer Command Prompt (MSVC 14.52.37025),
+tạo `artifacts\gaming-gpu-107` và dùng bản console, LICENSE.txt và
+THIRD_PARTY.txt của PresentMon 2.6.0 đã duyệt. Biên dịch relay riêng.
+
+```cmd
+cl /nologo /W4 /WX /std:c++17 /EHsc /O2 /MT /GS /guard:cf /utf-8 /DUNICODE /D_UNICODE /Fo:artifacts\gaming-gpu-107\relay.obj /Fe:artifacts\gaming-gpu-107\Nexalyt.GamingEtwRelay.exe src\Nexalyt.Desktop\GamingEtwRelay.cpp /link /Brepro /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /CETCOMPAT /guard:cf bcrypt.lib advapi32.lib ole32.lib shell32.lib user32.lib
+```
+
+SHA-256 relay của bản này là `06BDFD363CB924A3206DD2CE21B00CD20201DB9EEAFE168BCA0CD5AAD46C9863`.
+Truyền `-GamingSourceDirectory artifacts/gaming-gpu-107` khi đóng gói.
+Không dùng lại relay cũ hoặc bỏ qua kiểm tra hash.
+
+## Ghi nhận trước nâng cấp
+
 Ngày 12/12/2026. Người dùng đã chốt Chẩn đoán Windows trong phạm vi và giới hạn
 đã ghi, chuyển sang kiểm tra Gaming Lab; UI phải có mẫu trước khi triển khai.
 Mốc mã sản phẩm b848c45, bản cài rc.47 giữ nguyên. Lượt này chỉ đọc source,

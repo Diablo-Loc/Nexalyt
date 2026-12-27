@@ -263,6 +263,7 @@
   "Thời lượng ghi hệ thống (phút)": "System recording length (minutes)",
   "Khoảng lưu mẫu (0 = mọi mẫu nguồn)": "Sample retention interval (0 = every source sample)",
   "Ghi hệ thống dùng dữ liệu Live sẵn có. Phiên trong bộ nhớ sẽ mất khi đóng app; bạn có thể xuất phiên từ Lịch sử.": "System recording reuses existing Live data. In-memory sessions are lost on close; export a session from History.",
+  "Đo thời gian GPU xử lý và chờ theo khung hình khi benchmark. Có thể tăng tải thu thập.": "Measure GPU busy and idle time per frame during benchmarks. This may increase capture overhead.",
   "Thư mục benchmark mặc định": "Default benchmark folder",
   "Chọn thư mục…": "Choose folder…",
   "Chọn thư mục benchmark": "Choose benchmark folder",

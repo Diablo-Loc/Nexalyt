@@ -10,6 +10,75 @@ public sealed class GamingTraceTests
 {
     private static readonly int[] AnalysisWidths = [320, 720, 1200];
     [TestMethod]
+    public void OptionalGpuTrackingChangesOnlyTheGpuSwitch()
+    {
+        Assert.IsFalse(new ProductPreferences().BenchmarkGpuTiming);
+        var light = GamingCapture.CaptureStartInfo("fixture.exe", 123, "fixture-session", false);
+        var deep = GamingCapture.CaptureStartInfo("fixture.exe", 123, "fixture-session", true);
+        Assert.IsTrue(light.ArgumentList.Remove("--no_track_gpu"));
+        CollectionAssert.AreEqual(light.ArgumentList.ToArray(), deep.ArgumentList.ToArray());
+        Assert.IsFalse(deep.UseShellExecute);
+        Assert.IsTrue(deep.RedirectStandardOutput);
+        Assert.IsFalse(deep.ArgumentList.Contains("--no_track_gpu"));
+        foreach (var flag in new[] { "--process_id", "123", "--no_track_input", "--qpc_time", "--track_frame_type", "--track_etw_status", "--v2_metrics", "--terminate_on_proc_exit" })
+        { Assert.IsTrue(deep.ArgumentList.Contains(flag)); }
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public void SustainedGpuEvidenceRequiresMatchedFramesAndContiguousContext(bool wait)
+    {
+        var timeline = Enumerable.Range(0, 6).Select(i =>
+            new GamingTimelinePoint(i, i + 1, i < 3 ? 100 : 50, i < 3 ? 10 : 20, 9, 21, false)
+            {
+                GpuPairs = i < 3 ? 100 : 50,
+                Timing = i < 3 ? new(null, null, 7, 1) : wait ? new(null, null, 6, 13) : new(null, null, 18, 1)
+            }).ToArray();
+        var series = new GameFrameSeries("private-game", 123, 1, [], 0, 0, 0, 0) { Timeline = timeline };
+        var pattern = GamingDiagnosis.Patterns(series).Single();
+        var lead = GamingDiagnosis.GpuTrends(series, pattern).Single();
+        Assert.AreEqual(wait ? "gpu_wait_rise" : "gpu_busy_rise", lead.Code);
+        var combined = GamingDiagnosis.GpuMean(timeline)!.Value;
+        Assert.AreEqual(450, combined.Frames);
+        Assert.AreEqual((7d * 300 + (wait ? 6 : 18) * 150) / 450, combined.Busy, .00001);
+        Assert.IsEmpty(GamingDiagnosis.GpuTrends(series with { TimelineContinuityUnknown = true }, pattern));
+        Assert.IsEmpty(GamingDiagnosis.GpuTrends(series with { TimingTimeline = timeline[2..] }, pattern));
+        var original = timeline[4];
+        foreach (var bad in new[] { original with { GpuPairs = null }, original with { GpuPairs = 49 },
+            original with { GapBefore = true }, original with { Timing = new(null, null, 16, null) } })
+        {
+            timeline[4] = bad;
+            Assert.IsEmpty(GamingDiagnosis.GpuTrends(series, pattern));
+        }
+    }
+
+    [TestMethod]
+    public async Task GpuFrameEvidenceFollowsSelectedSpikeAcrossRangeAndGemini()
+    {
+        var csv = Header + ",CPUBusy,CPUWait,GPUBusy,GPUWait\n" + string.Join('\n', Enumerable.Range(1, 72).Select(i =>
+            $"private.exe,7,0xA,{i},{(i == 34 ? 80 : 10)},Application,1,0,4,6,{(i == 34 ? "8,66" : "5,0")}"));
+        using var reader = new StringReader(csv);
+        var trace = await GamingTraceReader.ReadAsync(reader, 7, null, TestContext.CancellationToken);
+        var series = trace.Streams.Single();
+        var selected = series.SelectRange(.1, .7, null)!;
+        var view = new GamingStreamView(selected, selected.Calculate(), false);
+        var session = new GamingSessionView("private", "fixture", trace, [view], new(0, null, null, null), DateTimeOffset.UtcNow)
+        { DurationSeconds = 1 };
+        var spike = GamingDiagnosis.Events(session, view).Single();
+        Assert.AreEqual("gpu_wait", spike.Solutions.Single().Code);
+        StringAssert.Contains(spike.DisplayEvidence, "GPU Wait 66");
+        StringAssert.Contains(spike.DisplayEvidence, "GPU Busy 8");
+        var text = GamingDiagnosis.SelectedEvidence(session, view, spike);
+        StringAssert.Contains(text, "selected_gpu_wait_ms=66.0000");
+        StringAssert.Contains(text, "selected_gpu_busy_ms=8.0000");
+        Assert.IsFalse(text.Contains("private.exe", StringComparison.Ordinal));
+        Assert.IsEmpty(GamingDiagnosis.Events(session with { Trace = trace with { BuffersLost = 1 } }, view));
+        Assert.IsEmpty(GamingDiagnosis.Solutions(80, new(null, null, null, 66), null));
+        Assert.AreEqual("gpu_frame", GamingDiagnosis.Solutions(80, new(null, null, 90, 0), null).Single().Code);
+    }
+
+    [TestMethod]
     public void OfflineSolutionsPreserveConcurrentLeadsAndExcludeForeignGpu()
     {
         var point = new GamingHardwarePoint(8, 95, 94, 99, 75, 40, 70, 80)
@@ -126,7 +195,9 @@ public sealed class GamingTraceTests
     }
 
     [TestMethod]
-    public void ApprovedAnalysisLayoutReflowsAndRendersSuppliedDataWithoutStartingSources()
+    [DataRow(true)]
+    [DataRow(false)]
+    public void ApprovedAnalysisLayoutReflowsAndRendersSuppliedDataWithoutStartingSources(bool gpu)
     {
         Exception? error = null;
         var thread = new Thread(() =>
@@ -139,6 +210,15 @@ public sealed class GamingTraceTests
                     Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(10, 18, 30)) };
                 typeof(GamingLabView).GetField("_model", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(view, model);
                 view.ShowDiagnosis();
+                if (gpu)
+                {
+                    var channels = (System.Windows.Controls.ComboBox)view.FindName("DiagnosisChannel");
+                    channels.SelectedValue = "GpuTime";
+                    var gpuChart = (GamingDiagnosticChart)view.FindName("DiagnosisChart");
+                    Assert.AreEqual("GpuTime", gpuChart.Channel);
+                    gpuChart.Series = session.Streams[0].Stream with { Timeline = session.Streams[0].Stream.Timeline.Select((p, index) =>
+                        p with { Timing = new(1, 2, 10 + index * 4, 2 + index), GpuPairs = p.Intervals }).ToArray() };
+                }
                 var imageId = Guid.NewGuid().ToString("N");
                 foreach (var width in AnalysisWidths)
                 {
