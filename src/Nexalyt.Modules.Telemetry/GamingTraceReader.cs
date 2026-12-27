@@ -7,6 +7,9 @@ public readonly record struct GameFrame(long Qpc, double Milliseconds, bool GapB
 public sealed record GameFrameMetrics(double AverageFps, double P99Milliseconds, double? OnePercentLow,
     int StutterCandidates, int Intervals, double DurationSeconds)
 {
+    // Derived from complete retained intervals only. Never trust an imported tail value.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? PointOnePercentLow { get; init; }
     public double MedianMilliseconds { get; init; }
     public double P95Milliseconds { get; init; }
     public bool PercentilesAreApproximate { get; init; }
@@ -48,8 +51,26 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
 
     // Pre-existing live archives end the last bucket at the last frame start.
     [System.Text.Json.Serialization.JsonIgnore]
-    public double TimelineEnd => Math.Max(Timeline.LastOrDefault().EndSeconds,
-        RangeFramesComplete && RangeFrames.Count > 0 ? FrameEnd(RangeFrames[^1].Seconds, RangeFrames[^1].Frame) : 0);
+    public double TimelineEnd
+    {
+        get
+        {
+            var end = Timeline.LastOrDefault().EndSeconds;
+            if (RangeFramesComplete && RangeFrames.Count > 0)
+            { return Math.Max(end, FrameEnd(RangeFrames[^1].Seconds, RangeFrames[^1].Frame)); }
+            // A long run can retain the final spike even after the raw prefix runs out.
+            if (Timeline.Length > 0 && Summary is { } summary)
+            {
+                var last = Timeline[^1];
+                foreach (var spike in summary.TimedSpikes)
+                {
+                    if (spike.Seconds >= last.StartSeconds && spike.Seconds <= last.EndSeconds)
+                    { end = Math.Max(end, FrameEnd(spike.Seconds, spike.Frame)); }
+                }
+            }
+            return end;
+        }
+    }
 
     private static double FrameEnd(double start, GameFrame frame) =>
         Math.Round(start + frame.Milliseconds / 1000, 7);
@@ -73,7 +94,9 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
         foreach (var sample in RangeFrames)
         {
             if (sample.Seconds >= requestedEnd) { break; }
-            if (sample.WasStutter) { IncludeStall(sample.Seconds, sample.Frame); }
+            // A first frame or a frame after a gap lacks the 30-frame baseline.
+            // Keep the duration even when this is not a classified stutter.
+            IncludeStall(sample.Seconds, sample.Frame);
         }
         if (RangeFramesComplete || RangeFrames.Count > 0 && end <= RangeFrames[^1].Seconds)
         {
@@ -81,7 +104,7 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
             foreach (var sample in RangeFrames)
             {
                 if (sample.Seconds < start) { continue; }
-                if (sample.Seconds > end || sample.Seconds == end && (!RangeFramesComplete || end < RangeFrames[^1].Seconds || end != requestedEnd)) { break; }
+                if (sample.Seconds >= end) { break; }
                 var frame = captureStart.HasValue ? sample.Frame : sample.Frame with
                 {
                     Qpc = (long)Math.Round(sample.Seconds * System.Diagnostics.Stopwatch.Frequency),
@@ -95,17 +118,19 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
             return selected.IntervalCount == 0 ? null : selected with
             {
                 Frames = [],
+                Summary = Refine(selected.Summary!, RangeFrames.Where(p => p.Seconds >= start && p.Seconds < end)),
                 TimelineContinuityUnknown = TimelineContinuityUnknown,
                 AnalysisStartSeconds = start,
                 AnalysisEndSeconds = end,
-                TimingTimeline = Timeline.Where(point => point.StartSeconds >= start && point.EndSeconds <= end).ToArray(),
+                TimingTimeline = Timeline.Where(point => point.StartSeconds >= start && point.StartSeconds < end && point.EndSeconds <= end).ToArray(),
             };
         }
 
         // A long capture still has complete per-time-bucket totals. Avoid inventing a tail
         // distribution or allocating unbounded raw frames just for range review.
-        var buckets = Timeline.Where(point => point.StartSeconds < end && (point.EndSeconds > start || point.StartSeconds == start) ||
-            point == Timeline[^1] && point.StartSeconds == point.EndSeconds && point.StartSeconds >= start && point.EndSeconds <= end).ToArray();
+        var timelineEnd = TimelineEnd;
+        var buckets = Timeline.Where(point => point.StartSeconds < end &&
+            (point.EndSeconds > start || point.StartSeconds >= start || point == Timeline[^1] && timelineEnd > start)).ToArray();
         if (buckets.Length == 0) { return null; }
         var count = buckets.Sum(point => point.Intervals);
         var sum = buckets.Sum(point => point.MeanMilliseconds * point.Intervals);
@@ -117,7 +142,8 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
             Timeline = buckets,
             TimelineContinuityUnknown = TimelineContinuityUnknown,
             AnalysisStartSeconds = buckets[0].StartSeconds,
-            AnalysisEndSeconds = end > requestedEnd ? Math.Max(buckets[^1].EndSeconds, end) : buckets[^1].EndSeconds,
+            AnalysisEndSeconds = buckets[^1] == Timeline[^1] ? timelineEnd :
+                end > requestedEnd ? Math.Max(buckets[^1].EndSeconds, end) : buckets[^1].EndSeconds,
             Summary = new(count * 1000d / sum, 0, null, buckets.Sum(point => point.Stutters), count, sum / 1000)
             {
                 HasPercentiles = false,
@@ -130,9 +156,36 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
     public int IntervalCount => Summary?.Intervals ?? Frames.Length;
     public string Label => $"{Application} · PID {ProcessId} · 0x{SwapChain:X} · {IntervalCount:N0} khoảng khung hình";
 
+    // Bounded by the existing 131,072 retained intervals across all streams.
+    // Sort once when building an analysis view, never in the capture loop.
+    private static GameFrameMetrics Refine(GameFrameMetrics m, IEnumerable<GamingTimedFrame> samples)
+    {
+        if (!m.HasPercentiles || m.Intervals <= 4096) { return m; }
+        var sorted = samples.Select(p => p.Frame.Milliseconds).ToArray();
+        if (sorted.Length != m.Intervals) { return m; }
+        Array.Sort(sorted);
+        var n = sorted.Length;
+        double Slowest(int divisor)
+        {
+            var count = (n + divisor - 1) / divisor;
+            var sum = 0d;
+            for (var i = n - count; i < n; i++) { sum += sorted[i]; }
+            return 1000d * count / sum;
+        }
+        return m with
+        {
+            MedianMilliseconds = (sorted[(n - 1) / 2] + sorted[n / 2]) / 2,
+            P95Milliseconds = sorted[(int)Math.Ceiling(n * .95) - 1],
+            P99Milliseconds = sorted[(int)Math.Ceiling(n * .99) - 1],
+            OnePercentLow = Slowest(100),
+            PointOnePercentLow = n >= 10_000 ? Slowest(1000) : null,
+            PercentilesAreApproximate = false,
+        };
+    }
+
     public GameFrameMetrics? Calculate()
     {
-        if (Summary is not null) { return Summary; }
+        if (Summary is not null) { return RangeFramesComplete ? Refine(Summary, RangeFrames) : Summary; }
         if (Frames.Length == 0) { return null; }
         var sorted = new double[Frames.Length];
         Span<double> window = stackalloc double[30];

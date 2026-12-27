@@ -100,7 +100,7 @@ internal static class GamingCapture
         var stopAttempted = false;
         try
         {
-            var first = await Task.WhenAny(exit, read, stop).ConfigureAwait(false);
+            var first = await WaitForCaptureSignalAsync(exit, read, stderr, stop, deadline.Token).ConfigureAwait(false);
             if (!process.HasExited && first != exit)
             {
                 stopped = first == stop;
@@ -109,6 +109,7 @@ internal static class GamingCapture
             }
             if (!cleanupConfirmed) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
             await exit.ConfigureAwait(false);
+            await ConfirmCaptureEndAsync(Task.WhenAll(read, stderr), TimeSpan.FromSeconds(2), deadline.Token).ConfigureAwait(false);
             var trace = await read.ConfigureAwait(false);
             var error = await stderr.ConfigureAwait(false);
             if (PermissionDenied(error)) { throw new GamingCapturePermissionException(); }
@@ -165,6 +166,7 @@ internal static class GamingCapture
         var exit = helper.WaitForExitAsync();
         GamingCaptureResult? result = null;
         Exception? failure = null;
+        var captureRequested = false;
         try
         {
             using var setup = new CancellationTokenSource(TimeSpan.FromSeconds(7));
@@ -181,24 +183,35 @@ internal static class GamingCapture
             var started = Stopwatch.GetTimestamp();
             captureStarted?.Report(started);
             using var deadline = new CancellationTokenSource(seconds == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromSeconds(seconds + 18));
+            captureRequested = true;
             await control.WriteAsync(new byte[] { (byte)'G' }, deadline.Token).ConfigureAwait(false);
             using var frameReader = new StreamReader(frames, leaveOpen: true);
             using var statusReader = new StreamReader(status, leaveOpen: true);
             var read = GamingTraceReader.ReadAsync(frameReader, target.ProcessId, null, deadline.Token, started);
             var stderr = ReadErrorAsync(statusReader, deadline.Token);
-            var first = await Task.WhenAny(exit, read, stop).ConfigureAwait(false);
-            if (first != exit && !helper.HasExited) { control.Dispose(); }
-            await exit.WaitAsync(TimeSpan.FromSeconds(12), deadline.Token).ConfigureAwait(false);
-            var trace = await read.ConfigureAwait(false);
-            var error = await stderr.ConfigureAwait(false);
-            if (helper.ExitCode == 21) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
-            if (PermissionDenied(error)) { throw new GamingCapturePermissionException(); }
-            if (helper.ExitCode != 0) { throw new IOException($"Trình thu khung hình kết thúc với mã {helper.ExitCode}."); }
-            result = new(ApplyFinalLoss(trace, error, fromRelay: true), started, Stopwatch.GetTimestamp(),
-                trace.Rows == 0 ? "Chưa nhận được khung hình từ game."
-                : first == stop ? "Đã dừng thu khung hình." : "Đã kết thúc thu khung hình.");
+            try
+            {
+                var first = await WaitForCaptureSignalAsync(exit, read, stderr, stop, deadline.Token).ConfigureAwait(false);
+                if (first != exit && !helper.HasExited) { control.Dispose(); }
+                await ConfirmCaptureEndAsync(exit, TimeSpan.FromSeconds(12), deadline.Token).ConfigureAwait(false);
+                await ConfirmCaptureEndAsync(Task.WhenAll(read, stderr), TimeSpan.FromSeconds(2), deadline.Token).ConfigureAwait(false);
+                var trace = await read.ConfigureAwait(false);
+                var error = await stderr.ConfigureAwait(false);
+                if (helper.ExitCode == 21) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
+                if (PermissionDenied(error)) { throw new GamingCapturePermissionException(); }
+                if (helper.ExitCode != 0) { throw new IOException($"Trình thu khung hình kết thúc với mã {helper.ExitCode}."); }
+                result = new(ApplyFinalLoss(trace, error, fromRelay: true), started, Stopwatch.GetTimestamp(),
+                    trace.Rows == 0 ? "Chưa nhận được khung hình từ game."
+                    : first == stop ? "Đã dừng thu khung hình." : "Đã kết thúc thu khung hình.");
+            }
+            finally
+            {
+                control.Dispose();
+                await deadline.CancelAsync().ConfigureAwait(false);
+                await DrainAsync(read, stderr).ConfigureAwait(false);
+            }
         }
-        catch (OperationCanceledException) when (!stop.IsCompleted)
+        catch (OperationCanceledException) when (captureRequested || !stop.IsCompleted)
         { failure = new IOException("Phiên thu quá thời hạn. Việc dọn phiên thu cần được xác nhận."); }
         catch (Exception error)
         {
@@ -207,8 +220,7 @@ internal static class GamingCapture
         finally { control.Dispose(); }
         if (!helper.HasExited)
         {
-            try { await exit.WaitAsync(TimeSpan.FromSeconds(12)).ConfigureAwait(false); }
-            catch (TimeoutException) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
+            await ConfirmCaptureEndAsync(exit, TimeSpan.FromSeconds(12), CancellationToken.None).ConfigureAwait(false);
         }
         if (helper.ExitCode == 21) { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại."); }
         if (failure is not null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); }
@@ -399,6 +411,25 @@ internal static class GamingCapture
             message.Append(scratch, 0, Math.Min(length, ErrorTextLimit - message.Length));
         }
         return message.ToString();
+    }
+
+    // A faulted diagnostics pipe must also request shutdown. A clean diagnostics
+    // EOF alone is not evidence that the frame writer or the process has exited.
+    internal static async Task<Task> WaitForCaptureSignalAsync(Task exit, Task read, Task stderr, Task stop, CancellationToken token)
+    {
+        var first = await Task.WhenAny(exit, read, stderr, stop).WaitAsync(token).ConfigureAwait(false);
+        return first == stderr && stderr.IsCompletedSuccessfully
+            ? await Task.WhenAny(exit, read, stop).WaitAsync(token).ConfigureAwait(false)
+            : first;
+    }
+
+    // The view model blocks another capture after an unconfirmed shutdown.
+    // This applies even if the relay exits during the subsequent cleanup wait.
+    internal static async Task ConfirmCaptureEndAsync(Task completion, TimeSpan timeout, CancellationToken token)
+    {
+        try { await completion.WaitAsync(timeout, token).ConfigureAwait(false); }
+        catch (TimeoutException error)
+        { throw new IOException("Chưa xác nhận phiên thu đã đóng. Hãy kiểm tra trước khi thu lại.", error); }
     }
 
     private static async Task DrainAsync(params Task[] pending)

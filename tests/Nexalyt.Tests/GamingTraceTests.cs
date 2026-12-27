@@ -452,7 +452,11 @@ public sealed class GamingTraceTests
             Nexalyt.Domain.MeasurementQuality.Measured,
             [Row(Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu, process, 40, adapters: ["dxcore-gpu-00", "dxcore-gpu-01"]),
              Row(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-00", 1, "Intel UHD Graphics"),
-             Row(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0, "NVIDIA RTX")]);
+             Row(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0, "NVIDIA RTX", luid: 88),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad, "dxcore-gpu-00", 11),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad, "dxcore-gpu-01", 73),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 62, luid: 88),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.NvidiaPower, "nvml-gpu-01", 111, luid: 99)]);
         var wire = System.Text.Json.JsonSerializer.Serialize(snapshot);
         var restored = System.Text.Json.JsonSerializer.Deserialize<Nexalyt.Contracts.PerformanceCounterSnapshot>(wire)!;
         Assert.AreEqual("Intel UHD Graphics + NVIDIA RTX", GamingLabViewModel.ResolveGameGpu(restored, frame, target));
@@ -460,7 +464,16 @@ public sealed class GamingTraceTests
         Assert.AreEqual(40, restored.Readings[0].Measurement.Value, "Adapter attribution must not sum utilization.");
         var original = new GamingHardwarePoint(1, 20, 40, 99, 60, 10, 85, 90)
         { VramUsed = 7, VramTotal = 8, GpuClockMhz = 1500, GpuSource = "unrelated NVML" };
-        Assert.IsNull(GamingLabViewModel.AttributeGameGpu(original, restored, frame, target).Gpu);
+        var multi = GamingLabViewModel.AttributeGameGpu(original, restored, frame, target);
+        Assert.IsNull(multi.Gpu);
+        Assert.IsFalse(multi.GpuIdentityVerified);
+        Assert.AreEqual(2, multi.SeparateAdapters!.Length);
+        Assert.AreEqual(11d, multi.SeparateAdapters[0].Load);
+        Assert.IsNull(multi.SeparateAdapters[0].Temperature);
+        Assert.AreEqual(73d, multi.SeparateAdapters[1].Load);
+        Assert.AreEqual(62d, multi.SeparateAdapters[1].Temperature);
+        Assert.IsNull(multi.SeparateAdapters[1].Power);
+        Assert.IsNull(GamingLabViewModel.AttributeGameGpu(multi, restored, frame, target with { StartTicks = 1 }).SeparateAdapters);
         var single = new Nexalyt.Contracts.PerformanceCounterSnapshot(owner.SessionId, owner.ProviderId, owner.Sequence,
             owner.CaptureStarted, owner.CaptureCompleted, owner.TimestampFrequency, owner.Measurement.TimestampUtc,
             Nexalyt.Domain.MeasurementQuality.Measured,
@@ -833,6 +846,25 @@ public sealed class GamingTraceTests
         StringAssert.Contains(wait, "chưa chứng minh game đang đợi ổ đĩa");
         StringAssert.Contains(GamingDiagnosis.VerifySpike(101.87, new(27.75, 74.11, null, null), io), "giới hạn FPS/VSync");
         StringAssert.Contains(GamingDiagnosis.Interpret(101.87, new(99, 74, null, null), io), "Chưa đủ dữ liệu");
+    }
+
+    [TestMethod]
+    public async Task CompleteRetainedFramesRefineQuantilesAndRequireTenSlowTailSamples()
+    {
+        var rows = Enumerable.Range(1, 10001).Select(i =>
+            $"Game.exe,7,0xA,{i},{(i > 9991 ? 100 : 10)},Application,1,0");
+        using var reader = new StringReader(Header + "\n" + string.Join('\n', rows));
+        var series = (await GamingTraceReader.ReadAsync(reader, 7, null, TestContext.CancellationToken)).Streams.Single();
+        var stats = series.Calculate()!;
+        Assert.IsFalse(stats.PercentilesAreApproximate);
+        Assert.AreEqual(10d, stats.PointOnePercentLow);
+        Assert.AreEqual(10d, stats.P99Milliseconds);
+        Assert.AreEqual(100000d / 1900, stats.OnePercentLow!.Value, .000001);
+        Assert.IsNull(series.SelectRange(.01, 101, null)!.Calculate()!.PointOnePercentLow);
+        Assert.AreEqual(10d, series.SelectRange(0, 101, null)!.Calculate()!.PointOnePercentLow);
+        var incomplete = series with { RangeFrames = series.RangeFrames.Take(9999).ToArray() };
+        Assert.IsTrue(incomplete.Calculate()!.PercentilesAreApproximate);
+        Assert.IsNull(incomplete.Calculate()!.PointOnePercentLow);
     }
 
     [TestMethod]

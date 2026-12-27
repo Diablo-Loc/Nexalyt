@@ -376,10 +376,10 @@ function Assert-NexalytNativeSource {
         if ($relayHash -cne '9B9EEA8035B97D66DF65AC324E8FE7DD3AE6D64A548876B8E006B46C2AAAFD7F') { throw 'Gaming relay source drift: review launch, trust and cleanup.' }
         return
     }
-    # Phase 02 signed, fixed-version console. Only reads one selected PID through bounded stdout.
+    # Phase 02 signed, fixed-version console. Same PID and arguments. Observe pipe faults and bound exit/drain waits.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingCapture.cs') {
         $gamingSourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($gamingSourceHash -cne '27E1B94AA77E1DB9DF15FC1E8203013368FF6058D67EFFD07EADAF171778F184') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
+        if ($gamingSourceHash -cne '1A1A41BF742E1025FFB31E85D114D407334C189EE4E9DCF63C7DF6F65D1A8F4A') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
         return
     }
     $gamingDataSource = $RelativePath -cin @(
@@ -413,8 +413,8 @@ function Assert-NexalytNativeSource {
         # Approved analysis UI: current-event numeric focus, bounded before/inside/after windows and static local rule codes.
         # Transport class unchanged; no UI text, names, PIDs, paths, UTC, auto-send or collector added.
         # Review: artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
-        # rc.6: paired timing counts, distinct samples and coverage-filtered numeric windows. Consent, endpoint, request limits and redaction preserved.
-        if ($geminiHash -cne 'E612F096561A475154D285EDFB92F6A1FBD7F4EDDF2E392B77BB73BBC1B0EB16') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # rc.7: count separate GPU samples, exclude mixed means, match event type and include measured 0.1% low. No adapter names or IDs. Consent, endpoint, request limits and redaction preserved.
+        if ($geminiHash -cne '90A1E82247D9429E29AC76A9FE4CCCA482041031FD1474129D799890F38F64F7') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

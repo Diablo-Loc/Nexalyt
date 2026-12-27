@@ -18,6 +18,30 @@ public sealed class GamingBenchmarkArchiveTests
             [new(2, [new("background", 1, 123456, 2, 1)])]);
     }
 
+    [TestMethod]
+    public async Task MultipleAdaptersStaySeparateAfterSavingAndReopening()
+    {
+        var intel = new GamingAdapterSample("1", "Intel", 9, null, null, null, null, null);
+        var gpu = new GamingAdapterSample("2", "RTX", 80, 72, 41, 1500, 4, 8);
+        var point = new GamingHardwarePoint(2, 40, 50, null, 70, 15, null, null) { SeparateAdapters = [intel, gpu] };
+        var file = Snapshot() with { Hardware = [point] };
+        using var data = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(data, file, TestContext.CancellationToken);
+        var loaded = (await GamingBenchmarkArchive.ReadAsync(data, TestContext.CancellationToken)).ToSession("test.nxbench");
+        var sample = loaded.Hardware.Timeline.Single();
+        Assert.AreEqual(gpu, sample.SeparateAdapters![1]);
+        var single = point with { SeparateAdapters = null, Gpu = 11, GpuIdentityVerified = true, GpuAdapterKey = "1" };
+        Assert.IsFalse(GamingHardwareSummary.CoversAdapter([single, single with { Seconds = 3 }, point], p => p.Gpu));
+        Assert.ThrowsExactly<InvalidDataException>(() => (file with { DurationSeconds = double.MaxValue }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() => (file with { CaptureStart = -1 }).Validate());
+        Assert.IsNull(sample.Gpu);
+        StringAssert.Contains(loaded.Hardware.GpuDetails, "RTX");
+        StringAssert.Contains(sample.AdapterBreakdown, "72°C");
+        foreach (var bad in new[] { point with { Gpu = 90 }, point with { SeparateAdapters = [intel, intel] },
+            point with { SeparateAdapters = [gpu with { Load = 101 }] } })
+        { Assert.ThrowsExactly<InvalidDataException>(() => (file with { Hardware = [bad] }).Validate()); }
+    }
+
     private static string OwnedCsv() => "Application,ProcessID,SwapChainAddress,CPUStartQPC,FrameTime,FrameType,DisplayedTime\n" +
         string.Join('\n', Enumerable.Range(1, 2401).Select(i => $"owned.exe,42,0xA,{Stopwatch.Frequency + (long)i * Stopwatch.Frequency / 60},16.667,Application,1"));
 
@@ -68,7 +92,9 @@ public sealed class GamingBenchmarkArchiveTests
         var series = new GameFrameSeries("owned.exe", 42, 1, frames, 0, 0, 0, 0)
         { RangeFrames = frames.Select((f, i) => new GamingTimedFrame(i + 1, f, false)).ToArray() };
         Assert.AreEqual(4, series.SelectRange(1, 5, 0)!.IntervalCount);
-        Assert.AreEqual(6, series.SelectRange(5, 10, 0)!.IntervalCount);
+        Assert.AreEqual(5, series.SelectRange(5, 10, 0)!.IntervalCount);
+        Assert.AreEqual(1, series.SelectRange(10, 11, 0)!.IntervalCount);
+        Assert.AreEqual(6, series.SelectRange(5, 11, 0)!.IntervalCount);
         var prefix = series with { RangeFrames = series.RangeFrames.Take(5).ToArray() };
         var selected = prefix.SelectRange(1, 5, 0)!;
         Assert.IsTrue(selected.Calculate()!.HasPercentiles); Assert.AreEqual(4, selected.IntervalCount);

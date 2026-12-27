@@ -18,7 +18,7 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
 
     internal static bool CoversAdapter(IReadOnlyList<GamingHardwarePoint> points, Func<GamingHardwarePoint, double?> select)
     {
-        if (points.Count == 0) { return false; }
+        if (points.Count == 0 || points.Any(p => p.SeparateAdapters is { Length: > 0 })) { return false; }
         var valid = points.Where(p => p.GpuIdentityVerified && select(p).HasValue).ToArray();
         // A single verified snapshot in a legacy archive can lack the adapter key.
         if (points.Count == 1) { return valid.Length == 1; }
@@ -27,18 +27,38 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
     }
     private string GpuReading(Func<GamingHardwarePoint, double?> select, string unit) =>
         GpuRepresentative(select) ? Mean(select, unit) : "N/A";
-    public string GpuLoad => GpuRepresentative(p => p.Gpu) ? Percent(GpuMean) : "N/A";
+    public string GpuLoad => HasSeparateAdapters ? "Tách GPU" : GpuRepresentative(p => p.Gpu) ? Percent(GpuMean) : "N/A";
     public string RamLoad => Percent(RamMean);
     public string CpuThermal => Mean(point => point.CpuTemperature, "°C");
     public string GpuThermal => GpuReading(point => point.GpuTemperature, "°C");
     public string CpuClock => Clock();
-    public string GpuSource => Timeline.FirstOrDefault(point => point.GpuSource is not null)?.GpuSource ?? "Chưa có nguồn";
+    private bool HasSeparateAdapters => Timeline.Any(p => p.SeparateAdapters is { Length: > 0 });
+    public string GpuSource => HasSeparateAdapters ? "Nhiều GPU · số đo riêng từng thiết bị" :
+        Timeline.FirstOrDefault(point => point.GpuSource is not null)?.GpuSource ?? "Chưa có nguồn";
+    private string DeviceCoverage()
+    {
+        if (!HasSeparateAdapters) { return ""; }
+        var devices = Timeline.SelectMany(p => p.SeparateAdapters ?? (p.GpuIdentityVerified &&
+            p.GpuAdapterKey is not null && p.GameGpuName is not null ? [GamingAdapterSample.From(p)] : []));
+        var lines = devices.GroupBy(a => a.Key).Take(8).Select(group =>
+        {
+            var rows = group.ToArray();
+            string Metric(Func<GamingAdapterSample, double?> read, string unit)
+            {
+                var values = rows.Select(read).OfType<double>().ToArray();
+                return values.Length == 0 ? "" : $" · {values.Min():0.#}–{values.Max():0.#}{unit} ({values.Length}/{Count})";
+            }
+            return group.First().Name + Metric(a => a.Load, "%") + Metric(a => a.Temperature, "°C") +
+                Metric(a => a.Power, " W") + Metric(a => a.ClockMhz, " MHz") + Metric(a => a.UsedGiB, " GiB");
+        });
+        return "\nTừng thiết bị · nhỏ nhất–lớn nhất (mẫu có số đo/tổng)\n" + string.Join("\n", lines);
+    }
     public string GpuClock => GpuReading(point => point.GpuClockMhz, "MHz");
     private string Clock() => Timeline.Any(point => point.CpuEffectiveMhz.HasValue)
         ? $"{Mean(point => point.CpuEffectiveMhz, "MHz")} hiệu dụng"
         : $"{Mean(point => point.CpuReportedMhz, "MHz")} Windows";
     public string CpuSessionReadings => $"{CpuThermal} · {CpuPower} · {Mean(Timeline.Any(point => point.CpuEffectiveMhz.HasValue) ? point => point.CpuEffectiveMhz : point => point.CpuReportedMhz, "MHz")}";
-    public string GpuSessionReadings => Count > 0 && !GpuRepresentative(p => p.Gpu)
+    public string GpuSessionReadings => HasSeparateAdapters ? "Xem từng GPU tại mốc" : Count > 0 && !GpuRepresentative(p => p.Gpu)
         ? $"Đã ghép GPU · {Timeline.Count(p => p.GpuIdentityVerified && p.Gpu.HasValue)}/{Count} mẫu"
         : $"{GpuThermal} · {GpuPower} · {GpuClock}";
     public string CpuPower => Mean(point => point.CpuPower, "W");
@@ -53,7 +73,7 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
     }
     public string CpuDetails => Statistics("CPU toàn hệ thống", point => point.Cpu, "%") + "\n" +
         Statistics("Nhiệt CPU", point => point.CpuTemperature, "°C") + "\n" + Statistics("Công suất CPU", point => point.CpuPower, "W");
-    public string GpuDetails => GpuSource + "\n" + AdapterStatistics("GPU toàn hệ thống", point => point.Gpu, "%") + "\n" +
+    public string GpuDetails => GpuSource + DeviceCoverage() + "\n" + AdapterStatistics("GPU toàn hệ thống", point => point.Gpu, "%") + "\n" +
         AdapterStatistics("Nhiệt GPU", point => point.GpuTemperature, "°C") + "\n" + AdapterStatistics("Công suất GPU", point => point.GpuPower, "W") +
         "\n" + (Timeline.Count > 0 && Timeline.All(p => p.GpuIdentityVerified)
             ? "Số đo cùng adapter đã xác minh; tải thiết bị không phải tải riêng của game."
@@ -85,7 +105,8 @@ internal sealed record GamingStreamView(GameFrameSeries Stream, GameFrameMetrics
     public string Label => Stream.Label;
     public string Fps => Metrics is { } m ? $"{m.AverageFps:0.##}" : "N/A";
     public string OnePercentLow => Metrics?.OnePercentLow is { } value ? $"{(Metrics.PercentilesAreApproximate ? "≈ " : "")}{value:0.##}" : "N/A";
-    public string Percentiles => Metrics is { HasPercentiles: true } m ? $"{(m.PercentilesAreApproximate ? "≈ " : "")}p50 {m.MedianMilliseconds:0.##} ms · p95 {m.P95Milliseconds:0.##} ms · p99 {m.P99Milliseconds:0.##} ms" : "";
+    public double? PointOneLow => !UnlocatedLoss && !Stream.TimelineContinuityUnknown ? Metrics?.PointOnePercentLow : null;
+    public string Percentiles => Metrics is { HasPercentiles: true } m ? (PointOneLow is { } low ? $"0,1% Low {low:0.##} FPS · " : "") + $"{(m.PercentilesAreApproximate ? "≈ " : "")}p50 {m.MedianMilliseconds:0.##} ms · p95 {m.P95Milliseconds:0.##} ms · p99 {m.P99Milliseconds:0.##} ms" : "";
     public string P99 => Metrics is { HasPercentiles: true } m ? $"{(m.PercentilesAreApproximate ? "≈ " : "")}{m.P99Milliseconds:0.##}" : "N/A";
     public string Stutters => !UnlocatedLoss && Metrics is { } m && (m.Intervals >= 31 || m.StutterCandidates > 0) ? $"{m.StutterCandidates}" : "N/A";
     public string Details => Metrics is { } m
@@ -241,12 +262,12 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         var expanded = selected.AnalysisStartSeconds < start || selected.AnalysisEndSeconds > end;
         start = selected.AnalysisStartSeconds!.Value;
         end = selected.AnalysisEndSeconds!.Value;
-        var points = session.Hardware.Timeline.Where(p => p.Seconds >= start && p.Seconds <= end).ToArray();
+        var points = session.Hardware.Timeline.Where(p => p.Seconds >= start && p.Seconds < end).ToArray();
         return (session with
         {
             AnalysisRange = $"{start:0.##}–{end:0.##} giây" + (metrics is { HasPercentiles: false } ? " · Theo cụm thời gian; không có phân vị" : expanded ? " · Mở rộng đến hết khung gián đoạn" : ""),
             Hardware = new(points.Length, points.Average(p => p.Cpu), points.Average(p => p.Ram), points.Average(p => p.Gpu)) { Timeline = points },
-            Processes = session.Processes.Where(p => p.Seconds >= start && p.Seconds <= end).ToArray(),
+            Processes = session.Processes.Where(p => p.Seconds >= start && p.Seconds < end).ToArray(),
         }, new(selected, metrics, stream.UnlocatedLoss));
     }
 
@@ -426,6 +447,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 Compare("1% Low", current?.Metrics?.OnePercentLow, previous?.Metrics?.OnePercentLow, "FPS", true, comparable, approximate),
                 Compare("P99 Frametime", current?.Metrics is { HasPercentiles: true } stats ? stats.P99Milliseconds : null, previous?.Metrics is { HasPercentiles: true } priorStats ? priorStats.P99Milliseconds : null, "ms", false, comparable, approximate),
                 Compare("Stutter", StutterCount(current), StutterCount(previous), "lần", false, comparable),
+                .. (current?.PointOneLow is not null && previous?.PointOneLow is not null
+                    ? new[] { Compare("0,1% Low", current.PointOneLow, previous.PointOneLow, "FPS", true, comparable) }
+                    : Array.Empty<GamingComparisonRow>()),
             ];
         }
     }
@@ -873,9 +897,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         foreach (var alias in reading.ProcessAdapterAliases!)
         {
             var adapters = counters.Readings.Where(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole &&
-                r.Alias == alias && r.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured && r.AdapterName is not null).ToArray();
+                r.Alias == alias && r.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured && (r.AdapterName is not null || r.AdapterLuid is > 0)).ToArray();
             if (adapters is not [var adapter]) { return null; }
-            names.Add(adapter.AdapterName!);
+            names.Add(GamingAdapterSample.Label(alias, adapter.AdapterName));
         }
         return string.Join(" + ", names.Order(StringComparer.Ordinal));
     }
@@ -885,41 +909,50 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         IReadOnlyList<Nexalyt.Contracts.MetricObservation>? sharedIntelGpu = null)
     {
         var name = ResolveGameGpu(counters, frame, target);
-        var cleared = point with { GameGpuName = name, Gpu = null, GpuTemperature = null, GpuPower = null,
+        var cleared = point with { GameGpuName = name, SeparateAdapters = null, Gpu = null, GpuTemperature = null, GpuPower = null,
             GpuClockMhz = null, VramUsed = null, VramTotal = null, GpuIdentityVerified = false, GpuSource = null, GpuAdapterKey = null,
             GpuIdentityNote = name is null ? "Chưa xác minh adapter hoạt động của game."
                 : "Game dùng nhiều adapter hoặc nguồn cảm biến chưa xác minh; không ghép số đo GPU." };
         if (name is null || counters is null || target is null) { return cleared; }
         var process = Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(counters.SessionId, target.ProcessId, target.StartTicks);
         var aliases = counters.Readings.Single(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu && r.Alias == process).ProcessAdapterAliases!;
-        if (aliases.Count != 1) { return cleared; }
-        var alias = aliases[0];
-        var adapter = counters.Readings.Single(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole && r.Alias == alias);
-        double? Value(Nexalyt.Contracts.PerformanceCounterKind kind) => counters.Readings.Where(r => r.Kind == kind &&
-            (r.Alias == alias || adapter.AdapterLuid is { } luid && r.AdapterLuid == luid) &&
-            r.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured).Select(r => r.Measurement.Value).ToArray() is { Length: 1 } values ? values[0] : null;
-        double? IntelValue(string metric, string unit)
-        {
-            if (sharedIntelGpu is null || frame.Observations[0].TimestampFrequency != Stopwatch.Frequency || adapter.AdapterLuid is not { } luid) { return null; }
-            var device = "intel-igpu-" + luid.ToString("X16", System.Globalization.CultureInfo.InvariantCulture);
-            var values = sharedIntelGpu.Where(p => p.ProviderId == Nexalyt.Modules.Telemetry.CollectorProfile.IntelUhdProviderId &&
-                p.DeviceAlias == device && p.TimestampFrequency == Stopwatch.Frequency &&
-                frame.CaptureCompleted - p.CaptureCompleted is >= 0 and var age && age <= Stopwatch.Frequency * 1.5 &&
-                p.Capability.MetricId == metric && p.Capability.Unit == unit && p.Measurement.Unit == unit &&
-                p.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured).Select(p => p.Measurement.Value).ToArray();
-            return values is [var value] ? value : null;
-        }
+        if (aliases.Count == 1) { return ReadAdapter(aliases[0]); }
         return cleared with
         {
-            GpuIdentityVerified = true, GpuSource = "Windows · " + name, GpuAdapterKey = counters.SessionId.ToString("N") + "/" + alias,
-            GpuIdentityNote = "Đã đối chiếu adapter trong cùng mẫu; tải thiết bị, không phải tải riêng game.",
-            Gpu = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuEngineLoad),
-            VramUsed = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterDedicatedBytes) / 1073741824d,
-            VramTotal = Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuDedicatedCapacity) / 1073741824d,
-            GpuTemperature = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaNvapiCoreTemperature) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature) ?? IntelValue("gpu.intel.temperature", "°C"),
-            GpuPower = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaPower) ?? IntelValue("gpu.intel.power", "W"),
-            GpuClockMhz = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaCoreClock) ?? IntelValue("gpu.intel.clock", "MHz"),
+            SeparateAdapters = aliases.Select(a => GamingAdapterSample.From(ReadAdapter(a))).ToArray(),
+            GpuIdentityNote = "Nhiều GPU hoạt động. Xem riêng từng thiết bị, không cộng tải.",
         };
+
+        GamingHardwarePoint ReadAdapter(string alias)
+        {
+            var adapter = counters.Readings.Single(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole && r.Alias == alias);
+            double? Value(Nexalyt.Contracts.PerformanceCounterKind kind) => counters.Readings.Where(r => r.Kind == kind &&
+                (r.Alias == alias || adapter.AdapterLuid is { } luid && r.AdapterLuid == luid) &&
+                r.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured).Select(r => r.Measurement.Value).ToArray() is { Length: 1 } values ? values[0] : null;
+            double? IntelValue(string metric, string unit)
+            {
+                if (sharedIntelGpu is null || frame.Observations[0].TimestampFrequency != Stopwatch.Frequency || adapter.AdapterLuid is not { } luid) { return null; }
+                var device = "intel-igpu-" + luid.ToString("X16", System.Globalization.CultureInfo.InvariantCulture);
+                var values = sharedIntelGpu.Where(p => p.ProviderId == Nexalyt.Modules.Telemetry.CollectorProfile.IntelUhdProviderId &&
+                    p.DeviceAlias == device && p.TimestampFrequency == Stopwatch.Frequency &&
+                    frame.CaptureCompleted - p.CaptureCompleted is >= 0 and var age && age <= Stopwatch.Frequency * 1.5 &&
+                    p.Capability.MetricId == metric && p.Capability.Unit == unit && p.Measurement.Unit == unit &&
+                    p.Measurement.Quality == Nexalyt.Domain.MeasurementQuality.Measured).Select(p => p.Measurement.Value).ToArray();
+                return values is [var value] ? value : null;
+            }
+            return cleared with
+            {
+                GameGpuName = GamingAdapterSample.Label(alias, adapter.AdapterName),
+                GpuIdentityVerified = true, GpuSource = "Windows · " + GamingAdapterSample.Label(alias, adapter.AdapterName), GpuAdapterKey = counters.SessionId.ToString("N") + "/" + alias,
+                GpuIdentityNote = "Đã đối chiếu adapter trong cùng mẫu; tải thiết bị, không phải tải riêng game.",
+                Gpu = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterGpuLoad) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuEngineLoad),
+                VramUsed = Value(Nexalyt.Contracts.PerformanceCounterKind.OverviewAdapterDedicatedBytes) / 1073741824d,
+                VramTotal = Value(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuDedicatedCapacity) / 1073741824d,
+                GpuTemperature = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaNvapiCoreTemperature) ?? Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature) ?? IntelValue("gpu.intel.temperature", "°C"),
+                GpuPower = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaPower) ?? IntelValue("gpu.intel.power", "W"),
+                GpuClockMhz = Value(Nexalyt.Contracts.PerformanceCounterKind.NvidiaCoreClock) ?? IntelValue("gpu.intel.clock", "MHz"),
+            };
+        }
     }
 
     private GamingHardwareSummary ReadHardware(long startedAt, long endedAt)
@@ -930,7 +963,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         var points = samples.Select(sample =>
         {
             var point = sample.Point with { Seconds = Stopwatch.GetElapsedTime(startedAt, sample.Completed).TotalSeconds };
-            return ambiguous ? point with { Gpu = null, GpuTemperature = null, GpuPower = null, GpuClockMhz = null, GpuSource = null, VramUsed = null, VramTotal = null, GpuIdentityVerified = false, GpuIdentityNote = "Nguồn GPU thay đổi/không duy nhất trong phiên; không ghép số đo." } : point;
+            return ambiguous && point.GpuIdentityVerified ? point with { SeparateAdapters = [GamingAdapterSample.From(point)], GpuAdapterKey = null, Gpu = null, GpuTemperature = null, GpuPower = null, GpuClockMhz = null, GpuSource = null, VramUsed = null, VramTotal = null, GpuIdentityVerified = false, GpuIdentityNote = "Nguồn GPU thay đổi/không duy nhất trong phiên; không ghép số đo." } : point;
         }).ToArray();
         return new(points.Length, points.Average(point => point.Cpu), points.Average(point => point.Ram),
             points.Average(point => point.Gpu))

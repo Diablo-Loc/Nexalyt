@@ -69,9 +69,9 @@ public partial class GamingLabView : UserControl
         internal string Draft { get; set; } = "";
         internal string? RetryQuestion { get; set; }
     }
-    private readonly Dictionary<(GamingStreamView Stream, double? Start, double? End), Conversation> _conversations = [];
-    private (GamingStreamView Stream, double? Start, double? End)? ConversationKey => _model?.AnalysisStream is { } stream
-        ? (stream, (DiagnosisSpikes.SelectedItem as GamingSpike)?.StartSeconds, (DiagnosisSpikes.SelectedItem as GamingSpike)?.EndSeconds) : null;
+    private readonly Dictionary<(GamingStreamView Stream, double? Start, double? End, GamingPatternKind? Kind), Conversation> _conversations = [];
+    private (GamingStreamView Stream, double? Start, double? End, GamingPatternKind? Kind)? ConversationKey => _model?.AnalysisStream is { } stream
+        ? (stream, (DiagnosisSpikes.SelectedItem as GamingSpike)?.StartSeconds, (DiagnosisSpikes.SelectedItem as GamingSpike)?.EndSeconds, (DiagnosisSpikes.SelectedItem as GamingSpike)?.PatternKind) : null;
     private Conversation _conversation = new();
     internal (GamingSessionView? Session, GamingStreamView? Stream) DiagnosticContext => (_model?.AnalysisSession, _model?.AnalysisStream);
     internal (GamingSessionView? Session, GamingStreamView? Stream) WholeDiagnosticContext => (_model?.Session, _model?.Stream);
@@ -93,7 +93,8 @@ public partial class GamingLabView : UserControl
         DiagnosisChart.TimeSelected += seconds =>
         {
             var closest = DiagnosisSpikes.Items.OfType<GamingSpike>().Where(p => p.StartSeconds.HasValue)
-                .MinBy(p => Math.Abs(p.StartSeconds!.Value - seconds));
+                .MinBy(p => (p.StartSeconds <= seconds && seconds < p.EndSeconds ? 0 : 1,
+                    Math.Abs(p.StartSeconds!.Value - seconds)));
             if (closest is not null) { DiagnosisSpikes.SelectedItem = closest; }
         };
         ChatMessages.ItemsSource = _conversation.Messages;
@@ -1214,7 +1215,9 @@ public sealed class GamingDiagnosticChart : FrameworkElement
         var (a, b) = Values(near, Channel);
         static string N(double? v) => v is { } number ? number.ToString("0.##", CultureInfo.CurrentCulture) : "Không có số đo";
         var labels = Channel switch { "Load" => "CPU / GPU · %", "Thermal" => "CPU / GPU · °C", "Clock" => "CPU hiệu dụng / GPU nguồn báo · MHz", "Power" => "CPU / GPU · W", "Memory" => "RAM / VRAM · GiB", _ => "Đọc / ghi toàn máy · MB/s" };
-        ToolTip = $"Mẫu gốc {near.Seconds:0.##} s · {labels}\n{N(a)} / {N(b)}";
+        ToolTip = near.SeparateAdapters is { Length: > 0 } && Channel is ("Load" or "Thermal" or "Clock" or "Power" or "Memory")
+            ? $"Mẫu gốc {near.Seconds:0.##} s · {labels.Split(" / ")[0]} {N(a)} {labels.Split(" · ")[^1]}\n{near.AdapterBreakdown}"
+            : $"Mẫu gốc {near.Seconds:0.##} s · {labels}\n{N(a)} / {N(b)}";
     }
     protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); ToolTip = null; }
     private IEnumerable<GamingTimelinePoint> GpuPoints() => (Series?.TimingTimeline ?? Series?.Timeline ?? [])
@@ -1374,6 +1377,7 @@ public sealed class GamingSensorTrend : FrameworkElement
             $"{point.Time} s gốc · " + (Channel switch
             {
                 GamingSensorChannel.Cpu => $"CPU {N(point.Cpu, "%")} · {N(point.CpuTemperature, "°C")} · {N(point.CpuPower, "W")}",
+                GamingSensorChannel.Gpu when point.SeparateAdapters is { Length: > 0 } => "\n" + point.AdapterBreakdown,
                 GamingSensorChannel.Gpu => $"GPU {N(point.Gpu, "%")} · {N(point.GpuTemperature, "°C")} · {N(point.GpuPower, "W")} · {point.GpuIdentityNote}",
                 GamingSensorChannel.Ram => $"RAM {N(point.Ram, "%")} · {N(point.RamUsed, "GiB")}/{N(point.RamTotal, "GiB")}",
                 _ => $"CPU {N(point.CpuTemperature, "°C")} · GPU {N(point.GpuTemperature, "°C")}",
@@ -1398,8 +1402,25 @@ public sealed class GamingSensorTrend : FrameworkElement
     {
         base.OnRender(drawingContext);
         if (Points is not { Count: > 0 } samples || ActualWidth < 3 || ActualHeight < 3) { return; }
+        drawingContext.DrawRectangle(Brushes.Transparent, null, new Rect(RenderSize));
         var start = Start;
         var duration = Span;
+        if (Channel == GamingSensorChannel.Gpu && samples.Any(s => s.SeparateAdapters is { Length: > 0 }))
+        {
+            // A separate line per measured identity. Never bridge a gap or two different GPUs.
+            var keys = samples.SelectMany(s => s.SeparateAdapters?.Select(a => a.Key)
+                ?? (s.GpuAdapterKey is { } key ? [key] : Array.Empty<string>())).Distinct().Take(8).ToArray();
+            Brush[] colors = [Brushes.MediumPurple, Brushes.Turquoise, Brushes.Goldenrod, Brushes.Coral,
+                Brushes.CornflowerBlue, Brushes.Pink, Brushes.LightGreen, Brushes.Silver];
+            for (var i = 0; i < keys.Length; i++)
+            {
+                var key = keys[i];
+                Draw(drawingContext, samples, new Pen(colors[i], 1.4), start, duration, p =>
+                    p.GpuAdapterKey == key && p.GpuIdentityVerified ? p.Gpu :
+                    p.SeparateAdapters?.FirstOrDefault(device => device.Key == key)?.Load);
+            }
+            return;
+        }
         Draw(drawingContext, samples, new Pen(Line, 1.5), start, duration, Channel switch
         {
             GamingSensorChannel.Cpu => point => point.Cpu,

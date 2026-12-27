@@ -1,5 +1,72 @@
 # Gaming Lab — rà soát trước nâng cấp
 
+## 1.0.7-rc.7 · đo ngoại tuyến và sửa lỗi sau rà soát
+
+### GPU và khung hình
+
+- Các mẫu có nhiều thiết bị 3D đã nhận diện giữ số đo riêng từng GPU
+  theo định danh của cùng phiên, cùng lần thu. Đồ thị không nối hai card
+  thành một và không lấy tải cao nhất để gán card render. Khi không có
+  tên nhưng có định danh phần cứng hợp lệ, dùng nhãn GPU theo số thứ tự.
+  Không thêm bộ thu hay nguồn nhiệt mới. Chỉ số nào thiếu vẫn để trống.
+- Mở tệp cũ không thể khôi phục cảm biến bị bỏ trước khi ghi. Trên phiên
+  game đã lưu, 171 trong 174 mốc có hai tên GPU, chỉ 3 mốc lưu được số đo
+  GPU riêng. Chưa xác minh độ phủ mới bằng lần thu trực tiếp.
+- Chọn theo khoảng nửa mở, giữ thời lượng khung dài đầu phiên/sau mất mẫu
+  mà không tự gán khựng. Ưu tiên sự kiện chứa điểm bấm, tách hội thoại theo
+  loại sự kiện. Chặn kết luận từ nhiệt, tải, xung ở các mẫu rời nhau.
+  Gemini nhận số mốc nhiều GPU, không nhận tên hay định danh GPU.
+- Khi giữ đủ từng khung, phân tích tính lại phân vị và mức thấp nhất 1%
+  theo thời gian trung bình của ceil(N/100) khung chậm nhất. Từ 10.000
+  khoảng có thể tính thêm 0,1% Low theo ceil(N/1000) khung chậm nhất.
+  Chỉ dùng các khoảng đã giữ trong bộ nhớ, tối đa 131.072 cho tất cả luồng.
+  Khi thiếu chi tiết vẫn ghi rõ phân vị xấp xỉ hoặc dùng số liệu theo cụm.
+- Tệp phiên game cũ có 10.411 khoảng. Tính riêng từng khung cho 57,8772
+  FPS, P99 25,8356 ms, 1% Low 10,48067 và 0,1% Low 1,77821 FPS. Một
+  khung dài 4,4 giây chiếm 71,14% tổng thời gian của 11 khung chậm nhất.
+
+### Đối chứng
+
+Phát lại gold-0.etl cục bộ bằng PresentMon 2.6.0 đã cài, CPUStartQPC,
+--v2_metrics, cùng PID của tệp tham chiếu, tắt thu đầu vào. Mỗi chế độ
+5 lượt xen kẽ, so với gold-0-v2.csv. Mỗi lần khớp 197/197 dòng về mốc,
+swap chain, frametime. Chế độ sâu khớp cả GPU Busy, Wait và Time. Dùng
+sai định dạng dòng lệnh mặc định trong thử nghiệm đầu cho tên cột khác
+nên chỉ nghiệm thu lượt dùng đúng định dạng v2 như relay.
+
+| Trung vị mỗi lượt phát lại | Nhẹ | GPU Busy/Wait |
+| --- | ---: | ---: |
+| Thời gian trôi qua | 139 ms | 146 ms |
+| Thời gian CPU của tiến trình | 46,88 ms | 62,50 ms |
+| Đỉnh bộ nhớ làm việc quan sát | 12,23 MiB | 12,26 MiB |
+
+Mẫu ngắn bao gồm khởi chạy. Bộ đếm CPU có bước khoảng 15,6 ms. Không
+quy đổi thành FPS mất khi chơi hay chi phí đo ETW trực tiếp. Đối chứng
+cùng công cụ không xác minh được sai số của chính PresentMon. Cần hai
+lượt cùng cảnh game, với cùng cấu hình và Live, để so sánh khi chơi.
+Lưu riêng hai phiên và đối chiếu tải cả UI, collector, relay và PresentMon.
+Không quy lỗi cho driver, mạng, throttling hay tiến trình từ một mốc
+khựng nếu thiếu sự kiện, nguồn đo trực tiếp và kiểm tra lặp lại.
+
+### Chi phí đọc và phân tích trên cùng máy
+
+Lặp 80 lần các dòng từ tệp đối chứng, dịch đồng hồ tăng dần và giữ
+nguyên frametime. Mỗi lượt đọc và tính thống kê 4 lần trên 15.760 dòng
+trong bộ nhớ. Mỗi bản chạy 4 lượt mỗi chế độ xen kẽ sau bước làm nóng.
+Dùng trung vị thời gian CPU và số byte cấp phát .NET của tiến trình thử.
+
+| Bản | Chế độ | ms CPU/1.000 dòng | Byte cấp phát/dòng |
+| --- | --- | ---: | ---: |
+| rc.6 | Nhẹ | 6,44 | 985 |
+| rc.6 | GPU | 6,57 | 1.166 |
+| rc.7 | Nhẹ | 5,45 | 993 |
+| rc.7 | GPU | 6,82 | 1.174 |
+
+Khoảng 8 byte thêm mỗi dòng phù hợp với mảng tạm dùng để tính phân vị
+chính xác. Đây là tổng cấp phát, không phải bộ nhớ giữ lại. Mức CPU
+dao động theo tiến trình thử, không suy ra thay đổi FPS trong game.
+Ba tệp CSV đối chứng khớp số khoảng, FPS và P99 theo bảng tham chiếu.
+
 ## 1.0.7-rc.6 · kiểm tra trước khi cài
 
 - Chọn đoạn nằm trong khung khựng từ một giây trở lên sẽ mở rộng đến biên

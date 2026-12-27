@@ -1,0 +1,77 @@
+using System.Diagnostics;
+using Nexalyt.Desktop;
+using Nexalyt.Modules.Telemetry.Gaming;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class GamingContextCoverageTests
+{
+    private static GamingSessionView Session(GamingHardwarePoint[] samples)
+    {
+        var timeline = Enumerable.Range(0, 10).Select(i => new GamingTimelinePoint(i, i + 1, 40,
+            i < 3 ? 16 : 24, 12, 30, false) { PacingPairs = 39, UnevenPairs = i >= 3 ? 20 : 0 }).ToArray();
+        var series = new GameFrameSeries("game.exe", 7, 1, [], 0, 0, 0, 0) { Timeline = timeline };
+        var stream = new GamingStreamView(series, new(45, 30, 35, 0, 400, 10), false);
+        return new GamingSessionView("game", "fixture", new([series], 400, 0, 0, 0, false), [stream],
+            new(samples.Length, null, null, null) { Timeline = samples }, DateTimeOffset.UnixEpoch)
+            { DurationSeconds = 10, CaptureStart = 0 };
+    }
+
+    [TestMethod]
+    public void WindowFiltersEachAdapterMetricByItsOwnCoverage()
+    {
+        var samples = Enumerable.Range(0, 10).Select(i => new GamingHardwarePoint(i, 40, 50,
+            i == 5 ? 97 : null, 45, 60, 70, i == 6 ? 88 : null)
+            { GpuIdentityVerified = true, GpuAdapterKey = "test" }).ToArray();
+        var session = Session(samples);
+        var text = GamingDiagnosis.Context(session, session.Streams[0], 5, 9).Text;
+        StringAssert.Contains(text, "(1/5)");
+        StringAssert.Contains(text, "70°C");
+        Assert.IsFalse(text.Contains("97%", StringComparison.Ordinal));
+        Assert.IsFalse(text.Contains("88 W", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void TemperatureAndClockObservationsMustCoincide()
+    {
+        var samples = Enumerable.Range(2, 10).Select(i => new GamingHardwarePoint(i, 75, 40, 90,
+            i % 2 == 0 ? i < 8 ? 70 : 82 : null, 40, i % 2 == 0 ? i < 8 ? 60 : 75 : null, 80)
+            {
+                CpuEffectiveMhz = i % 2 == 1 ? i < 8 ? 4000 : 2800 : null,
+                GpuClockMhz = i % 2 == 1 ? i < 8 ? 2000 : 1400 : null,
+                GpuIdentityVerified = true, GpuAdapterKey = "test"
+            }).ToArray();
+        Assert.AreEqual(0, GamingDiagnosis.Trends(samples, 10, 10.1).Count);
+    }
+
+    [TestMethod]
+    public void RepeatedProcessObservationCannotLookLikeIndependentWindows()
+    {
+        var samples = Enumerable.Range(0, 10).Select(i => new GamingHardwarePoint(i, 40, 50, null, null, null, null, null)).ToArray();
+        var processes = Enumerable.Range(1, 9).Select(i => new GamingProcessPoint(i,
+            [new("owned-process", 1, 123, i >= 5 ? 30 : 1, 1)
+            {
+                CpuWindowStartQpc = (i - 1) * Stopwatch.Frequency,
+                CpuWindowEndQpc = i * Stopwatch.Frequency
+            }])).ToArray();
+        var session = Session(samples) with { Processes = processes };
+        StringAssert.Contains(GamingDiagnosis.Context(session, session.Streams[0], 5, 9).Text, "owned-process");
+        var repeated = session with { Processes = processes.Select(p => p.Seconds < 6 ? p : p with { Rows = processes[5].Rows }).ToArray() };
+        Assert.IsFalse(GamingDiagnosis.Context(repeated, repeated.Streams[0], 5, 9).Text.Contains("owned-process", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void OverlappingPacingAndDropSendTheRequestedRule()
+    {
+        var session = Session([]);
+        var stream = session.Streams[0];
+        var events = GamingDiagnosis.Events(session, stream);
+        var pacing = events.Single(p => p.PatternKind == GamingPatternKind.Pacing);
+        var drop = events.Single(p => p.PatternKind == GamingPatternKind.SustainedDrop);
+        Assert.AreEqual(pacing.StartSeconds, drop.StartSeconds);
+        Assert.AreEqual(pacing.EndSeconds, drop.EndSeconds);
+        StringAssert.Contains(GamingDiagnosis.SelectedEvidence(session, stream, pacing), "local_rule_codes=uneven_pacing");
+        StringAssert.Contains(GamingDiagnosis.SelectedEvidence(session, stream, drop), "local_rule_codes=sustained_drop");
+    }
+}

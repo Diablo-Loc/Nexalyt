@@ -1,5 +1,19 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.7 · Gaming Lab · private offline candidate · build 77
+
+Keep per-device samples when multiple 3D adapters are verified. Prevent
+mixed means, sparse-window thermal correlations and cross-event chat history.
+Bound reader shutdown, reject out-of-range archive time, use half-open
+selections and refine percentiles from complete retained intervals. Show
+0.1% Low only with at least 10,000 retained intervals.
+
+ReleaseReview passed 1,982 safe tests, three recovery scale tests and 27
+packaging checks. Replayed one previously saved game and the reference
+files locally. See [Gaming Lab](docs/GAMING-LAB-AUDIT.md) for measured
+costs and limitations. No live capture, install, external AI request or
+public release. Hybrid coverage on a new capture and in-game A/B are open.
+
 ## 1.0.7-rc.6 · private Gaming Lab candidate · build 76
 
 Retain overlapping long stalls in the selected range and show the effective
