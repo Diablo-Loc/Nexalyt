@@ -836,6 +836,33 @@ public sealed class GamingTraceTests
     }
 
     [TestMethod]
+    public async Task SelectionInsideLongFramePreservesStallAndExcludesAdjacentRanges()
+    {
+        var origin = Stopwatch.Frequency;
+        var rows = Enumerable.Range(0, 36).Select(i =>
+        {
+            var at = i <= 32 ? 30.09 - (32 - i) * .01 : 34.4907 + (i - 33) * .01;
+            var ticks = origin + (long)Math.Round(at * Stopwatch.Frequency);
+            return $"private.exe,7,0xA,{ticks},{(i == 32 ? "4400.7" : "10")},Application,1,0,5,1";
+        });
+        using var reader = new StringReader(Header + ",GPUBusy,GPUWait\n" + string.Join('\n', rows));
+        var trace = await GamingTraceReader.ReadAsync(reader, 7, null, TestContext.CancellationToken, origin);
+        Assert.IsTrue(trace.GpuTrackingRequested);
+        var series = trace.Streams.Single();
+        foreach (var stream in new[] { series, series with { RangeFrames = [] } })
+        {
+            var selection = stream.SelectRange(31, 34, origin)!;
+            Assert.AreEqual(1, selection.Summary!.StutterCandidates);
+            Assert.AreEqual(4400.7, selection.Summary.TimedSpikes.Single().Frame.Milliseconds);
+            Assert.IsTrue(selection.AnalysisStartSeconds <= 30.09);
+            Assert.IsTrue(selection.AnalysisEndSeconds >= 34.4907);
+        }
+        Assert.AreEqual(0, series.SelectRange(29.9, 30.09, origin)!.Summary!.StutterCandidates);
+        Assert.AreEqual(0, series.SelectRange(34.4907, 34.51, origin)!.Summary!.StutterCandidates);
+        Assert.AreEqual(1, series.SelectRange(31, 34, origin)!.IntervalCount);
+    }
+
+    [TestMethod]
     public async Task RelativeSpikeBelowFiftyMillisPreservesRealTimingInSelectedRange()
     {
         const string timingHeader = ",CPUBusy,CPUWait,GPUBusy,GPUWait";
@@ -845,6 +872,7 @@ public sealed class GamingTraceTests
         var series = (await GamingTraceReader.ReadAsync(reader, 7, null, TestContext.CancellationToken)).Streams.Single();
         var spike = series.Summary!.TimedSpikes.Single();
         Assert.AreEqual(28d, spike.Frame.Milliseconds);
+        Assert.AreEqual(.256, spike.Seconds, .000001);
         Assert.AreEqual(7d, spike.Timing.CpuBusy);
         Assert.AreEqual(0d, spike.Timing.CpuWait);
         Assert.IsNull(spike.Timing.GpuBusy);

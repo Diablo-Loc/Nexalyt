@@ -84,7 +84,7 @@ public partial class MainWindow
         if (!_experienceEnabled) { return true; }
         if (AppPreferences.Current.MinimizeOnClose && !_explicitExit) { SystemCommands.MinimizeWindow(this); return false; }
         if (!_maintenanceCloseQueued && (_maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
-            (AppPreferences.Current.ConfirmUnsaved && _viewModel.HasUnsavedSystemRecordings)))
+            (AppPreferences.Current.ConfirmUnsaved && HasUnsavedRecordings)))
         {
             if (ProductMessage.ChooseClose(this) is not { } choice) { return false; }
             stopTasks = choice == ProductCloseChoice.StopAndClose;

@@ -1315,9 +1315,10 @@ public partial class MainWindow : Window
     }
 
     private bool _restartOnClose;
+    private bool HasUnsavedRecordings => _viewModel.HasUnsavedSystemRecordings || _gamingLabPage?.HasUnsavedSessions == true;
     private bool ReadyForRefreshRestart => _experienceEnabled && !_closing && !_allowClose && !WaitingForMaintenanceClose &&
         !_maintenanceCloseQueued && !_maintenance.IsWorking && !_maintenance.EmbeddedWinUtilOpen &&
-        !HasActiveBenchmark && !_viewModel.CanStopRecording && !_viewModel.HasUnsavedSystemRecordings;
+        !HasActiveBenchmark && !_viewModel.CanStopRecording && !HasUnsavedRecordings;
 
     internal void OfferRefreshRestart(WindowsRefreshViewModel model)
     {
@@ -1401,7 +1402,7 @@ public partial class MainWindow : Window
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
         if (restart && (_maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
-            _viewModel.HasUnsavedSystemRecordings || !await WindowsRepair.RequestRestartAsync()))
+            HasUnsavedRecordings || !await WindowsRepair.RequestRestartAsync()))
         {
             MessageBox.Show(this, WindowsRefreshViewModel.Text(
                 "Chưa xác nhận được yêu cầu khởi động lại. Nếu máy chưa khởi động lại, hãy dùng menu Start.",

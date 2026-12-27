@@ -1,5 +1,26 @@
 # Gaming Lab — rà soát trước nâng cấp
 
+## 1.0.7-rc.6 · kiểm tra trước khi cài
+
+- Chọn đoạn nằm trong khung khựng từ một giây trở lên sẽ mở rộng đến biên
+  của khung đã ghi. Với phiên chỉ còn số liệu theo cụm, phạm vi thực tế có
+  thể rộng hơn. Tệp nhập không có mốc bắt đầu dùng thời gian tích lũy trước
+  từng khung. Tệp cũ đã mất mốc gốc có thể cần nhập lại từ CSV.
+- Khi đọc lại phiên cũ, 10.411/10.411 khoảng có cặp GPU Busy và GPU Wait.
+  Chọn 31–34 giây giữ nguyên khung 4.400,73 ms. Đoạn 35–180 giây có 8.726
+  khoảng, 60,18 FPS và 5 mốc khựng. Ngữ cảnh AI loại bỏ mốc ngoài đoạn.
+  Mức đọc đĩa là số liệu toàn máy. Không xác định được tiến trình gây ra.
+- Tính trực tiếp từ từng khung cho 57,8772 FPS, 1% Low 10,48067 FPS và
+  P99 25,8356 ms. Phiên vượt 4.096 khung lưu phân vị xấp xỉ. Tính lại từ
+  các nhóm cùng độ rộng cho đúng 10,48071 FPS và 25,8222 ms như báo cáo.
+  Tệp đối chứng ETL ngoài game cho 197 dòng cùng mốc và frametime giữa
+  hai chế độ. GPU Busy + Wait bằng GPUTime ở cả 197 dòng này.
+- Chỉ nhận diện GPU qua bộ đếm 3D hoạt động có định danh rõ. Các máy chỉ
+  báo Copy, Compute hoặc nhiều GPU cùng render có thể thiếu thông tin cảm
+  biến gắn với game. Không dùng mẫu thưa để kết luận tải GPU cả phiên.
+- Còn cần đo đối chứng cùng lúc trên nhiều GPU và so tải giữa hai chế độ
+  trong cùng cảnh game. Bản lưu chỉ xác nhận độ phủ và tính nhất quán nội bộ.
+
 ## GL-F01 · 1.0.7-rc.5 · bản thử nội bộ
 
 GPU Busy / Wait mặc định bật khi bắt đầu benchmark, giữ giá trị đã lưu nếu

@@ -17,17 +17,17 @@ public sealed class PdhReaderTests
     public void OverviewWildcardArrayKeepsMeasuredZeroAndUsesBusiestEngineWithoutSumming()
     {
         const ulong address = 0x100000;
-        var buffer = new byte[512];
-        WriteItem(0, 96, "pid_120_luid_0x0_0x12_phys_0_eng_0", 0, 30);
-        WriteItem(1, 180, "pid_120_luid_0x0_0x14_phys_0_eng_1", 1, 52);
-        WriteItem(2, 264, "pid_345_luid_0x0_0x12_phys_0_eng_0", 0, 0);
-        WriteItem(3, 348, "pid_999_luid_0x0_0x12_phys_0_eng_0", 2, 11);
+        var buffer = new byte[640];
+        WriteItem(0, 96, "pid_120_luid_0x0_0x12_phys_0_eng_0_engtype_3D", 0, 30);
+        WriteItem(1, 224, "pid_120_luid_0x0_0x14_phys_0_eng_1_engtype_3D", 1, 52);
+        WriteItem(2, 352, "pid_345_luid_0x0_0x12_phys_0_eng_0_engtype_3D", 0, 0);
+        WriteItem(3, 480, "pid_999_luid_0x0_0x12_phys_0_eng_0_engtype_3D", 2, 11);
         var adapters = new Dictionary<int, HashSet<ulong>?>();
         Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 4, address, out var values, processAdapters: adapters));
         CollectionAssert.AreEquivalent(new ulong[] { 0x12, 0x14 }, adapters[120]!.ToArray());
         Assert.IsFalse(adapters.ContainsKey(345), "Zero utilization does not identify the active adapter.");
         Assert.IsNull(adapters[999]);
-        WriteItem(1, 180, "pid_120_luid_0x0_0x12_phys_0_eng_1", 1, 52);
+        WriteItem(1, 224, "pid_120_luid_0x0_0x12_phys_0_eng_1_engtype_3D", 1, 52);
         adapters.Clear();
         Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 4, address, out _, processAdapters: adapters));
         CollectionAssert.AreEqual(new ulong[] { 0x12 }, adapters[120]!.ToArray());
@@ -68,6 +68,31 @@ public sealed class PdhReaderTests
         mapping.Clear();
         Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 2, address, out _, processAdapters: mapping));
         CollectionAssert.AreEquivalent(new ulong[] { 0x12, 0x14 }, mapping[42]!.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow("0x0_0x12_phys_0_eng_0_engtype_Copy", "Copy")]
+    [DataRow("0x0_0x12_phys_0_eng_0", "Copy")]
+    [DataRow("0x0_0x12_phys_1_eng_0_engtype_3D", "Copy")]
+    [DataRow("0x0_0xZZ_phys_0_eng_0_engtype_3D", "3D")]
+    [DataRow("0x0_0x12_phys_0_eng_bad_engtype_3D", "3D")]
+    public void MissingRenderIdentityPreservesProcessPeak(string first, string secondEngine)
+    {
+        const ulong address = 0x100000;
+        var buffer = new byte[512];
+        void Item(int index, int offset, string name, double load)
+        {
+            var item = buffer.AsSpan(index * 24, 24);
+            BinaryPrimitives.WriteUInt64LittleEndian(item, address + (uint)offset);
+            BinaryPrimitives.WriteDoubleLittleEndian(item[16..], load);
+            Encoding.Unicode.GetBytes(name + "\0", buffer.AsSpan(offset));
+        }
+        Item(0, 64, "pid_42_luid_" + first, 31);
+        Item(1, 256, "pid_42_luid_0x0_0x12_phys_0_eng_1_engtype_" + secondEngine, 72);
+        var mapping = new Dictionary<int, HashSet<ulong>?>();
+        Assert.IsTrue(OverviewPdhReader.TryReadGpuPeaks(buffer, 2, address, out var peaks, processAdapters: mapping));
+        Assert.IsNull(mapping.GetValueOrDefault(42));
+        Assert.AreEqual(72d, peaks[42]);
     }
 
     [TestMethod]

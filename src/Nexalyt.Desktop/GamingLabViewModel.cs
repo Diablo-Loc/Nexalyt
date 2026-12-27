@@ -13,13 +13,16 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
     public string CpuLoad => Percent(CpuMean);
     // A hybrid system can expose only a handful of attributable adapter samples.
     // Keep individual points, but don't present sparse or mixed readings as session means.
-    internal bool GpuRepresentative(Func<GamingHardwarePoint, double?> select)
+    internal bool GpuRepresentative(Func<GamingHardwarePoint, double?> select) =>
+        Count == Timeline.Count && CoversAdapter(Timeline, select);
+
+    internal static bool CoversAdapter(IReadOnlyList<GamingHardwarePoint> points, Func<GamingHardwarePoint, double?> select)
     {
-        if (Count <= 0 || Timeline.Count != Count) { return false; }
-        var valid = Timeline.Where(p => p.GpuIdentityVerified && select(p).HasValue).ToArray();
+        if (points.Count == 0) { return false; }
+        var valid = points.Where(p => p.GpuIdentityVerified && select(p).HasValue).ToArray();
         // A single verified snapshot in a legacy archive can lack the adapter key.
-        if (Count == 1) { return valid.Length == 1; }
-        return valid.Length * 2 >= Count && valid.Length == Timeline.Count(p => select(p).HasValue) &&
+        if (points.Count == 1) { return valid.Length == 1; }
+        return valid.Length * 2 >= points.Count && valid.Length == points.Count(p => select(p).HasValue) &&
             valid.Select(p => p.GpuAdapterKey).Distinct().ToArray() is [not null];
     }
     private string GpuReading(Func<GamingHardwarePoint, double?> select, string unit) =>
@@ -50,13 +53,20 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
     }
     public string CpuDetails => Statistics("CPU toàn hệ thống", point => point.Cpu, "%") + "\n" +
         Statistics("Nhiệt CPU", point => point.CpuTemperature, "°C") + "\n" + Statistics("Công suất CPU", point => point.CpuPower, "W");
-    public string GpuDetails => GpuSource + "\n" + Statistics("GPU toàn hệ thống", point => point.Gpu, "%") + "\n" +
-        Statistics("Nhiệt GPU", point => point.GpuTemperature, "°C") + "\n" + Statistics("Công suất GPU", point => point.GpuPower, "W") +
+    public string GpuDetails => GpuSource + "\n" + AdapterStatistics("GPU toàn hệ thống", point => point.Gpu, "%") + "\n" +
+        AdapterStatistics("Nhiệt GPU", point => point.GpuTemperature, "°C") + "\n" + AdapterStatistics("Công suất GPU", point => point.GpuPower, "W") +
         "\n" + (Timeline.Count > 0 && Timeline.All(p => p.GpuIdentityVerified)
             ? "Số đo cùng adapter đã xác minh; tải thiết bị không phải tải riêng của game."
             : "Chưa xác minh toàn bộ mẫu GPU cùng adapter của game; không dùng để kết luận nghẽn.");
     public string RamDetails => Statistics("RAM đã dùng", point => point.RamUsed, "GiB") + "\n" +
-        Statistics("VRAM đã dùng của GPU được chọn", point => point.VramUsed, "GiB");
+        AdapterStatistics("VRAM đã dùng của GPU được chọn", point => point.VramUsed, "GiB");
+    private string AdapterStatistics(string label, Func<GamingHardwarePoint, double?> select, string unit)
+    {
+        if (GpuRepresentative(select)) { return Statistics(label, select, unit); }
+        var samples = Timeline.Select(select).OfType<double>().ToArray();
+        return $"{label} · {samples.Length}/{Count} mẫu" +
+            (samples.Length == 0 ? "" : $" · {samples.Min():0.#}–{samples.Max():0.#} {unit} tại các mốc đã ghi");
+    }
     private string Statistics(string label, Func<GamingHardwarePoint, double?> select, string unit)
     {
         var values = Timeline.Select(select).OfType<double>().ToArray();
@@ -77,7 +87,7 @@ internal sealed record GamingStreamView(GameFrameSeries Stream, GameFrameMetrics
     public string OnePercentLow => Metrics?.OnePercentLow is { } value ? $"{(Metrics.PercentilesAreApproximate ? "≈ " : "")}{value:0.##}" : "N/A";
     public string Percentiles => Metrics is { HasPercentiles: true } m ? $"{(m.PercentilesAreApproximate ? "≈ " : "")}p50 {m.MedianMilliseconds:0.##} ms · p95 {m.P95Milliseconds:0.##} ms · p99 {m.P99Milliseconds:0.##} ms" : "";
     public string P99 => Metrics is { HasPercentiles: true } m ? $"{(m.PercentilesAreApproximate ? "≈ " : "")}{m.P99Milliseconds:0.##}" : "N/A";
-    public string Stutters => !UnlocatedLoss && Metrics is { Intervals: >= 31 } m ? $"{m.StutterCandidates}" : "N/A";
+    public string Stutters => !UnlocatedLoss && Metrics is { } m && (m.Intervals >= 31 || m.StutterCandidates > 0) ? $"{m.StutterCandidates}" : "N/A";
     public string Details => Metrics is { } m
         ? $"{m.Intervals:N0} khoảng ứng dụng · {m.DurationSeconds:0.0} s hợp lệ · {Stream.NotDisplayed:N0} không hiển thị · {Stream.Generated:N0} tạo thêm · {Stream.FrameTypeUnknown + Stream.Excluded:N0} loại khỏi phép tính"
         : "Luồng chưa có đủ khoảng khung hình hợp lệ.";
@@ -121,17 +131,20 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private bool _admittingSession;
     internal Func<GamingSessionView, Task<bool>>? ConfirmUnsavedEviction { get; set; }
     private static bool HasSavedCopy(GamingSessionView session) => session.SavedPath is { } path && File.Exists(path);
+    internal bool HasUnsavedSessions => Sessions.Any(session => !HasSavedCopy(session));
     private async Task<(bool Allowed, GamingSessionView? Eviction)> PrepareSessionAdmissionAsync()
     {
         if (!CanOperate || _admittingSession) { return (false, null); }
         var oldest = Sessions.Count >= RetainedSessions ? Sessions[^1] : null;
-        if (oldest is null || HasSavedCopy(oldest)) { return (true, oldest); }
+        // A file present now may disappear before publication. Only an explicit discard survives that change.
+        if (oldest is null || HasSavedCopy(oldest)) { return (true, null); }
         _admittingSession = true;
         try
         {
             if (ConfirmUnsavedEviction is null || !await ConfirmUnsavedEviction(oldest))
             { SetStatus("Chưa mở phiên mới: giữ nguyên phiên chưa lưu. Lưu hoặc xác nhận bỏ phiên cũ trước."); return (false, null); }
-            return (CanOperate && Sessions.Count == RetainedSessions && ReferenceEquals(Sessions[^1], oldest), oldest);
+            return (CanOperate && Sessions.Count == RetainedSessions && ReferenceEquals(Sessions[^1], oldest),
+                HasSavedCopy(oldest) ? null : oldest);
         }
         finally { _admittingSession = false; }
     }
@@ -145,7 +158,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private string? _stopEvent;
     private long? _captureStarted;
     public bool CanSaveSession => CanOperate && Session is not null;
-    public string SessionStorage => Session?.SavedPath is { } path ? "Đã lưu · " + Path.GetFileName(path) : "Lưu tạm trong RAM · mất khi đóng Nexalyt";
+    public string SessionStorage => Session is { SavedPath: { } path } session && HasSavedCopy(session) ? "Đã lưu · " + Path.GetFileName(path) : "Lưu tạm trong RAM · mất khi đóng Nexalyt";
     public string GameGpuDetails { get; private set; } = "Chưa có mẫu ánh xạ GPU của game.";
     public string GameGpuLabel
     {
@@ -192,7 +205,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public GamingStreamView? AnalysisStream => _selectedRange ?? Stream;
     public GamingSessionView? AnalysisSession => _rangeSession ?? Session;
     public bool CanChooseAnalysisRange => CanOperate && AnalysisDuration > 0;
-    public double AnalysisDuration => Stream?.Stream.Timeline.LastOrDefault().EndSeconds ?? 0;
+    public double AnalysisDuration => Stream?.Stream.TimelineEnd ?? 0;
     public string AnalysisLabel => _rangeSession?.AnalysisRange ?? "Toàn phiên";
 
     private GamingStreamView? _comparisonRange;
@@ -200,7 +213,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private bool _comparisonConditionsConfirmed;
     public GamingStreamView? ComparisonAnalysisStream => _comparisonRange ?? OtherStream;
     public GamingSessionView? ComparisonAnalysisSession => _comparisonRangeSession ?? Comparison;
-    public double ComparisonDuration => OtherStream?.Stream.Timeline.LastOrDefault().EndSeconds ?? 0;
+    public double ComparisonDuration => OtherStream?.Stream.TimelineEnd ?? 0;
     public bool CanChooseComparisonRange => CanOperate && ComparisonDuration > 0;
     public string ComparisonRangeLabel => ComparisonAnalysisSession?.AnalysisRange ?? "Toàn phiên";
     public bool ComparisonConditionsConfirmed
@@ -222,14 +235,16 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private static (GamingSessionView Session, GamingStreamView Stream)? SelectRange(GamingSessionView session, GamingStreamView stream, double start, double end)
     {
         if (!double.IsFinite(start) || !double.IsFinite(end) || start < 0 || end <= start ||
-            end > Math.Ceiling(stream.Stream.Timeline.LastOrDefault().EndSeconds * 100) / 100 ||
+            end > Math.Ceiling(stream.Stream.TimelineEnd * 100) / 100 ||
             stream.Stream.SelectRange(start, end, session.CaptureStart) is not { } selected) { return null; }
         var metrics = selected.Calculate();
-        if (metrics is { HasPercentiles: false }) { start = selected.AnalysisStartSeconds!.Value; end = selected.AnalysisEndSeconds!.Value; }
+        var expanded = selected.AnalysisStartSeconds < start || selected.AnalysisEndSeconds > end;
+        start = selected.AnalysisStartSeconds!.Value;
+        end = selected.AnalysisEndSeconds!.Value;
         var points = session.Hardware.Timeline.Where(p => p.Seconds >= start && p.Seconds <= end).ToArray();
         return (session with
         {
-            AnalysisRange = $"{start:0.##}–{end:0.##} giây" + (metrics is { HasPercentiles: false } ? " · Theo cụm thời gian; không có phân vị" : ""),
+            AnalysisRange = $"{start:0.##}–{end:0.##} giây" + (metrics is { HasPercentiles: false } ? " · Theo cụm thời gian; không có phân vị" : expanded ? " · Mở rộng đến hết khung gián đoạn" : ""),
             Hardware = new(points.Length, points.Average(p => p.Cpu), points.Average(p => p.Ram), points.Average(p => p.Gpu)) { Timeline = points },
             Processes = session.Processes.Where(p => p.Seconds >= start && p.Seconds <= end).ToArray(),
         }, new(selected, metrics, stream.UnlocatedLoss));
@@ -291,7 +306,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         if (!CanOperate || IsCapturing || !session.Streams.Any(s => ReferenceEquals(s, stream))) { return false; }
         if (!ReferenceEquals(stream, analysis) && (analysis.Stream.AnalysisStartSeconds is not { } from ||
             analysis.Stream.AnalysisEndSeconds is not { } to || !double.IsFinite(from) || !double.IsFinite(to) ||
-            from < 0 || to <= from || to > Math.Ceiling(stream.Stream.Timeline.LastOrDefault().EndSeconds * 100) / 100 ||
+            from < 0 || to <= from || to > Math.Ceiling(stream.Stream.TimelineEnd * 100) / 100 ||
             analysis.Stream.Application != stream.Stream.Application || analysis.Stream.ProcessId != stream.Stream.ProcessId ||
             analysis.Stream.SwapChain != stream.Stream.SwapChain || stream.Stream.SelectRange(from, to, session.CaptureStart) is null)) { return false; }
         if (!Sessions.Any(s => ReferenceEquals(s, session))) { if (!Publish(session)) { return false; } }
@@ -373,7 +388,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public IReadOnlyList<GameFrame>? ChartSpikes => Session?.Trace is { HasKnownLoss: false, LimitReached: false }
         ? AnalysisStream?.Metrics?.FirstSpikes : null;
     public string SpikeStatus => ChartSpikes is not { } spikes ? "Chưa đủ dữ liệu để đánh giá"
-        : AnalysisStream?.Metrics is not { Intervals: >= 31 } ? "Cần ít nhất 31 khoảng hợp lệ"
+        : spikes.Count == 0 && AnalysisStream?.Metrics is not { Intervals: >= 31 } ? "Cần ít nhất 31 khoảng hợp lệ"
         : spikes.Count == 0 ? (AnalysisStream?.Metrics?.StutterCandidates > 0 ? "Có đột biến · thiếu mốc chi tiết" : AnalysisStream is { } active && GamingDiagnosis.Patterns(active.Stream).Count > 0 ? "Không spike rời · có đoạn nhịp hình ảnh bất thường" : "Không có đột biến vượt ngưỡng") : $"Hiện {Math.Min(4, spikes.Count)} mốc lớn nhất · so với nhịp gần đó";
     public IReadOnlyList<GamingSpike> FeaturedSpikes => Spikes.Take(4).ToArray();
     private GamingProcessPoint? LatestProcessSample => AnalysisSession?.Processes is { Count: > 0 } samples ? samples[^1] : null;
@@ -557,6 +572,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             var scope = $"Đang xem {AnalysisLabel} ({left.Intervals:N0} khoảng) · đối chiếu {ComparisonRangeLabel} ({right.Intervals:N0} khoảng). ";
             if (!string.Equals(AnalysisStream.Stream.Application, ComparisonAnalysisStream.Stream.Application, StringComparison.OrdinalIgnoreCase))
             { return scope + "Khác ứng dụng; không đánh giá cải thiện."; }
+            if (Session!.Trace.GpuTrackingRequested != Comparison!.Trace.GpuTrackingRequested)
+            { return scope + ComparisonAssessment; }
             if (Session!.Trace.HasKnownLoss || Comparison!.Trace.HasKnownLoss || Session.Trace.LimitReached || Comparison.Trace.LimitReached)
             { return scope + "Có phiên thiếu dữ liệu; không đánh giá cải thiện." + ((left.PercentilesAreApproximate || right.PercentilesAreApproximate) ? " Phân vị xấp xỉ." : ""); }
             var approximate = left.PercentilesAreApproximate || right.PercentilesAreApproximate ? " Phân vị/1% Low xấp xỉ." : "";
@@ -584,15 +601,22 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     }
 
     private string? _lastBenchmarkFolder;
+    internal static bool IsAvailableBenchmarkFolder(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) { return false; }
+        try { RequireLocalDirectory(path); return Directory.Exists(path); }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+        { return false; }
+    }
+
     internal string BenchmarkFolder()
     {
         if (AppPreferences.Current.BenchmarkDirectory is { } configured)
         {
-            try { RequireLocalDirectory(configured); return configured; }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-            { SetStatus("Thư mục đã chọn không còn khả dụng. Hãy chọn nơi lưu khác trong hộp lưu phiên."); }
+            if (IsAvailableBenchmarkFolder(configured)) { return configured; }
+            SetStatus("Thư mục đã chọn không còn khả dụng. Hãy chọn thư mục cục bộ khác.");
         }
-        if (_lastBenchmarkFolder is { } previous && Directory.Exists(previous)) { return previous; }
+        if (_lastBenchmarkFolder is { } previous && IsAvailableBenchmarkFolder(previous)) { return previous; }
         var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         if (string.IsNullOrWhiteSpace(documents)) { documents = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents"); }
         try
@@ -608,10 +632,10 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             _lastBenchmarkFolder = folder;
             return folder;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
             SetStatus("Không mở được thư mục Nexalyt mặc định. Bạn có thể chọn thư mục cục bộ khác.");
-            return documents;
+            return IsAvailableBenchmarkFolder(documents) ? documents : string.Empty;
         }
     }
 
@@ -787,7 +811,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 var processPoints = _processSamples.Where(sample => sample.StartedAt >= captured.StartedAt && sample.CompletedAt <= captured.EndedAt)
                     .Select(sample => new GamingProcessPoint(Stopwatch.GetElapsedTime(captured.StartedAt, sample.CompletedAt).TotalSeconds, sample.Rows) { ReadStartSeconds = Stopwatch.GetElapsedTime(captured.StartedAt, sample.StartedAt).TotalSeconds, CoverageNote = $"{sample.Inspected}/{sample.Enumerated} tiến trình; {sample.CpuReads} lượt CPU; {sample.UnavailableReads} không đọc được; " + (sample.Limited ? "phạm vi một phần" : "trong phạm vi") })
                     .ToArray();
-                Publish(session with
+                if (!Publish(session with
                 {
                     CaptureStart = captured.StartedAt,
                     CaptureStartUtc = mappedClock.Utc,
@@ -795,7 +819,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                     DurationSeconds = Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds,
                     Processes = Array.AsReadOnly(processPoints),
                     EndEvent = $"{Stopwatch.GetElapsedTime(captured.StartedAt, captured.EndedAt).TotalSeconds:0.0} s · " + (_stopEvent ?? captured.Status) + (_hardwareStride > 1 ? $" · Cảm biến được lấy mẫu thưa, khoảng {_hardwareStride} s; thống kê frame vẫn dùng toàn bộ khoảng nhận được." : ""),
-                }, admission.Eviction);
+                }, admission.Eviction)) { return; }
             }
             var gpuStatus = gpuTiming && captured.Trace.Rows > 0
                 ? captured.Trace.Streams.Any(s => s.Timeline.Any(p => p.Timing.GpuBusy.HasValue || p.Timing.GpuWait.HasValue))
@@ -1037,7 +1061,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     {
         if (_closing) { return false; }
         if (Sessions.Count >= RetainedSessions && Sessions[^1] is { } oldest && !HasSavedCopy(oldest) && !ReferenceEquals(oldest, approvedEviction))
-        { SetStatus("Giữ nguyên phiên chưa lưu; chưa có xác nhận loại phiên khỏi RAM."); return false; }
+        { SetStatus("Đã giữ phiên cũ chưa lưu trong RAM. Phiên mới chưa được giữ lại. Hãy lưu phiên cũ trước khi thử lại."); return false; }
         var previous = Session;
         Sessions.Insert(0, session);
         Session = session;

@@ -1,5 +1,20 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.6 · private Gaming Lab candidate · build 76
+
+Retain overlapping long stalls in the selected range and show the effective
+interval. Align relative imports with frame starts. Reject copy-only and
+ambiguous GPU mappings. Do not compare incompatible tracking modes. Keep
+unsaved sessions protected during admission, exit and maintenance restart.
+
+ReleaseReview passed 1,969 safe tests, three recovery scale tests and
+27 packaging checks. Release built with zero warnings or errors.
+The focused suite passed 217 tests. A read-only replay of the archived game
+run retained all 10,411 timing pairs. An interior selection picked the
+4.4-second interruption. The subsequent range excluded it from local and
+outgoing evidence. No network request, driver changes or new capture.
+See [Gaming Lab](docs/GAMING-LAB-AUDIT.md) for limits and follow-up.
+
 ## 1.0.7-rc.5 · private Gaming Lab candidate · build 75
 
 New and pre-option profiles request GPU timing only on benchmark start.

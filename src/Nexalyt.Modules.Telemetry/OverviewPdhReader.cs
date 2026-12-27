@@ -346,7 +346,6 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
     internal static bool TryReadGpuPeaks(ReadOnlySpan<byte> buffer, uint count, ulong address, out Dictionary<int, double?> peaks, Dictionary<(ulong Luid, int Engine), double?>? adapterEngines = null, Dictionary<int, HashSet<ulong>?>? processAdapters = null)
     {
         peaks = [];
-        var renderingAdapters = processAdapters is null ? null : new Dictionary<int, HashSet<ulong>?>();
         if (count > MaximumEngines || count > (uint)(buffer.Length / EngineItemBytes)) { return false; }
         var seenEngines = adapterEngines is null ? null : new HashSet<(ulong Luid, int Engine, int Pid)>();
         var tableLength = (int)count * EngineItemBytes;
@@ -374,20 +373,18 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                 }
             }
             if (pid == 0) { continue; }
-            if (renderingAdapters is not null && name.EndsWith("_engtype_3D", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!valid) { renderingAdapters[pid] = null; }
-                else if (value > 0 && TryReadAdapter(name[(separator + 5)..], out var renderLuid, out _))
-                {
-                    AddActiveAdapter(renderingAdapters, pid, renderLuid);
-                }
-            }
+            // Process load includes every engine. Only positive, identified 3D work can
+            // locate a render adapter. A display copy alone is common on hybrid laptops.
             if (processAdapters is not null)
             {
                 if (!valid) { processAdapters[pid] = null; }
-                else if (value > 0 && TryReadAdapter(name[(separator + 5)..], out var activeLuid, out _))
+                else if (value > 0 && name.EndsWith("_engtype_3D", StringComparison.OrdinalIgnoreCase))
                 {
-                    AddActiveAdapter(processAdapters, pid, activeLuid);
+                    if (TryReadAdapter(name[(separator + 5)..], out var renderLuid, out var renderSuffix) &&
+                        renderSuffix.Length > 5 + "_engtype_3D".Length && renderSuffix.StartsWith("_eng_", StringComparison.Ordinal) &&
+                        int.TryParse(renderSuffix[5..^"_engtype_3D".Length], NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                    { AddActiveAdapter(processAdapters, pid, renderLuid); }
+                    else { processAdapters[pid] = null; }
                 }
             }
             if (peaks.TryGetValue(pid, out var previous))
@@ -400,10 +397,6 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                 peaks.Add(pid, valid ? value : null);
             }
         }
-        // On hybrid laptops a copy engine may run on the display adapter. Prefer unambiguous active 3D engines;
-        // otherwise retain the unique-active-engine result. Never select by utilization rank or product name.
-        if (renderingAdapters is not null && processAdapters is not null)
-        { foreach (var (pid, luid) in renderingAdapters) { processAdapters[pid] = luid; } }
         return true;
     }
 

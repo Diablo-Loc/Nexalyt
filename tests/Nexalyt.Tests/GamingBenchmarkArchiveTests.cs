@@ -75,6 +75,54 @@ public sealed class GamingBenchmarkArchiveTests
     }
 
     [TestMethod]
+    public void RedirectedAndMissingBenchmarkFoldersFallBackWithoutThrowing()
+    {
+        Assert.IsFalse(GamingLabViewModel.IsAvailableBenchmarkFolder(@"\\example.invalid\benchmarks"));
+        Assert.IsFalse(GamingLabViewModel.IsAvailableBenchmarkFolder(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))));
+        Assert.IsTrue(GamingLabViewModel.IsAvailableBenchmarkFolder(Path.GetTempPath()));
+    }
+
+    [TestMethod]
+    public async Task LosingSavedFileAfterAdmissionKeepsOriginalSessionsAndFlagsUnsavedData()
+    {
+        var directory = Directory.CreateTempSubdirectory("Nexalyt-Benchmark-").FullName;
+        var archive = Path.Combine(directory, "owned.nxbench");
+        var csv = Path.Combine(directory, "owned.csv");
+        var model = new GamingLabViewModel();
+        try
+        {
+            Assert.IsFalse(model.HasUnsavedSessions);
+            await File.WriteAllTextAsync(csv, OwnedCsv(), TestContext.CancellationToken);
+            await model.ImportAsync(csv);
+            Assert.IsTrue(model.HasUnsavedSessions);
+            await model.SaveSessionAsync(archive);
+            for (var i = 0; i < 3; i++) { await model.ImportAsync(archive); }
+            Assert.AreEqual(4, model.Sessions.Count);
+            Assert.IsFalse(model.HasUnsavedSessions);
+            var oldest = model.Sessions[^1];
+            var selected = model.Session;
+            // BeginAsync changes CanOperate after admission, before the new trace is read.
+            model.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(model.CanOperate) && !model.CanOperate) { File.Delete(archive); }
+            };
+            await model.ImportAsync(csv);
+            Assert.IsTrue(model.HasUnsavedSessions);
+            Assert.AreEqual(4, model.Sessions.Count);
+            Assert.AreSame(oldest, model.Sessions[^1]);
+            Assert.AreSame(selected, model.Session);
+            StringAssert.Contains(model.SessionStorage, "RAM");
+        }
+        finally
+        {
+            await model.CloseAsync();
+            File.Delete(csv);
+            File.Delete(archive);
+            Directory.Delete(directory);
+        }
+    }
+
+    [TestMethod]
     public async Task UnsavedFifthSessionNeedsSpecificConsentAndSavedOldestCanBeRestored()
     {
         var directory = Path.Combine(Path.GetTempPath(), "Nexalyt-Gaming-Retention-" + Guid.NewGuid().ToString("N"));

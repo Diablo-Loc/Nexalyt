@@ -82,6 +82,7 @@ public partial class GamingLabView : UserControl
     }
     internal GamingTarget? CaptureTarget => _model?.IsCapturing == true ? _model.Target : null;
     internal bool IsCapturing => _model?.IsCapturing == true;
+    internal bool HasUnsavedSessions => _model?.HasUnsavedSessions == true;
     internal bool IsStartingBenchmark => _startingBenchmark;
     internal Func<bool>? MaintenanceRunning { get; set; }
 
@@ -735,8 +736,8 @@ public sealed class GamingFrameChart : FrameworkElement
         for (var i = 0; i < times.Length; i++)
         {
             var frame = series.Frames[i];
-            elapsed += frame.Milliseconds / 1000;
             var time = captureStart is { } start ? Stopwatch.GetElapsedTime(start, frame.Qpc).TotalSeconds : elapsed;
+            elapsed += frame.Milliseconds / 1000;
             times[i] = Math.Max(i == 0 ? 0 : times[i - 1], time);
         }
         return (series.Frames, times);
