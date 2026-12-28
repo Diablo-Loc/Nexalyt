@@ -227,6 +227,66 @@ public sealed class GamingTraceTests
     }
 
     [TestMethod]
+    public void ChatDistinguishesSelectedTimingsFromOtherWindowsAndLocalizedNumbers()
+    {
+        var frame = new GamingSpike("test", "", "") { StartSeconds = 1, DurationMilliseconds = 3350.0551,
+            FrameTiming = new(3349.5006, 0.5545, 267.986, 2777.361) };
+        Assert.IsFalse(GamingDiagnosis.ConflictsWithFrame(frame, "GPU Wait 2.777,36 ms và CPU Busy 3,349.50 ms"));
+        Assert.IsFalse(GamingDiagnosis.ConflictsWithFrame(frame, "Frametime trước đó 16,61 ms. GPU Wait 2.777 ms"));
+        StringAssert.Contains(GamingDiagnosis.FrameDiscrepancy(frame, "CPU Busy 349 ms")!, "CPU Busy");
+        Assert.AreEqual("CPU Busy, GPU Wait", GamingLabView.FormatReply("`cpu_busy_ms`, **gpu_wait_ms**"));
+        var (session, stream) = AnalysisFixture();
+        var observed = GamingDiagnosis.FrameContext(session, stream, frame with { EndSeconds = 4.35 });
+        StringAssert.Contains(observed, "Đỉnh đọc toàn máy 20 MB/s");
+        StringAssert.Contains(observed, "GPU nghỉ");
+        Assert.AreEqual("", GamingDiagnosis.FrameContext(session with { Trace = session.Trace with { EventsLost = 1 } }, stream, frame with { EndSeconds = 4.35 }));
+    }
+
+    [TestMethod]
+    public void ChatKeepsPeaksAndFrameBaselineApartFromTheSelectedFrame()
+    {
+        var (session, stream) = AnalysisFixture();
+        var series = stream.Stream with { RangeFrames = stream.Stream.Frames.Select(f =>
+            new GamingTimedFrame((double)f.Qpc / Stopwatch.Frequency, f, f.Milliseconds == 100)).ToArray() };
+        var samples = session.Hardware.Timeline.Append(session.Hardware.Timeline[0] with
+            { Seconds = 1.5, DiskReadBytesPerSecond = 143_220_000, CpuTemperature = 87 }).OrderBy(p => p.Seconds).ToArray();
+        session = session with { Hardware = session.Hardware with { Timeline = samples, Count = samples.Length } };
+        var updated = new GamingStreamView(series, series.Calculate(), false);
+        var data = GamingDiagnosis.SelectedEvidence(session, updated, GamingDiagnosis.Events(session, updated)[0]);
+        StringAssert.Contains(data, "read_peak_MBps=143.22,read_peak_s=1.500");
+        StringAssert.Contains(data, "cpu_peak_C=87.0");
+        StringAssert.Contains(data, "whole_frames=90,median_ms=16.000,max_frame_ms=16.000");
+        StringAssert.Contains(data, "after=[");
+        Assert.IsFalse(data.Contains("private-", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task ChatSendsOnlyRecentCompleteTurnsAndAllowsDetailedAnswers()
+    {
+        var response = new string('a', 5100);
+        using var transport = new GeminiTransport(async (request, token) =>
+        {
+            var body = await request.Content!.ReadAsStringAsync(token);
+            using var json = System.Text.Json.JsonDocument.Parse(body);
+            var root = json.RootElement;
+            var history = root.GetProperty("contents");
+            Assert.AreEqual(17, history.GetArrayLength());
+            Assert.AreEqual("q2", history[0].GetProperty("parts")[0].GetProperty("text").GetString());
+            Assert.AreEqual("a9", history[15].GetProperty("parts")[0].GetProperty("text").GetString());
+            var instruction = root.GetProperty("systemInstruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
+            Assert.IsFalse(instruction.Contains("120 từ", StringComparison.Ordinal));
+            Assert.IsFalse(root.GetProperty("generationConfig").TryGetProperty("thinkingConfig", out _));
+            return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            { Content = new System.Net.Http.StringContent("{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"text\":\"" + response + "\"}]}}]}") };
+        });
+        using var client = new GamingGemini(transport, TimeSpan.FromSeconds(2));
+        var turns = Enumerable.Range(0, 10).Select(i => new GamingGemini.Turn($"q{i}", $"a{i}")).ToArray();
+        Assert.AreEqual(response, await client.AskAsync("gemini-test", "fixture-key", "fixture", new string('x', 1700),
+            null, null, TestContext.CancellationToken, gameHistory: turns));
+        Assert.AreEqual(1, transport.Requests);
+    }
+
+    [TestMethod]
     public void FocusedSensorEvidencePreservesAnonymousSeparateReadings()
     {
         var (session, stream) = AnalysisFixture();

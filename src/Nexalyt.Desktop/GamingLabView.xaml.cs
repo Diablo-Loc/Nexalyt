@@ -10,6 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using Microsoft.Win32;
 using Nexalyt.Modules.Telemetry.Gaming;
 
@@ -56,16 +57,27 @@ public partial class GamingLabView : UserControl
     private MainViewModel? _sources;
     private GamingGemini? _gemini;
     private CancellationTokenSource? _questionLifetime;
-    private sealed record ChatEntry(string Role, string Text, bool IsUser = false)
+    private sealed record ChatEntry(string Role, string Text, bool IsUser = false, string? Warning = null, string? Measured = null)
     {
-        public string DisplayText => IsUser ? Text : System.Text.RegularExpressions.Regex.Replace(
-            Text.Replace("**", "", StringComparison.Ordinal), @"(?m)^\s*[*-]\s+", "• ");
+        public bool IsMeasurement => Role == "PresentMon";
+        public string DisplayText => IsUser ? Text : FormatReply(Text);
+    }
+
+    internal static string FormatReply(string text)
+    {
+        var plain = text.Replace("**", "", StringComparison.Ordinal).Replace("`", "", StringComparison.Ordinal)
+            .Replace("cpu_busy_ms", "CPU Busy", StringComparison.OrdinalIgnoreCase)
+            .Replace("cpu_wait_ms", "CPU Wait", StringComparison.OrdinalIgnoreCase)
+            .Replace("gpu_busy_ms", "GPU Busy", StringComparison.OrdinalIgnoreCase)
+            .Replace("gpu_wait_ms", "GPU Wait", StringComparison.OrdinalIgnoreCase)
+            .Replace("disk_read_Bps", "tốc độ đọc toàn máy", StringComparison.OrdinalIgnoreCase)
+            .Replace("disk_write_Bps", "tốc độ ghi toàn máy", StringComparison.OrdinalIgnoreCase);
+        return System.Text.RegularExpressions.Regex.Replace(plain, @"(?m)^[ \t]*[*-][ \t]+", "• ");
     }
     private sealed class Conversation
     {
         internal System.Collections.ObjectModel.ObservableCollection<ChatEntry> Messages { get; } = [];
-        internal string? LastQuestion { get; set; }
-        internal string? LastAnswer { get; set; }
+        internal List<GamingGemini.Turn> History { get; } = [];
         internal string Draft { get; set; } = "";
         internal string? RetryQuestion { get; set; }
         internal long LastUsed { get; set; }
@@ -121,6 +133,9 @@ public partial class GamingLabView : UserControl
             if (closest is not null) { DiagnosisSpikes.SelectedItem = closest; }
         };
         ChatMessages.ItemsSource = _conversation.Messages;
+        ChatMessages.PreviewMouseWheel += ScrollChat;
+        ChatMessages.IsVisibleChanged += (_, _) => { if (!ChatMessages.IsVisible) { StopChatScroll(); } };
+        ChatMessages.PreviewMouseDown += (_, _) => StopChatScroll();
         _captureTimer.Tick += (_, _) => _model?.UpdateCaptureTime();
         Unloaded += (_, _) => { _captureTimer.Stop(); _questionLifetime?.Cancel(); GamingAssistantPanel.Visibility = Visibility.Collapsed; };
         Loaded += (_, _) => { if (IsCapturing) { _captureTimer.Start(); } };
@@ -163,12 +178,88 @@ public partial class GamingLabView : UserControl
     private void ReturnToMeasurement(object sender, RoutedEventArgs args) => LabTabs.SelectedIndex = 0;
     private void ToggleGamingAssistant(object sender, RoutedEventArgs args)
     {
-        GamingAssistantPanel.Visibility = GamingAssistantPanel.IsVisible ? Visibility.Collapsed : Visibility.Visible;
-        if (GamingAssistantPanel.Visibility == Visibility.Visible)
-        { GeminiAnswer.Text = ChatScope; }
+        if (GamingAssistantPanel.IsVisible) { CloseGamingAssistant(sender, args); return; }
+        GamingAssistantPanel.Visibility = Visibility.Visible;
+        UpdateChatContext();
+        if (SystemParameters.ClientAreaAnimation && RenderCapability.Tier > 0)
+        {
+            // Animate only the transform. No idle render loop or forced display refresh.
+            AssistantOffset.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(18, 0, TimeSpan.FromMilliseconds(165))
+            { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }, FillBehavior = FillBehavior.Stop });
+        }
+        if (GeminiPreferences.HasKey) { GeminiQuestion.Focus(); }
     }
+    private ScrollViewer? _scrollingChat;
+    private double _scrollFrom, _scrollTo;
+    private long _scrollStart;
+    private void ScrollChat(object sender, MouseWheelEventArgs args)
+    {
+        // Precision wheels and touchpads already deliver small deltas.
+        if (!SystemParameters.ClientAreaAnimation || RenderCapability.Tier == 0 || Math.Abs(args.Delta) < 120 ||
+            Keyboard.Modifiers != ModifierKeys.None || SystemParameters.WheelScrollLines <= 0) { return; }
+        var viewer = _scrollingChat ?? FindChatScroller(ChatMessages);
+        if (viewer is null || viewer.ScrollableHeight <= 0) { return; }
+        args.Handled = true;
+        _scrollFrom = viewer.VerticalOffset;
+        var step = Math.Min(viewer.ViewportHeight, 24d * SystemParameters.WheelScrollLines);
+        _scrollTo = Math.Clamp((_scrollingChat is null ? _scrollFrom : _scrollTo) - args.Delta / 120d * step, 0, viewer.ScrollableHeight);
+        _scrollStart = Stopwatch.GetTimestamp();
+        if (_scrollingChat is not null) { return; }
+        _scrollingChat = viewer;
+        CompositionTarget.Rendering += AnimateChatScroll;
+    }
+
+    private static ScrollViewer? FindChatScroller(DependencyObject node)
+    {
+        if (node is ScrollViewer viewer) { return viewer; }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(node); i++)
+        {
+            if (FindChatScroller(VisualTreeHelper.GetChild(node, i)) is { } found) { return found; }
+        }
+        return null;
+    }
+
+    private void AnimateChatScroll(object? sender, EventArgs args)
+    {
+        if (_scrollingChat is not { IsVisible: true } viewer) { StopChatScroll(); return; }
+        var t = Math.Min(1, Stopwatch.GetElapsedTime(_scrollStart).TotalMilliseconds / 120);
+        viewer.ScrollToVerticalOffset(_scrollTo + (_scrollFrom - _scrollTo) * Math.Pow(1 - t, 3));
+        if (t >= 1) { StopChatScroll(); }
+    }
+
+    private void StopChatScroll()
+    {
+        if (_scrollingChat is null) { return; }
+        CompositionTarget.Rendering -= AnimateChatScroll;
+        _scrollingChat = null;
+    }
+
+    private void AssistantKeyDown(object sender, KeyEventArgs args)
+    {
+        if (args.Key != Key.Escape || GeminiModel.IsDropDownOpen) { return; }
+        args.Handled = true;
+        if (LogDrawer.IsVisible) { LogDrawer.Visibility = Visibility.Collapsed; LogToggle.Focus(); }
+        else { CloseGamingAssistant(sender, args); }
+    }
+    private void ToggleLogDrawer(object sender, RoutedEventArgs args) =>
+        LogDrawer.Visibility = LogDrawer.IsVisible ? Visibility.Collapsed : Visibility.Visible;
+
     private void CloseGamingAssistant(object sender, RoutedEventArgs args)
-    { _questionLifetime?.Cancel(); GamingAssistantPanel.Visibility = Visibility.Collapsed; GamingGeminiLauncher.Focus(); }
+    {
+        _questionLifetime?.Cancel();
+        LogDrawer.Visibility = GamingAssistantPanel.Visibility = Visibility.Collapsed;
+        GamingGeminiLauncher.Focus();
+    }
+
+    private void UpdateChatContext()
+    {
+        var focus = FocusedEvent;
+        ChatContext.Text = ChatScope;
+        WelcomeHeadline.Text = focus?.DisplayTitle ?? "Phân tích phiên game";
+        WelcomeData.Text = focus is { DurationMilliseconds: not null, PatternKind: null, StartSeconds: not null }
+            ? GamingDiagnosis.FrameCaption(focus) : _model?.DiagnosticTitle ?? "Mở một phiên để bắt đầu.";
+        if (_questionLifetime is null) { GeminiAnswer.Text = ""; }
+    }
     private void DiagnosisChannelChanged(object sender, SelectionChangedEventArgs args)
     {
         if (DiagnosisChart is not null && DiagnosisChannel.SelectedValue is string channel) { DiagnosisChart.Channel = channel; }
@@ -183,7 +274,9 @@ public partial class GamingLabView : UserControl
         Grid.SetColumnSpan(DiagnosisSolutionPanel, narrow ? 2 : 1);
         DiagnosisProofPanel.Margin = narrow ? new(0, 0, 0, 12) : new(0, 0, 7, 0);
         DiagnosisSolutionPanel.Margin = narrow ? new(0) : new(7, 0, 0, 0);
-        GamingAssistantPanel.Width = Math.Max(240, Math.Min(480, args.NewSize.Width - 16));
+        GamingAssistantPanel.Width = Math.Max(0, Math.Min(args.NewSize.Width - 12, Math.Clamp(args.NewSize.Width * .60, 640, 820)));
+        GeminiQuestion.MaxHeight = Math.Clamp(args.NewSize.Height * .2, 50, 140);
+        LogDrawer.MaxHeight = Math.Clamp(args.NewSize.Height * .2, 52, 150);
     }
     internal void StopForPowerTransition() => _model?.Stop("Đã dừng do máy chuyển trạng thái nguồn.");
 
@@ -257,6 +350,7 @@ public partial class GamingLabView : UserControl
 
     private void SelectConversation()
     {
+        StopChatScroll();
         _conversation.Draft = GeminiQuestion.Text;
         if (ConversationKey is { } key)
         {
@@ -272,18 +366,30 @@ public partial class GamingLabView : UserControl
         GeminiQuestion.Text = _conversation.Draft;
         ChatMessages.ItemsSource = _conversation.Messages;
         ChatWelcome.Visibility = _conversation.Messages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        GeminiAnswer.Text = ChatScope;
+        UpdateChatContext();
+        GeminiAnswer.Text = "";
     }
 
     private void AddChat(Conversation conversation, ChatEntry message)
     {
-        // Eight selected-scope conversations, 24 messages each, <=4,000 characters per message. Never persisted automatically.
+        // The local thread is bounded separately from the shorter follow-up context.
         while (conversation.Messages.Count >= 24) { conversation.Messages.RemoveAt(0); }
         conversation.Messages.Add(message);
         if (ReferenceEquals(conversation, _conversation))
         {
             ChatWelcome.Visibility = Visibility.Collapsed;
             ChatMessages.ScrollIntoView(message);
+            // Bring the beginning of a long answer into view, not its last line.
+            if (!message.IsUser)
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (ReferenceEquals(conversation, _conversation) && conversation.Messages.LastOrDefault() == message &&
+                        ChatMessages.ItemContainerGenerator.ContainerFromIndex(conversation.Messages.Count - 1) is ListBoxItem item &&
+                        item.ActualHeight > ChatMessages.ActualHeight)
+                    { item.BringIntoView(new Rect(0, 0, 1, 1)); }
+                }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
         }
     }
 
@@ -315,7 +421,7 @@ public partial class GamingLabView : UserControl
 
     private void GeminiQuestionKeyDown(object sender, KeyEventArgs args)
     {
-        if (args.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control)
+        if (args.Key == Key.Enter && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Control)
         { args.Handled = true; AskGemini(sender, args); }
     }
 
@@ -325,16 +431,16 @@ public partial class GamingLabView : UserControl
     {
         if (_questionLifetime is not null || _model is not { AnalysisSession: { } session, AnalysisStream: { Metrics: not null } stream }) { return; }
         var question = GeminiQuestion.Text.Trim();
-        if (question.Length is < 1 or > 1500) { GeminiAnswer.Text = "Nhập câu hỏi về hiệu năng, tối đa 1.500 ký tự."; GeminiQuestion.Focus(); return; }
+        if (question.Length is < 1 or > GamingGemini.MaxGameQuestion) { GeminiAnswer.Text = "Nhập câu hỏi về phiên game."; GeminiQuestion.Focus(); return; }
         if (!EnsureGeminiKey()) { return; }
         var selectedModel = (GeminiModel.SelectedItem as GeminiModelOption)?.Id ?? GeminiPreferences.Model;
         if (!GamingGemini.IsModelId(selectedModel)) { GeminiAnswer.Text = "Chọn model chat hợp lệ, hoặc tải lại danh sách trong Settings."; return; }
         using var cancellation = new CancellationTokenSource();
         var conversation = _conversation;
         _questionLifetime = cancellation;
-        GeminiSend.IsEnabled = false;
+        GeminiSend.Visibility = Visibility.Collapsed;
         GeminiCancel.Visibility = Visibility.Visible;
-        GeminiAnswer.Text = "Gemini đang phân tích… tối đa 60 giây. Bạn có thể bấm Dừng.";
+        GeminiAnswer.Text = "Đang phân tích phiên đo…";
         GeminiQuestion.IsReadOnly = true;
         GeminiModel.IsEnabled = false;
         conversation.Draft = question;
@@ -345,26 +451,29 @@ public partial class GamingLabView : UserControl
             _gemini ??= new();
             var focus = FocusedEvent;
             var reply = await _gemini.AskAsync(selectedModel, GeminiPreferences.Key,
-                GamingDiagnosis.SelectedEvidence(session, stream, focus), question, conversation.LastQuestion, conversation.LastAnswer, cancellation.Token);
+                GamingDiagnosis.SelectedEvidence(session, stream, focus), question, null, null, cancellation.Token, gameHistory: conversation.History);
             cancellation.Token.ThrowIfCancellationRequested();
+            string? discrepancy = null;
+            string? measuredContext = null;
             if (focus is { PatternKind: null, DurationMilliseconds: not null, StartSeconds: not null })
             {
-                AddChat(conversation, new("NEXALYT · PresentMon", GamingDiagnosis.FrameCaption(focus)));
-                if (GamingDiagnosis.ConflictsWithFrame(focus, reply))
+                discrepancy = GamingDiagnosis.FrameDiscrepancy(focus, FormatReply(reply));
+                if (conversation.History.Count == 0 || discrepancy is not null)
                 {
-                    const string warning = "Đã ẩn phản hồi Gemini vì số đo khác với khung đã chọn. Dưới đây là phân tích tại máy.";
-                    AddChat(conversation, new("NEXALYT", warning + "\n" + focus.DisplaySolution + "\n" + focus.DisplayVerification));
-                    if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = warning; }
-                    return;
+                    measuredContext = GamingDiagnosis.FrameContext(session, stream, focus);
+                    if (measuredContext.Length == 0) { AddChat(conversation, new("PresentMon", GamingDiagnosis.FrameCaption(focus))); }
                 }
             }
-            conversation.LastQuestion = question;
-            conversation.LastAnswer = reply;
+            if (discrepancy is null)
+            {
+                if (conversation.History.Count >= 8) { conversation.History.RemoveAt(0); }
+                conversation.History.Add(new(question, reply));
+            }
             conversation.RetryQuestion = null;
             conversation.Draft = "";
             if (ReferenceEquals(conversation, _conversation)) { GeminiQuestion.Clear(); }
-            AddChat(conversation, new("GEMINI · " + selectedModel, reply));
-            if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = "Phản hồi AI cần được đối chiếu; không tự thực thi thay đổi."; }
+            AddChat(conversation, new("Gemini", reply, Warning: discrepancy, Measured: measuredContext is { Length: > 0 } ? measuredContext : null));
+            if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = ""; }
         }
         catch (OperationCanceledException)
         {
@@ -393,7 +502,7 @@ public partial class GamingLabView : UserControl
             if (ReferenceEquals(conversation, _conversation) && conversation.RetryQuestion is not null) { GeminiQuestion.Text = conversation.Draft; }
             GeminiQuestion.IsReadOnly = false;
             GeminiModel.IsEnabled = GeminiPreferences.HasKey;
-            GeminiSend.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(GamingLabViewModel.HasEvidence)));
+            GeminiSend.Visibility = Visibility.Visible;
             GeminiCancel.Visibility = Visibility.Collapsed;
         }
     }
@@ -404,14 +513,14 @@ public partial class GamingLabView : UserControl
         _updatingGeminiModels = true;
         try
         {
-            GeminiConnection.Content = GeminiPreferences.HasKey ? (GeminiPreferences.ModelsVerified ? "● Đã tải danh mục · Settings" : "● Đã lưu key · Settings") : "○ Kết nối trong Settings";
-            GeminiConnection.Foreground = new SolidColorBrush(GeminiPreferences.HasKey ? Color.FromRgb(99, 221, 183) : Color.FromRgb(162, 178, 207));
+            GeminiConnection.ToolTip = GeminiPreferences.HasKey ? "Cài đặt Gemini" : "Kết nối Gemini trong Cài đặt";
+            GeminiConnection.Foreground = GeminiPreferences.HasKey ? Brushes.LightSteelBlue : Brushes.Gold;
             GeminiModel.ItemsSource = GeminiPreferences.Models.Count > 0 ? GeminiPreferences.Models :
-                new[] { new GeminiModelOption(GeminiPreferences.Model, GeminiPreferences.HasKey ? GeminiPreferences.Model + " · tải model ở Settings" : "Chọn model") };
+                new[] { new GeminiModelOption(GeminiPreferences.Model, GeminiPreferences.HasKey ? GeminiPreferences.Model : "Chọn model") };
             GeminiModel.SelectedValue = GeminiPreferences.Model;
             GeminiModel.IsEnabled = GeminiPreferences.HasKey && _questionLifetime is null;
             if (GeminiPreferences.HasKey && GeminiAnswer.Text.StartsWith("Thêm API key ở Settings", StringComparison.Ordinal))
-            { GeminiAnswer.Text = "Đã lưu key · chọn model và Gửi khi bạn muốn phân tích."; }
+            { GeminiAnswer.Text = ""; }
         }
         finally { _updatingGeminiModels = false; }
     }

@@ -683,25 +683,160 @@
             </StackPanel>
           </ScrollViewer>
           <Button x:Name="GamingGeminiLauncher" Click="ToggleGamingAssistant" Width="54" Height="54" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,12,12" ToolTip="Gemini · phân tích mốc đang chọn" AutomationProperties.Name="Mở Gemini phân tích game" Background="#FF252747" BorderBrush="#FF8F87D9" Style="{StaticResource LabCompact}"><Path Width="27" Height="27" Stretch="Uniform" Data="{StaticResource LabIconSpark}"><Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF79D8FF" Offset="0"/><GradientStop Color="#FFB294FF" Offset=".5"/><GradientStop Color="#FFF69EC7" Offset="1"/></LinearGradientBrush></Path.Fill></Path></Button>
-          <Border x:Name="GamingAssistantPanel" Visibility="Collapsed" Width="340" HorizontalAlignment="Right" VerticalAlignment="Stretch" MaxHeight="700" Margin="8,8,8,76" Background="#FF122234" BorderBrush="#FF535782" BorderThickness="1" CornerRadius="11" Padding="15">
-            <DockPanel><Button DockPanel.Dock="Top" Content="✕" Click="CloseGamingAssistant" HorizontalAlignment="Right" Style="{StaticResource LabCompact}" AutomationProperties.Name="Đóng Gemini" Margin="0,0,0,8"/>
-              <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="96" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-                <DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Content="Hội thoại mới" Click="NewGeminiConversation" Style="{StaticResource LabCompact}" Margin="0" FontSize="12" Padding="10,7" ToolTip="Bắt đầu lại hội thoại của khoảng phân tích này; không xóa phiên benchmark." /><StackPanel Orientation="Horizontal"><Path Width="21" Height="21" Data="{StaticResource LabIconSpark}" Stroke="#FFBB9DFF" StrokeThickness="1.5" Stretch="Uniform" Margin="0,0,8,0" /><StackPanel><TextBlock Text="Trợ lý phân tích" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="Gemini · tùy chọn" Style="{StaticResource LabMuted}" Margin="0,3,0,0" /></StackPanel></StackPanel></DockPanel>
-                <DockPanel Grid.Row="1" Margin="0,0,0,10"><TextBlock DockPanel.Dock="Right" Text="Local luôn hoạt động" Foreground="#FF819CBB" FontSize="11" VerticalAlignment="Center" /><Button x:Name="GeminiConnection" Click="OpenGeminiSettings" Style="{StaticResource LabCompact}" Padding="8,5" Margin="0" FontSize="12" Content="○ Kết nối trong Settings" HorizontalAlignment="Left" Background="#FF14283B" BorderBrush="#FF2B415C" ToolTip="API key được quản lý trong Settings; benchmark chỉ gửi khi bạn bấm Gửi." /></DockPanel>
-                <TextBlock Grid.Row="2" Text="Khi gửi, Google nhận số đo phiên đang xem, câu hỏi và hội thoại gần nhất. Có thể tính phí API." FontSize="11" LineHeight="16" Foreground="#FF899FBE" TextWrapping="Wrap" Margin="0,0,0,10" />
-                <WrapPanel Grid.Row="3" Margin="-3,0,0,7"><Button Content="Giải thích kết quả" Tag="Ưu tiên mốc đang chọn. Nói ngắn gọn điều gì đã xảy ra, dẫn hai số đo liên quan và phân biệt giả thuyết với điều đã đo." Click="UseGeminiSuggestion" Style="{StaticResource LabChoice}" FontSize="11" MinHeight="27" /><Button Content="Vì sao game giật?" Tag="Đối chiếu khung chậm với thời gian CPU, GPU và số đo xung quanh. Xếp giả thuyết theo bằng chứng, không quy lỗi phần cứng từ một mốc." Click="UseGeminiSuggestion" Style="{StaticResource LabChoice}" FontSize="11" MinHeight="27" /><Button Content="Nên thử gì?" Tag="Chọn một thay đổi ít rủi ro nhất có căn cứ, nêu cách đo lại, chỉ số cần so và khi nào nên hoàn tác. Nếu chưa cần chỉnh, nêu cách thử lại cùng cảnh." Click="UseGeminiSuggestion" Style="{StaticResource LabChoice}" FontSize="11" MinHeight="27" /></WrapPanel>
-                <Grid Grid.Row="4"><ListBox x:Name="ChatMessages" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Lịch sử trao đổi Gemini"><ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="Focusable" Value="False" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle><ListBox.ItemTemplate><DataTemplate><Border CornerRadius="9" Padding="12,10" Margin="0,0,4,10"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FF15263D" /><Setter Property="BorderBrush" Value="#FF263B59" /><Setter Property="BorderThickness" Value="1" /><Style.Triggers><DataTrigger Binding="{Binding IsUser}" Value="True"><Setter Property="Background" Value="#FF29274B" /><Setter Property="BorderBrush" Value="#FF48406D" /><Setter Property="Margin" Value="30,0,4,10" /></DataTrigger></Style.Triggers></Style></Border.Style><StackPanel><TextBlock Text="{Binding Role}" Foreground="#FF9EAED4" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding DisplayText, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="#FFE2EBFA" FontSize="14" TextWrapping="Wrap" Padding="0" IsReadOnlyCaretVisible="True" /></StackPanel></Border></DataTemplate></ListBox.ItemTemplate></ListBox>
-                  <StackPanel x:Name="ChatWelcome" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360" Margin="20"><Path Width="35" Height="35" Data="{StaticResource LabIconSpark}" Stroke="#FF9B86DA" StrokeThickness="1.3" Stretch="Uniform" /><TextBlock Text="Phân tích mốc đang chọn" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" Margin="0,16,0,9" /><TextBlock Text="Đọc số đo, tìm hướng xử lý và cách kiểm chứng. Không tự thay đổi máy." FontSize="13" LineHeight="20" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FF91A9CA" /></StackPanel>
-                </Grid>
-                <TextBlock Grid.Row="5" x:Name="GeminiAnswer" Text="Sẵn sàng · chọn phiên để trò chuyện" Foreground="#FF8DA7CD" FontSize="11" TextWrapping="Wrap" Margin="0,7,0,7" AutomationProperties.LiveSetting="Polite" />
-                <Border Grid.Row="6" Background="#FF0B1729" BorderBrush="#FF35486A" BorderThickness="1" CornerRadius="11" Padding="10,8"><Grid><Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
-                  <Grid Grid.ColumnSpan="2" Margin="0,0,0,7"><TextBox x:Name="GeminiQuestion" Background="Transparent" BorderThickness="0" Foreground="#FFE2EBFA" FontSize="14" MaxLength="1500" TextWrapping="Wrap" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Padding="2" PreviewKeyDown="GeminiQuestionKeyDown" PreviewGotKeyboardFocus="ChatFocus" ToolTip="Câu hỏi về phiên đang xem · Ctrl+Enter để gửi" AutomationProperties.Name="Câu hỏi cho Gemini" /><TextBlock Text="Hỏi về phiên benchmark này…" Foreground="#FF6984A5" FontSize="13" Margin="3,3" IsHitTestVisible="False"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed" /><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=GeminiQuestion}" Value=""><Setter Property="Visibility" Value="Visible" /></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
-                  <ComboBox Grid.Row="1" x:Name="GeminiModel" Style="{DynamicResource Nexalyt.MetricSelector}" SelectedValuePath="Id" SelectionChanged="ChooseGeminiModel" Height="29" MinHeight="29" MaxWidth="170" HorizontalAlignment="Left" FontSize="12" Margin="0" AutomationProperties.Name="Chọn model Gemini cho chat" ToolTip="Model chat từ danh mục Google; key được quản lý ở Settings."><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" ToolTip="{Binding Id}" TextTrimming="CharacterEllipsis" MaxWidth="140" /></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-                  <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="GeminiCancel" Content="Dừng" Click="CancelGemini" Style="{StaticResource LabCompact}" Visibility="Collapsed" Margin="6,0" Padding="9,4" /><Button x:Name="GeminiSend" Content="Gửi ↑" Click="AskGemini" Style="{StaticResource LabCompact}" Background="#FF6236C9" BorderBrush="#FF8155E8" IsEnabled="{Binding HasEvidence}" Margin="8,0,0,0" Padding="14,5" ToolTip="Gửi câu hỏi và bằng chứng tổng hợp tới Google" /></StackPanel>
-                </Grid></Border>
-                <Expander Grid.Row="7" Header="Đối chiếu nhật ký Windows" Foreground="#FF99CBE7" Margin="0,8,0,0"><StackPanel><Button x:Name="GameEventRead" Content="Đọc nhật ký" Click="ReadGamingWindowsEvents" Style="{StaticResource LabCompact}" HorizontalAlignment="Left"/><TextBlock x:Name="GameEventContext" Text="Nhật ký chỉ đọc khi bạn yêu cầu." TextWrapping="Wrap" FontSize="12"/></StackPanel></Expander><TextBlock Visibility="Collapsed" Grid.Row="7" Text="Ctrl+Enter để gửi · hội thoại chỉ lưu trong phiên" FontSize="10" Foreground="#FF748CAB" Margin="0,7,0,0" />
+          <Border x:Name="GamingAssistantPanel" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                  Width="720" Margin="6" Background="#0D1623" BorderBrush="#3B506A" BorderThickness="1" CornerRadius="16"
+                  TextOptions.TextFormattingMode="Ideal" TextElement.FontWeight="Normal" PreviewKeyDown="AssistantKeyDown">
+            <Border.RenderTransform><TranslateTransform x:Name="AssistantOffset"/></Border.RenderTransform>
+            <Border.Resources>
+              <Style x:Key="ChatIcon" TargetType="Button" BasedOn="{StaticResource LabCompact}">
+                <Setter Property="Width" Value="36"/><Setter Property="Height" Value="36"/>
+                <Setter Property="Margin" Value="3,0,0,0"/><Setter Property="Padding" Value="0"/>
+                <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/>
+                <Setter Property="Cursor" Value="Hand"/>
+              </Style>
+              <Style x:Key="ChatPrompt" TargetType="Button" BasedOn="{StaticResource LabCompact}">
+                <Setter Property="Background" Value="#152337"/><Setter Property="BorderBrush" Value="#2A3B53"/>
+                <Setter Property="Margin" Value="0,4,8,4"/><Setter Property="FontSize" Value="14"/>
+                <Setter Property="Padding" Value="13,10"/><Setter Property="Cursor" Value="Hand"/>
+              </Style>
+              <Style x:Key="ChatInput" TargetType="TextBox">
+                <Setter Property="Foreground" Value="#EBF2FC"/><Setter Property="CaretBrush" Value="#A2E6FF"/>
+                <Setter Property="SelectionBrush" Value="#408CCC"/><Setter Property="Background" Value="Transparent"/>
+                <Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="Normal"/>
+                <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+                  <ScrollViewer x:Name="PART_ContentHost" Focusable="False" Background="Transparent"
+                                HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}"/>
+                </ControlTemplate></Setter.Value></Setter>
+              </Style>
+            </Border.Resources>
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <Border BorderBrush="#253449" BorderThickness="0,0,0,1" Padding="20,13,14,13">
+                <DockPanel>
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Style="{StaticResource ChatIcon}" Click="NewGeminiConversation" ToolTip="Hội thoại mới" AutomationProperties.Name="Hội thoại mới">
+                      <Path Stroke="#D3E1F3" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 9,3 H 4 Q 2,3 2,5 V 16 Q 2,18 4,18 H 15 Q 17,18 17,16 V 11 M 7,13 L 8,9 16,1 19,4 11,12 Z"/>
+                    </Button>
+                    <Button x:Name="GeminiConnection" Style="{StaticResource ChatIcon}" Click="OpenGeminiSettings" ToolTip="Cài đặt Gemini" AutomationProperties.Name="Cài đặt Gemini">
+                      <Path Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.6" StrokeLineJoin="Round" Data="M 1,5 H 5 M 9,5 H 19 M 1,15 H 11 M 15,15 H 19 M 5,5 A 2,2 0 1 0 9,5 A 2,2 0 1 0 5,5 M 11,15 A 2,2 0 1 0 15,15 A 2,2 0 1 0 11,15"/>
+                    </Button>
+                    <Button Style="{StaticResource ChatIcon}" Click="CloseGamingAssistant" ToolTip="Đóng (Esc)" AutomationProperties.Name="Đóng Gemini">
+                      <Path Data="M 2,2 L 15,15 M 15,2 L 2,15" Stroke="#D3E1F3" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Button>
+                  </StackPanel>
+                  <Path Width="24" Height="24" Stretch="Uniform" Data="{StaticResource LabIconSpark}" Fill="#BBA9FF" Margin="0,0,12,0"/>
+                  <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Gemini" FontSize="19" FontWeight="SemiBold" Foreground="#F4F7FF"/>
+                    <TextBlock x:Name="ChatContext" Text="Gaming Lab" Foreground="#A7BED9" FontSize="14" Margin="0,2,4,0" TextTrimming="CharacterEllipsis"/>
+                  </StackPanel>
+                </DockPanel>
+              </Border>
+              <ScrollViewer x:Name="LogDrawer" Grid.Row="1" Visibility="Collapsed" MaxHeight="124" VerticalScrollBarVisibility="Auto" Padding="20,8">
+                <StackPanel><Button x:Name="GameEventRead" Content="Đọc nhật ký Windows tại máy" Click="ReadGamingWindowsEvents" Style="{StaticResource ChatPrompt}" HorizontalAlignment="Left"/>
+                  <TextBlock x:Name="GameEventContext" Text="Nhật ký chỉ đọc khi bạn yêu cầu." TextWrapping="Wrap" FontSize="14" Foreground="#ADC4DF"/></StackPanel>
+              </ScrollViewer>
+              <Grid Grid.Row="2" Margin="10,0,6,0">
+                <ListBox x:Name="ChatMessages" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel"
+                         AutomationProperties.Name="Hội thoại Gemini">
+                  <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                      <Setter Property="Focusable" Value="False"/>
+                      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate></Setter.Value></Setter>
+                    </Style>
+                  </ListBox.ItemContainerStyle>
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <Border x:Name="Bubble" Padding="10,5" Margin="4,10,14,6" CornerRadius="16">
+                        <StackPanel>
+                          <Border x:Name="MeasuredNote" Margin="0,0,0,16" BorderThickness="2,0,0,0" Padding="12,0,0,0" BorderBrush="#6095B9">
+                            <StackPanel><TextBlock Text="Nexalyt · Đối chiếu" Foreground="#93CCED" FontSize="14" FontWeight="SemiBold"/>
+                              <TextBlock Text="{Binding Measured}" TextWrapping="Wrap" Foreground="#BDCEE3" FontSize="15" LineHeight="22" Margin="0,4,0,0"/>
+                            </StackPanel>
+                          </Border>
+                          <TextBlock x:Name="Author" FontSize="14" FontWeight="SemiBold" Foreground="#BCB2FF" Text="{Binding Role}" Margin="1,0,0,6"/>
+                          <TextBlock x:Name="Discrepancy" Text="{Binding Warning}" TextWrapping="Wrap" FontSize="14" Foreground="#FFD28E" Margin="0,0,0,7"/>
+                          <TextBox x:Name="Message" Text="{Binding DisplayText, Mode=OneWay}" IsReadOnly="True" IsReadOnlyCaretVisible="True"
+                                   VerticalScrollBarVisibility="Hidden" Style="{StaticResource ChatInput}"/>
+                        </StackPanel>
+                      </Border>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Measured}" Value="{x:Null}"><Setter TargetName="MeasuredNote" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        <DataTrigger Binding="{Binding Warning}" Value="{x:Null}"><Setter TargetName="Discrepancy" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                        <DataTrigger Binding="{Binding IsUser}" Value="True">
+                          <Setter TargetName="Bubble" Property="Background" Value="#213653"/>
+                          <Setter TargetName="Bubble" Property="HorizontalAlignment" Value="Right"/>
+                          <Setter TargetName="Bubble" Property="Margin" Value="52,18,12,6"/>
+                          <Setter TargetName="Bubble" Property="Padding" Value="16,11"/>
+                          <Setter TargetName="Author" Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsMeasurement}" Value="True">
+                          <Setter TargetName="Message" Property="Foreground" Value="#9FC8E6"/>
+                          <Setter TargetName="Message" Property="FontSize" Value="14"/>
+                          <Setter TargetName="Author" Property="Visibility" Value="Collapsed"/>
+                          <Setter TargetName="Bubble" Property="Margin" Value="4,6,12,0"/>
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <ScrollViewer x:Name="ChatWelcome" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" VerticalAlignment="Center">
+                  <StackPanel Margin="18,20,12,20">
+                    <TextBlock x:Name="WelcomeHeadline" Text="Phân tích phiên game" Foreground="#F1F6FF" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="WelcomeData" Foreground="#B2C9E5" FontSize="16" LineHeight="25" TextWrapping="Wrap" Margin="0,9,0,19"/>
+                    <WrapPanel>
+                      <Button Content="Vì sao bị khựng?" Tag="Điều gì có khả năng gây khựng nhất ở mốc này? Đối chiếu với lúc chơi bình thường và chỉ rõ bằng chứng nào khiến bạn nghiêng về hướng đó." Click="UseGeminiSuggestion" Style="{StaticResource ChatPrompt}"/>
+                      <Button Content="Cách xử lý" Tag="Với các số đo của tôi, tôi nên làm gì trước để game mượt hơn? Hướng dẫn cụ thể cách tự kiểm tra và khi nào nên giữ nguyên thiết lập." Click="UseGeminiSuggestion" Style="{StaticResource ChatPrompt}"/>
+                      <Button Content="Xem toàn phiên" Tag="Phân tích toàn phiên đang xem. Đâu là vấn đề làm trải nghiệm chơi tệ nhất? Phân biệt các lần gián đoạn dài với nhịp khung hình lúc chơi." Click="UseGeminiSuggestion" Style="{StaticResource ChatPrompt}"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </ScrollViewer>
               </Grid>
-            </DockPanel>
+              <TextBlock Grid.Row="3" x:Name="GeminiAnswer" Foreground="#A9C3E1" FontSize="13" TextWrapping="Wrap" Margin="22,4,18,7" AutomationProperties.LiveSetting="Polite"/>
+              <Border Grid.Row="4" Background="#152437" BorderBrush="#344B65" BorderThickness="1" CornerRadius="15" Margin="16,0,16,0" Padding="13,12,10,9">
+                <Grid>
+                  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <Grid Margin="2,0,3,10">
+                    <TextBox x:Name="GeminiQuestion" Style="{StaticResource ChatInput}" MaxLength="6000" MinHeight="32" MaxHeight="122" AcceptsReturn="True"
+                             VerticalScrollBarVisibility="Auto" PreviewKeyDown="GeminiQuestionKeyDown" PreviewGotKeyboardFocus="ChatFocus"
+                             ToolTip="Enter để gửi · Shift+Enter để xuống dòng" AutomationProperties.Name="Hỏi Gemini"/>
+                    <TextBlock Text="Hỏi về phiên game…" Foreground="#94ABC6" FontSize="17" Margin="2,0" IsHitTestVisible="False">
+                      <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=GeminiQuestion}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+                      </Style></TextBlock.Style>
+                    </TextBlock>
+                  </Grid>
+                  <DockPanel Grid.Row="1">
+                    <Grid DockPanel.Dock="Right">
+                      <Button x:Name="GeminiSend" Click="AskGemini" Style="{StaticResource ChatIcon}" Width="40" Height="40"
+                              IsEnabled="{Binding HasEvidence}" Background="#A7E3FA" AutomationProperties.Name="Gửi" ToolTip="Gửi tới Gemini (Enter)">
+                        <Path Stroke="#0B1B30" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Data="M 1,9 L 9,1 17,9 M 9,1 V 18"/>
+                      </Button>
+                      <Button x:Name="GeminiCancel" Click="CancelGemini" Visibility="Collapsed" Style="{StaticResource ChatIcon}" Width="40" Height="40"
+                              Background="#C0D4EC" ToolTip="Dừng phản hồi" AutomationProperties.Name="Dừng phản hồi">
+                        <Rectangle Width="14" Height="14" RadiusX="2" RadiusY="2" Fill="#0B1B30"/>
+                      </Button>
+                    </Grid>
+                    <Button Style="{StaticResource ChatIcon}" x:Name="LogToggle" Click="ToggleLogDrawer" ToolTip="Đối chiếu nhật ký Windows tại máy" AutomationProperties.Name="Đối chiếu nhật ký Windows">
+                      <Path Stroke="#BFD4EE" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 5,1 H 13 L 18,6 V 18 Q 18,20 16,20 H 5 Q 3,20 3,18 V 3 Q 3,1 5,1 M 12,1 V 7 H 18 M 6,12 H 15 M 6,16 H 12"/>
+                    </Button>
+                    <ComboBox x:Name="GeminiModel" Style="{DynamicResource Nexalyt.MetricSelector}" SelectedValuePath="Id" SelectionChanged="ChooseGeminiModel"
+                              Height="34" MinHeight="34" MaxWidth="280" HorizontalAlignment="Left" FontSize="14" Margin="6,0" AutomationProperties.Name="Chọn model Gemini" ToolTip="Chọn model cho hội thoại">
+                      <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" ToolTip="{Binding Id}" TextTrimming="CharacterEllipsis" MaxWidth="235"/></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </DockPanel>
+                </Grid>
+              </Border>
+              <TextBlock Grid.Row="5" Text="Google nhận số đo ẩn danh, câu hỏi và tối đa 8 lượt gần nhất của mốc này. Có thể tính phí."
+                         TextWrapping="Wrap" FontSize="12" Foreground="#96AFCB" TextAlignment="Center" Margin="18,7,18,10"/>
+            </Grid>
           </Border>
         </Grid>
       </TabItem>

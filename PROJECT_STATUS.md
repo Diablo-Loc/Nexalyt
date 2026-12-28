@@ -1,5 +1,28 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.11 · Gaming Lab chat · private build 81
+
+Widen the floating analysis thread, prioritize selectable answers and keep
+the composer visible. Opening and coarse wheel motion are short and respect
+Windows animation preferences. No idle rendering loop. Enter sends, Shift+Enter
+inserts a line break. Preserve drafts and isolate history by selected scope.
+
+Remove the fixed answer outline, word target and forced minimal thinking
+for gaming. The selected evidence includes before/during/after summaries
+of complete frame intervals, temperature, disk throughput and anonymous
+CPU windows. No background sends. On explicit submission, up to eight
+complete prior exchanges (24 Ki characters) in the same scope accompany
+the question and the bounded 24 KiB evidence. Keep other assistants separate.
+Show conflicting timing claims with a measured correction and exclude those
+replies from follow-up prompts.
+
+Release build and 137 focused tests passed. Two authorized live Gemini
+calls on one saved event reproduced a suppressed answer and then an
+overconfident diagnosis. The final local comparison and instruction
+refinements were checked offline using the retained measurements and
+response, including two WPF sizes and chat context switching. No 120 Hz
+hardware qualification or guarantee of model accuracy. Private build only.
+
 ## 1.0.7-rc.10 · Gaming Lab · private build 80
 
 Show descriptive differences for same-game sessions with different GPU
