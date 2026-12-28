@@ -1,5 +1,20 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.8 · Gaming Lab · private build 78
+
+Verified two real one-minute game recordings from installed rc.7. GPU
+timing on captured 3,449 pairs. Off captured none. Both devices reported
+load at 56/56 and 55/56 instants. Capture helpers exited after each run.
+Keep device values separate in the summary, event windows and details.
+Count each measured instant once for coverage, including local Gemini
+context. No capture, default setting, measurement UI or network changes.
+
+ReleaseReview passed 1,983 safe tests, 3 recovery tests and 27 packaging
+checks. After the last per-event wording fix, reran repository checks,
+Release build, 126 focused tests, both archives and 40 retained events.
+See [Gaming Lab](docs/GAMING-LAB-AUDIT.md) for resource measurements and
+limits. No external AI call, public release or general FPS impact claim.
+
 ## 1.0.7-rc.7 · Gaming Lab · private offline candidate · build 77
 
 Keep per-device samples when multiple 3D adapters are verified. Prevent

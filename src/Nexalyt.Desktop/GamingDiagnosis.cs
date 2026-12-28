@@ -30,6 +30,8 @@ public sealed record GamingHardwarePoint(double Seconds, double? Cpu, double? Ra
 {
     public string? GameGpuName { get; init; }
     public GamingAdapterSample[]? SeparateAdapters { get; init; }
+    internal bool HasGpuLoad => (GpuIdentityVerified && Gpu.HasValue) || SeparateAdapters?.Any(a => a.Load.HasValue) == true;
+    internal bool HasGpuTemperature => (GpuIdentityVerified && GpuTemperature.HasValue) || SeparateAdapters?.Any(a => a.Temperature.HasValue) == true;
     internal string AdapterBreakdown => string.Join("\n", SeparateAdapters?.Select(a => a.Readings()) ?? []);
     // True only for a same-snapshot adapter identity join, never a display-name match.
     public bool GpuIdentityVerified { get; init; }
@@ -45,15 +47,17 @@ public sealed record GamingHardwarePoint(double Seconds, double? Cpu, double? Ra
     public double? GpuClockMhz { get; init; }
     public double? DiskReadBytesPerSecond { get; init; }
     public double? DiskWriteBytesPerSecond { get; init; }
-    public string MemoryAndIo => $"VRAM {Format(VramUsed, "GiB")}/{Format(VramTotal, "GiB")} · " +
+    private bool PerDevice => SeparateAdapters is { Length: > 0 };
+    private string GpuValue(double? value, string unit) => PerDevice ? "" : $" · GPU {Format(value, unit)}";
+    public string MemoryAndIo => (PerDevice ? "" : $"VRAM {Format(VramUsed, "GiB")}/{Format(VramTotal, "GiB")} · ") +
         $"I/O toàn hệ thống đọc {Format(DiskReadBytesPerSecond / 1_000_000, "MB/s")}, ghi {Format(DiskWriteBytesPerSecond / 1_000_000, "MB/s")}";
     public string? GpuSource { get; init; }
-    public string Clocks => $"CPU báo {Format(CpuReportedMhz, "MHz")} · CPU hiệu dụng {Format(CpuEffectiveMhz, "MHz")} · GPU {Format(GpuClockMhz, "MHz")}";
+    public string Clocks => $"CPU báo {Format(CpuReportedMhz, "MHz")} · CPU hiệu dụng {Format(CpuEffectiveMhz, "MHz")}" + GpuValue(GpuClockMhz, "MHz");
     public string Source => IntelOffset is { } offset ? $"Intel Advanced · giờ nhận pipe cách {offset:0.0} s (chưa có giờ đo gốc)" : "";
     public string Time => Seconds.ToString("0.0", CultureInfo.CurrentCulture);
-    public string Load => $"CPU {Format(Cpu, "%")} · RAM {Format(Ram, "%")} · GPU {Format(Gpu, "%")}";
-    public string Thermals => $"CPU {Format(CpuTemperature, "°C")} · GPU {Format(GpuTemperature, "°C")}";
-    public string Power => $"CPU {Format(CpuPower, "W")} · GPU {Format(GpuPower, "W")}";
+    public string Load => $"CPU {Format(Cpu, "%")} · RAM {Format(Ram, "%")}" + GpuValue(Gpu, "%");
+    public string Thermals => $"CPU {Format(CpuTemperature, "°C")}" + GpuValue(GpuTemperature, "°C");
+    public string Power => $"CPU {Format(CpuPower, "W")}" + GpuValue(GpuPower, "W");
     private static string Format(double? value, string unit) => value is { } reading ? $"{reading:0.#} {unit}" : "N/A";
 }
 
@@ -268,10 +272,18 @@ internal static class GamingDiagnosis
         static string N(double? n, string unit) => n is { } value ? $"{value:0.#}{unit}" : "N/A";
         static double? Adapter(GamingHardwarePoint[] points, Func<GamingHardwarePoint, double?> select) =>
             GamingHardwareSummary.CoversAdapter(points, select) ? Mean(points, select) : null;
-        string Window(string label, GamingHardwarePoint[] points) => points.Length == 0 ? $"{label}: không có mẫu."
-            : $"{label}: {points.Length} mẫu, {points[0].Seconds:0.00}–{points[^1].Seconds:0.00} s · CPU {N(Mean(points, p => p.Cpu), "%")} · GPU đúng adapter ({points.Count(p => p.Gpu.HasValue)}/{points.Length}) {N(Adapter(points, p => p.Gpu), "%")} · RAM {N(Mean(points, p => p.Ram), "%")}.\n" +
-              $"Nhiệt CPU/GPU {N(Mean(points, p => p.CpuTemperature), "°C")}/{N(Adapter(points, p => p.GpuTemperature), "°C")} · công suất {N(Mean(points, p => p.CpuPower), "W")}/{N(Adapter(points, p => p.GpuPower), "W")} · xung CPU hiệu dụng/GPU {N(Mean(points, p => p.CpuEffectiveMhz), "MHz")}/{N(Adapter(points, p => p.GpuClockMhz), "MHz")}.\n" +
-              $"RAM {N(Mean(points, p => p.RamUsed), "GiB")}/{N(Mean(points, p => p.RamTotal), "GiB")} · VRAM {N(Adapter(points, p => p.VramUsed), "GiB")}/{N(Adapter(points, p => p.VramTotal), "GiB")} · I/O hệ thống đọc/ghi {N(Mean(points, p => p.DiskReadBytesPerSecond) / 1_000_000, "MB/s")}/{N(Mean(points, p => p.DiskWriteBytesPerSecond) / 1_000_000, "MB/s")}.";
+        static string Window(string label, GamingHardwarePoint[] points)
+        {
+            if (points.Length == 0) { return $"{label}: không có mẫu."; }
+            var summary = new GamingHardwareSummary(points.Length, null, null, null) { Timeline = points };
+            var gpu = summary.DeviceCoverage();
+            if (gpu.Length == 0)
+            {
+                gpu = $"\nGPU đúng adapter ({points.Count(p => p.Gpu.HasValue)}/{points.Length}) {N(Adapter(points, p => p.Gpu), "%")} · nhiệt {N(Adapter(points, p => p.GpuTemperature), "°C")} · công suất {N(Adapter(points, p => p.GpuPower), "W")} · xung {N(Adapter(points, p => p.GpuClockMhz), "MHz")} · VRAM {N(Adapter(points, p => p.VramUsed), "GiB")}/{N(Adapter(points, p => p.VramTotal), "GiB")}.";
+            }
+            return $"{label}: {points.Length} mẫu, {points[0].Seconds:0.00}–{points[^1].Seconds:0.00} s · CPU {N(Mean(points, p => p.Cpu), "%")} · nhiệt {N(Mean(points, p => p.CpuTemperature), "°C")} · công suất {N(Mean(points, p => p.CpuPower), "W")} · xung hiệu dụng {N(Mean(points, p => p.CpuEffectiveMhz), "MHz")}.\n" +
+                $"RAM {N(Mean(points, p => p.Ram), "%")} · {N(Mean(points, p => p.RamUsed), "GiB")}/{N(Mean(points, p => p.RamTotal), "GiB")} · I/O hệ thống đọc/ghi {N(Mean(points, p => p.DiskReadBytesPerSecond) / 1_000_000, "MB/s")}/{N(Mean(points, p => p.DiskWriteBytesPerSecond) / 1_000_000, "MB/s")}." + gpu;
+        }
         var text = string.Join("\n", Window("Trước (tối đa 5 s)", before), Window("Trong", during), Window("Sau (tối đa 5 s)", after));
         var missing = new List<string>();
         static bool Dense(GamingHardwarePoint[] points) => points.Length >= 2 &&
@@ -285,7 +297,7 @@ internal static class GamingDiagnosis
         var timings = (stream.Stream.TimingTimeline ?? stream.Stream.Timeline).Where(p => p.EndSeconds > start && p.StartSeconds <= end).ToArray();
         if (!timings.Any(p => p.Timing.GpuBusy.HasValue || p.Timing.GpuWait.HasValue))
         { missing.Add("Không có GPU Busy/Wait của frame; cảm biến không thay thế dữ liệu này."); }
-        if (!during.Any(p => p.Gpu.HasValue)) { missing.Add("Thiếu tải GPU đã xác minh cùng adapter trong đoạn."); }
+        if (during.Length > 0 && !during.Any(p => p.HasGpuLoad)) { missing.Add("Không có mẫu tải GPU trong đoạn."); }
         var leads = new List<string>();
         var action = "Lặp lại đúng cảnh và thao tác, giữ cài đặt; so lượt đầu với lượt đã tải xong. Không thay nhiều yếu tố cùng lúc.";
         if (covered)
@@ -504,8 +516,10 @@ internal static class GamingDiagnosis
         var timingSummary = new GamingFrameTiming(timingBuckets.Select(point => point.Timing.CpuBusy).Average(),
             timingBuckets.Select(point => point.Timing.CpuWait).Average(), timingBuckets.Select(point => point.Timing.GpuBusy).Average(),
             timingBuckets.Select(point => point.Timing.GpuWait).Average());
+        var gpuContext = phaseSamples.Any(p => p.SeparateAdapters is { Length: > 0 })
+            ? "tải GPU tách theo thiết bị" : $"GPU TB {TimingValue(phaseGpu)}%";
         var phaseContext = (phaseSamples.Length == 0 ? "" :
-            $" Trong các đoạn bất thường, {phaseSamples.Length} mẫu hệ thống · GPU TB {TimingValue(phaseGpu)}% · I/O đọc TB {TimingValue(phaseIo / 1_000_000)} MB/s.") +
+            $" Trong các đoạn bất thường, {phaseSamples.Length} mẫu hệ thống · {gpuContext} · I/O đọc TB {TimingValue(phaseIo / 1_000_000)} MB/s.") +
             (timingBuckets.Length == 0 ? "" : $" Trung bình theo cụm thời gian: {TimingText(timingSummary)}.");
         var near = nearby.Length;
         var highGpu = nearby.Count(spike => spike.Sample?.Gpu >= 95);
@@ -519,9 +533,11 @@ internal static class GamingDiagnosis
                     ? $" {highRam}/{near} mốc có RAM đã dùng ≥90%. Kiểm tra các tiến trình đang dùng nhiều RAM rồi đo lại cùng cảnh."
                     : near == 0
                         ? " Chưa có mẫu gần mốc để đánh giá tải."
-                        : " Các số đo tải có mặt chưa cho thấy bão hòa.";
+                        : nearby.Any(s => s.Sample?.SeparateAdapters is { Length: > 0 })
+                            ? " Có nhiều GPU hoạt động. Xem tải riêng từng thiết bị ở mốc khựng."
+                            : " Các số đo tải có mặt chưa cho thấy bão hòa.";
         var missing = near > 0 && nearby.Any(spike => spike.Sample is { } point &&
-            (point.Cpu is null || point.Ram is null || point.Gpu is null || point.CpuTemperature is null || point.GpuTemperature is null))
+            (point.Cpu is null || point.Ram is null || !point.HasGpuLoad || point.CpuTemperature is null || !point.HasGpuTemperature))
             ? " Thiếu một số mẫu tải hoặc nhiệt độ nên chưa thể loại trừ nghẽn hay quá nhiệt." : string.Empty;
         var heavy = metrics.TimedSpikes.Count(spike => spike.Frame.Milliseconds >= 50);
         var timingEvidence = CountHeavyTiming(metrics);
@@ -616,7 +632,8 @@ internal static class GamingDiagnosis
             var context = nearest is null ? "Không có mẫu phần cứng trong khung hoặc cách biên ≤2 s."
                 : $"Phần cứng {hardwareTime} · {nearest.Load} · {nearest.Thermals} · {nearest.Power} · {nearest.Clocks} · {nearest.MemoryAndIo}";
             if (nearest?.GpuSource is { } source) { context += $" · GPU hệ thống ({source})"; }
-            if (nearest is not null) { context += " · " + nearest.GpuIdentityNote; }
+            if (nearest?.SeparateAdapters is { Length: > 0 }) { context += "\n" + nearest.AdapterBreakdown; }
+            else if (nearest is not null) { context += " · " + nearest.GpuIdentityNote; }
             if (!string.IsNullOrWhiteSpace(nearest?.Source)) { context += $" · {nearest.Source}"; }
             var surrounding = Context(session, stream, seconds, frameEnd);
             context += "\n" + surrounding.Text;
@@ -643,7 +660,7 @@ internal static class GamingDiagnosis
                 Verification = VerifySpike(spike.Milliseconds, timed.Timing, nearest),
                 Missing = surrounding.Missing + " " + (nearest is null ? "Không có cảm biến trong khung hoặc cách biên ≤2 s; chưa khoanh vùng được thiết bị."
                     : "Cảm biến là mẫu thưa, không đại diện mọi frame. " +
-                      (nearest.Gpu is null ? "Thiếu tải GPU tại mốc. " : "") +
+                      (!nearest.HasGpuLoad ? "Thiếu tải GPU tại mốc. " : "") +
                       (nearest.CpuTemperature is null ? "Thiếu nhiệt CPU tại mốc. " : "") +
                       (process.Sample is null ? "Thiếu tiến trình gần mốc. " : "Tiến trình gần mốc chưa chứng minh tác vụ gây giật. ") +
                       "Chưa có bằng chứng xác nhận throttling, paging hoặc tác vụ trong game.")
@@ -792,7 +809,7 @@ internal static class GamingDiagnosis
             static double? Mean(GamingHardwarePoint[] p, Func<GamingHardwarePoint, double?> get) => p.Select(get).Average();
             double? Adapter(Func<GamingHardwarePoint, double?> get) =>
                 GamingHardwareSummary.CoversAdapter(p, get) ? Mean(p, get) : null;
-            return FormattableString.Invariant($"samples={p.Length},gpu_valid_samples={p.Count(point => point.Gpu.HasValue)},separate_gpu_samples={p.Count(point => point.SeparateAdapters is { Length: > 0 })},cpu_pct={Mean(p, p => p.Cpu):F2},gpu_adapter_pct={Adapter(p => p.Gpu):F2},ram_pct={Mean(p, p => p.Ram):F2},cpu_c={Mean(p, p => p.CpuTemperature):F2},gpu_c={Adapter(p => p.GpuTemperature):F2},cpu_effective_mhz={Mean(p, p => p.CpuEffectiveMhz):F2},gpu_source_mhz={Adapter(p => p.GpuClockMhz):F2},cpu_w={Mean(p, p => p.CpuPower):F2},gpu_w={Adapter(p => p.GpuPower):F2},ram_used_GiB={Mean(p, p => p.RamUsed):F2},vram_used_GiB={Adapter(p => p.VramUsed):F2},system_read_Bps={Mean(p, p => p.DiskReadBytesPerSecond):F2},system_write_Bps={Mean(p, p => p.DiskWriteBytesPerSecond):F2}");
+            return FormattableString.Invariant($"samples={p.Length},gpu_valid_samples={p.Count(point => point.HasGpuLoad)},separate_gpu_samples={p.Count(point => point.SeparateAdapters is { Length: > 0 })},cpu_pct={Mean(p, p => p.Cpu):F2},gpu_adapter_pct={Adapter(p => p.Gpu):F2},ram_pct={Mean(p, p => p.Ram):F2},cpu_c={Mean(p, p => p.CpuTemperature):F2},gpu_c={Adapter(p => p.GpuTemperature):F2},cpu_effective_mhz={Mean(p, p => p.CpuEffectiveMhz):F2},gpu_source_mhz={Adapter(p => p.GpuClockMhz):F2},cpu_w={Mean(p, p => p.CpuPower):F2},gpu_w={Adapter(p => p.GpuPower):F2},ram_used_GiB={Mean(p, p => p.RamUsed):F2},vram_used_GiB={Adapter(p => p.VramUsed):F2},system_read_Bps={Mean(p, p => p.DiskReadBytesPerSecond):F2},system_write_Bps={Mean(p, p => p.DiskWriteBytesPerSecond):F2}");
         }
         var numeric = FormattableString.Invariant($"selected_start_s={start:F4};selected_end_s={end:F4};selected_frame_ms={canonical.DurationMilliseconds:F4};selected_cpu_busy_ms={canonical.FrameTiming.CpuBusy:F4};selected_cpu_wait_ms={canonical.FrameTiming.CpuWait:F4};selected_gpu_busy_ms={canonical.FrameTiming.GpuBusy:F4};selected_gpu_wait_ms={canonical.FrameTiming.GpuWait:F4};selected_sensor_s={canonical.Sample?.Seconds:F4}");
         string GpuRange(double from, double to)
@@ -821,8 +838,8 @@ internal static class GamingDiagnosis
         var spikes = Spikes(session, stream);
         var near = spikes.Select(spike => spike.Sample).OfType<GamingHardwarePoint>().ToArray();
         var cpuSamples = near.Count(point => point.Cpu.HasValue);
-        var gpuSamples = near.Count(point => point.Gpu.HasValue);
-        var thermalSamples = near.Count(point => point.CpuTemperature.HasValue || point.GpuTemperature.HasValue);
+        var gpuSamples = near.Count(point => point.HasGpuLoad);
+        var thermalSamples = near.Count(point => point.CpuTemperature.HasValue || point.HasGpuTemperature);
         IReadOnlyList<GamingPattern> patterns = session.Trace.HasKnownLoss || session.Trace.LimitReached ? [] : Patterns(stream.Stream);
         var pacingCount = patterns.Count(pattern => pattern.Kind == GamingPatternKind.Pacing);
         var drops = patterns.Where(pattern => pattern.Kind == GamingPatternKind.SustainedDrop).ToArray();
@@ -840,7 +857,7 @@ internal static class GamingDiagnosis
         static double? Mean(IEnumerable<double?> values) => values.Average();
         double? AdapterMean(Func<GamingHardwarePoint, double?> select) =>
             hardware.GpuRepresentative(select) ? fullPoints.Average(select) : null;
-        var fullEvidence = FormattableString.Invariant($"session_gpu_load_samples={fullPoints.Count(p => p.Gpu.HasValue)}, session_cpu_thermal_samples={fullPoints.Count(p => p.CpuTemperature.HasValue)}, session_gpu_thermal_samples={fullPoints.Count(p => p.GpuTemperature.HasValue)}, mean_cpu_c={Mean(fullPoints.Select(p => p.CpuTemperature)):F2}, mean_gpu_c={AdapterMean(p => p.GpuTemperature):F2}, mean_cpu_w={Mean(fullPoints.Select(p => p.CpuPower)):F2}, mean_gpu_w={AdapterMean(p => p.GpuPower):F2}, mean_cpu_effective_mhz={Mean(fullPoints.Select(p => p.CpuEffectiveMhz)):F2}, mean_cpu_reported_mhz={Mean(fullPoints.Select(p => p.CpuReportedMhz)):F2}, mean_gpu_source_mhz={AdapterMean(p => p.GpuClockMhz):F2}, mean_ram_used_GiB={Mean(fullPoints.Select(p => p.RamUsed)):F2}, mean_ram_total_GiB={Mean(fullPoints.Select(p => p.RamTotal)):F2}, mean_vram_used_GiB={AdapterMean(p => p.VramUsed):F2}, mean_vram_total_GiB={AdapterMean(p => p.VramTotal):F2}, mean_system_disk_read_Bps={Mean(fullPoints.Select(p => p.DiskReadBytesPerSecond)):F2}, mean_system_disk_write_Bps={Mean(fullPoints.Select(p => p.DiskWriteBytesPerSecond)):F2}, throttling_flags=not_collected, gpu_effective_clock=not_collected, process_samples={session.Processes.Count}");
+        var fullEvidence = FormattableString.Invariant($"gpu_counts_per_instant_any_adapter=true, session_gpu_load_samples={fullPoints.Count(p => p.HasGpuLoad)}, session_cpu_thermal_samples={fullPoints.Count(p => p.CpuTemperature.HasValue)}, session_gpu_thermal_samples={fullPoints.Count(p => p.HasGpuTemperature)}, mean_cpu_c={Mean(fullPoints.Select(p => p.CpuTemperature)):F2}, mean_gpu_c={AdapterMean(p => p.GpuTemperature):F2}, mean_cpu_w={Mean(fullPoints.Select(p => p.CpuPower)):F2}, mean_gpu_w={AdapterMean(p => p.GpuPower):F2}, mean_cpu_effective_mhz={Mean(fullPoints.Select(p => p.CpuEffectiveMhz)):F2}, mean_cpu_reported_mhz={Mean(fullPoints.Select(p => p.CpuReportedMhz)):F2}, mean_gpu_source_mhz={AdapterMean(p => p.GpuClockMhz):F2}, mean_ram_used_GiB={Mean(fullPoints.Select(p => p.RamUsed)):F2}, mean_ram_total_GiB={Mean(fullPoints.Select(p => p.RamTotal)):F2}, mean_vram_used_GiB={AdapterMean(p => p.VramUsed):F2}, mean_vram_total_GiB={AdapterMean(p => p.VramTotal):F2}, mean_system_disk_read_Bps={Mean(fullPoints.Select(p => p.DiskReadBytesPerSecond)):F2}, mean_system_disk_write_Bps={Mean(fullPoints.Select(p => p.DiskWriteBytesPerSecond)):F2}, throttling_flags=not_collected, gpu_effective_clock=not_collected, process_samples={session.Processes.Count}");
         var contextMeaning = m.StutterCandidates == 0
             ? "Không phát hiện spike trong khoảng này; không có mẫu quanh spike là điều bình thường. Hãy dùng số mẫu cảm biến toàn phiên để nói về dữ liệu thiếu."
             : near.Length == 0 ? "ĐÃ CÓ spike nhưng KHÔNG CÓ mẫu phần cứng gần spike để đối chiếu. Không được nói không có sự kiện."

@@ -30,12 +30,12 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
     public string GpuLoad => HasSeparateAdapters ? "Tách GPU" : GpuRepresentative(p => p.Gpu) ? Percent(GpuMean) : "N/A";
     public string RamLoad => Percent(RamMean);
     public string CpuThermal => Mean(point => point.CpuTemperature, "°C");
-    public string GpuThermal => GpuReading(point => point.GpuTemperature, "°C");
+    public string GpuThermal => HasSeparateAdapters && Timeline.Any(p => p.HasGpuTemperature) ? "theo GPU" : GpuReading(point => point.GpuTemperature, "°C");
     public string CpuClock => Clock();
     private bool HasSeparateAdapters => Timeline.Any(p => p.SeparateAdapters is { Length: > 0 });
     public string GpuSource => HasSeparateAdapters ? "Nhiều GPU · số đo riêng từng thiết bị" :
         Timeline.FirstOrDefault(point => point.GpuSource is not null)?.GpuSource ?? "Chưa có nguồn";
-    private string DeviceCoverage()
+    internal string DeviceCoverage()
     {
         if (!HasSeparateAdapters) { return ""; }
         var devices = Timeline.SelectMany(p => p.SeparateAdapters ?? (p.GpuIdentityVerified &&
@@ -46,10 +46,13 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
             string Metric(Func<GamingAdapterSample, double?> read, string unit)
             {
                 var values = rows.Select(read).OfType<double>().ToArray();
-                return values.Length == 0 ? "" : $" · {values.Min():0.#}–{values.Max():0.#}{unit} ({values.Length}/{Count})";
+                if (values.Length == 0) { return ""; }
+                var min = $"{values.Min():0.#}";
+                var max = $"{values.Max():0.#}";
+                return $" · {(min == max ? min : min + "–" + max)}{unit} ({values.Length}/{Count})";
             }
             return group.First().Name + Metric(a => a.Load, "%") + Metric(a => a.Temperature, "°C") +
-                Metric(a => a.Power, " W") + Metric(a => a.ClockMhz, " MHz") + Metric(a => a.UsedGiB, " GiB");
+                Metric(a => a.Power, " W") + Metric(a => a.ClockMhz, " MHz") + Metric(a => a.UsedGiB, " GiB VRAM");
         });
         return "\nTừng thiết bị · nhỏ nhất–lớn nhất (mẫu có số đo/tổng)\n" + string.Join("\n", lines);
     }
@@ -58,13 +61,15 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
         ? $"{Mean(point => point.CpuEffectiveMhz, "MHz")} hiệu dụng"
         : $"{Mean(point => point.CpuReportedMhz, "MHz")} Windows";
     public string CpuSessionReadings => $"{CpuThermal} · {CpuPower} · {Mean(Timeline.Any(point => point.CpuEffectiveMhz.HasValue) ? point => point.CpuEffectiveMhz : point => point.CpuReportedMhz, "MHz")}";
-    public string GpuSessionReadings => HasSeparateAdapters ? "Xem từng GPU tại mốc" : Count > 0 && !GpuRepresentative(p => p.Gpu)
+    public string GpuSessionReadings => HasSeparateAdapters
+        ? $"Tải theo GPU · {Timeline.Count(p => p.HasGpuLoad)}/{Count} mốc" : Count > 0 && !GpuRepresentative(p => p.Gpu)
         ? $"Đã ghép GPU · {Timeline.Count(p => p.GpuIdentityVerified && p.Gpu.HasValue)}/{Count} mẫu"
         : $"{GpuThermal} · {GpuPower} · {GpuClock}";
     public string CpuPower => Mean(point => point.CpuPower, "W");
     public string GpuPower => GpuReading(point => point.GpuPower, "W");
     public string RamCapacity => Capacity(point => point.RamUsed, point => point.RamTotal);
-    public string VramCapacity => GpuRepresentative(p => p.VramTotal > 0 ? p.VramUsed : null)
+    public string VramCapacity => HasSeparateAdapters && Timeline.Any(p => p.SeparateAdapters?.Any(a => a.UsedGiB.HasValue) == true)
+        ? "theo GPU" : GpuRepresentative(p => p.VramTotal > 0 ? p.VramUsed : null)
         ? Capacity(point => point.VramUsed, point => point.VramTotal) : "N/A";
     private string Capacity(Func<GamingHardwarePoint, double?> used, Func<GamingHardwarePoint, double?> total)
     {
@@ -73,13 +78,15 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
     }
     public string CpuDetails => Statistics("CPU toàn hệ thống", point => point.Cpu, "%") + "\n" +
         Statistics("Nhiệt CPU", point => point.CpuTemperature, "°C") + "\n" + Statistics("Công suất CPU", point => point.CpuPower, "W");
-    public string GpuDetails => GpuSource + DeviceCoverage() + "\n" + AdapterStatistics("GPU toàn hệ thống", point => point.Gpu, "%") + "\n" +
+    public string GpuDetails => HasSeparateAdapters
+        ? GpuSource + DeviceCoverage() + "\nTải từng thiết bị tính cho toàn hệ thống."
+        : GpuSource + "\n" + AdapterStatistics("GPU toàn hệ thống", point => point.Gpu, "%") + "\n" +
         AdapterStatistics("Nhiệt GPU", point => point.GpuTemperature, "°C") + "\n" + AdapterStatistics("Công suất GPU", point => point.GpuPower, "W") +
         "\n" + (Timeline.Count > 0 && Timeline.All(p => p.GpuIdentityVerified)
             ? "Số đo cùng adapter đã xác minh; tải thiết bị không phải tải riêng của game."
             : "Chưa xác minh toàn bộ mẫu GPU cùng adapter của game; không dùng để kết luận nghẽn.");
     public string RamDetails => Statistics("RAM đã dùng", point => point.RamUsed, "GiB") + "\n" +
-        AdapterStatistics("VRAM đã dùng của GPU được chọn", point => point.VramUsed, "GiB");
+        (HasSeparateAdapters ? "VRAM" + DeviceCoverage() : AdapterStatistics("VRAM đã dùng của GPU được chọn", point => point.VramUsed, "GiB"));
     private string AdapterStatistics(string label, Func<GamingHardwarePoint, double?> select, string unit)
     {
         if (GpuRepresentative(select)) { return Statistics(label, select, unit); }
@@ -381,9 +388,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             {
                 if (!points.Any(p => p.CpuTemperature.HasValue)) { missing.Add("Thiếu nhiệt độ CPU."); }
                 if (!points.Any(p => p.CpuPower.HasValue)) { missing.Add("Thiếu công suất CPU."); }
-                if (!points.Any(p => p.Gpu.HasValue)) { missing.Add("Thiếu tải GPU."); }
-                if (!points.Any(p => p.GpuTemperature.HasValue)) { missing.Add("Thiếu nhiệt độ GPU."); }
-                if (points.Any(p => !p.GpuIdentityVerified)) { missing.Add("Có mẫu chưa xác minh cùng adapter game; không dùng số đo GPU đó để suy nguyên nhân."); }
+                if (!points.Any(p => p.HasGpuLoad)) { missing.Add("Thiếu tải GPU."); }
+                if (!points.Any(p => p.HasGpuTemperature)) { missing.Add("Thiếu nhiệt độ GPU."); }
+                if (points.Any(p => !p.GpuIdentityVerified && p.SeparateAdapters is not { Length: > 0 })) { missing.Add("Có mẫu chưa xác minh cùng adapter game; không dùng số đo GPU đó để suy nguyên nhân."); }
             }
             if (session.Processes.Count == 0) { missing.Add("Chưa có mẫu tiến trình nền."); }
             if (!(AnalysisStream.Stream.TimingTimeline ?? AnalysisStream.Stream.Timeline).Any(p => p.Timing.GpuBusy.HasValue || p.Timing.GpuWait.HasValue))

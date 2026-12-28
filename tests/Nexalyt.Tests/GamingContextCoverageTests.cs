@@ -19,6 +19,33 @@ public sealed class GamingContextCoverageTests
     }
 
     [TestMethod]
+    public void SeparateDevicesCountOncePerInstantAndKeepLocalLabelsPrivate()
+    {
+        var a = new GamingAdapterSample("privateKeyA", "privateGpuA", 21, null, null, null, null, null);
+        var b = new GamingAdapterSample("privateKeyB", "privateGpuB", 45, 64, 18, 900, 2, 8);
+        var session = Session(Enumerable.Range(0, 10).Select(i => new GamingHardwarePoint(i, 40, 50,
+            null, 45, 60, null, null) { SeparateAdapters = i == 6 ? null : i == 7 ? [a] : [a, b] }).ToArray());
+        var hw = session.Hardware;
+        StringAssert.Contains(hw.GpuSessionReadings, "9/10");
+        var sample = hw.Timeline[0];
+        Assert.IsFalse($"{sample.Load} {sample.Thermals} {sample.Power} {sample.Clocks} {sample.MemoryAndIo}".Contains("GPU N/A", StringComparison.Ordinal));
+        Assert.IsFalse(hw.Timeline[6].HasGpuLoad);
+        Assert.IsFalse(hw.Timeline[7].HasGpuTemperature);
+        StringAssert.Contains(hw.GpuDetails, "64°C (8/10)");
+        StringAssert.Contains(hw.RamDetails, "2 GiB VRAM (8/10)");
+        Assert.IsFalse(hw.GpuDetails.Contains("0/10 mẫu", StringComparison.Ordinal));
+        var text = GamingDiagnosis.Context(session, session.Streams[0], 5, 9).Text;
+        StringAssert.Contains(text, "privateGpuA · 21% (4/5)");
+        StringAssert.Contains(text, "64°C (3/5)");
+        Assert.IsFalse(text.Contains("GPU đúng adapter (0/5)", StringComparison.Ordinal));
+        var evidence = GamingDiagnosis.Evidence(session, session.Streams[0]);
+        StringAssert.Contains(evidence, "session_gpu_load_samples=9,");
+        StringAssert.Contains(evidence, "session_gpu_thermal_samples=8,");
+        StringAssert.Contains(evidence, "mean_selected_system_gpu_pct=;");
+        Assert.IsFalse(evidence.Contains("private", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void WindowFiltersEachAdapterMetricByItsOwnCoverage()
     {
         var samples = Enumerable.Range(0, 10).Select(i => new GamingHardwarePoint(i, 40, 50,

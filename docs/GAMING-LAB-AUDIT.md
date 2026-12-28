@@ -1,5 +1,48 @@
 # Gaming Lab — rà soát trước nâng cấp
 
+## 1.0.7-rc.8 · kiểm tra hai phiên game thật trên máy có hai GPU
+
+Thu bằng bản cài rc.7, Live bật, cùng game, mỗi chế độ một lượt.
+Mở lại cả hai tệp bằng mã rc.8. Tính riêng từ từng khoảng khung hình
+cho FPS, P99 và 1% Low khớp với kết quả ứng dụng. Không đủ 10.000
+khoảng để công bố 0,1% Low. Không đưa tệp game vào Git.
+
+| Chỉ số | GPU Busy/Wait bật | Tắt |
+| --- | ---: | ---: |
+| Thời lượng phiên (s) | 60,14 | 60,17 |
+| Khoảng khung hình khớp đồng hồ QPC | 3.449/3.449 | 3.426/3.426 |
+| Cặp GPU Busy/Wait | 3.449 | 0 |
+| FPS trung bình | 57,60 | 57,23 |
+| 1% Low (FPS) | 11,12 | 9,47 |
+| P99 (ms) | 46,98 | 43,58 |
+| Mốc có tải riêng cả hai GPU | 56/56 | 55/56 |
+| CPU của các tiến trình theo dõi (% toàn máy) | 0,100 | 0,227 |
+| Bộ nhớ riêng trung bình cộng gộp (MiB) | 255,9 | 274,5 |
+
+Các bộ đếm mất sự kiện, mất bộ đệm và tràn Present đều bằng 0 trong
+ảnh chụp ETW trước khi dừng. Đây là kiểm tra tính nhất quán, chưa có
+nguồn độc lập đo cùng khung trên game. GPU rời có nhiệt độ, xung,
+công suất và VRAM tại các mốc có tải. GPU tích hợp không cung cấp đủ
+các kênh đó. Tại một khung dài 232,39 ms có CPU Busy 231,8 ms, GPU
+Busy 4,15 ms và GPU Wait 0,03 ms. Kiểm tra tải cảnh khi lặp thao tác
+trước khi thử thay đổi thiết lập. Không xác định được nguyên nhân gốc
+hay nghẽn CPU chỉ từ khung này.
+
+Mỗi cửa sổ tài nguyên có 55 lần lấy mẫu, cách khoảng một giây, trong
+54,7 giây giữa lượt. Cộng thời gian CPU của UI, tiến trình hỗ trợ,
+collector, SensorHost, relay và PresentMon rồi chuẩn hóa theo 20 luồng.
+Không gồm chi phí ETW trong nhân Windows hay CPU của game. Bộ nhớ riêng
+của relay và PresentMon cộng lại trung bình 7,5 và 7,6 MiB. Cả hai
+thoát sau mỗi lượt. Khoảng 22 giây sau lượt nhẹ còn bốn tiến trình
+ứng dụng tổng cộng 267,8 MiB. Khi đóng app, cả bốn đã thoát bình thường.
+Thứ tự cố định, số phiên trong bộ nhớ và tải cảnh có thể khác nhau.
+Không xếp hạng hiệu năng hay quy chênh lệch FPS cho chế độ đo.
+
+Bản rc.8 loại dòng tổng hợp GPU đơn gây báo sai 0/56. Thống kê từng
+thiết bị trong phiên và trước, trong, sau sự kiện. Đếm độ phủ mỗi mốc
+tối đa một lần. Không cộng tải, điền số 0 vào mốc trống hay gửi tên
+thiết bị trong ngữ cảnh trợ lý. Kiểm tra nội dung cục bộ, không gọi Google.
+
 ## 1.0.7-rc.7 · đo ngoại tuyến và sửa lỗi sau rà soát
 
 ### GPU và khung hình
