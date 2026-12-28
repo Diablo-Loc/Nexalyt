@@ -8,6 +8,19 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class GamingTraceTests
 {
+    [TestMethod]
+    public void GeminiFrameReadingsRespectPrecisionAndMissingValues()
+    {
+        var frame = new GamingSpike("test", "", "") { StartSeconds = 3, DurationMilliseconds = 232.3899,
+            FrameTiming = new(231.7975, 0.5924, 4.1511, null) };
+        StringAssert.Contains(GamingDiagnosis.FrameCaption(frame), "CPU Busy 231");
+        Assert.IsTrue(GamingDiagnosis.ConflictsWithFrame(frame, "**CPU Busy** 21,80 ms và GPU Busy 4,15 ms."));
+        Assert.IsTrue(GamingDiagnosis.ConflictsWithFrame(frame, "GPU Wait: 0 ms"));
+        Assert.IsTrue(GamingDiagnosis.ConflictsWithFrame(frame, "Frametime 23.24 ms"));
+        Assert.IsFalse(GamingDiagnosis.ConflictsWithFrame(frame, "CPU Busy 231.8 ms, CPU Wait 0,59 ms, GPU Busy 4,15 ms."));
+        Assert.IsFalse(GamingDiagnosis.ConflictsWithFrame(frame, "So CPU Busy ở cùng cảnh."));
+    }
+
     private static readonly int[] AnalysisWidths = [320, 720, 1200];
     [TestMethod]
     public void LongFrameKeepsGpuTimingButDoesNotPrescribeTuningOrBlameStorage()
@@ -171,6 +184,7 @@ public sealed class GamingTraceTests
     }
 
     [STATestMethod]
+    [DoNotParallelize] // LoadComponent shares the GamingLabView BAML package part across STA threads.
     public void PanelsFollowSelectedFrameAcrossSessionChanges()
     {
         var model = new GamingLabViewModel();
@@ -299,6 +313,7 @@ public sealed class GamingTraceTests
     [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
+    [DoNotParallelize] // Serialize both layout cases with the other GamingLabView constructors.
     public void ApprovedAnalysisLayoutReflowsAndRendersSuppliedDataWithoutStartingSources(bool gpu)
     {
         Exception? error = null;
@@ -1022,6 +1037,84 @@ public sealed class GamingTraceTests
         Assert.IsTrue(events.All(e => e.Missing.Contains("Không có cảm biến", StringComparison.Ordinal)));
         StringAssert.Contains(GamingDiagnosis.Recommendations(session, stream), "Kiểm chứng:");
         Assert.AreEqual(0, GamingDiagnosis.Events(session with { Trace = session.Trace with { LimitReached = true } }, stream).Count);
+    }
+
+    private static IEnumerable<System.Windows.Media.GeometryDrawing> RenderCurves(System.Windows.FrameworkElement chart)
+    {
+        var size = new System.Windows.Size(600, 240);
+        chart.Measure(size);
+        chart.Arrange(new System.Windows.Rect(size));
+        new System.Windows.Media.Imaging.RenderTargetBitmap(600, 240, 96, 96, System.Windows.Media.PixelFormats.Pbgra32).Render(chart);
+        var pending = new Stack<System.Windows.Media.Drawing>();
+        pending.Push(System.Windows.Media.VisualTreeHelper.GetDrawing(chart)!);
+        while (pending.TryPop(out var drawing))
+        {
+            if (drawing is System.Windows.Media.DrawingGroup group)
+            { foreach (var child in group.Children) { pending.Push(child); } }
+            else if (drawing is System.Windows.Media.GeometryDrawing { Geometry: System.Windows.Media.LineGeometry } line)
+            { yield return line; }
+        }
+    }
+
+    [STATestMethod]
+    public void RawComparisonKeepsAnIsolatedPeakBetweenStrideSamples()
+    {
+        var frames = Enumerable.Range(0, 1600).Select(i => new GameFrame(i * Stopwatch.Frequency / 60, 16, false)).ToArray();
+        var current = new GameFrameSeries("game", 1, 1, frames, 0, 0, 0, 0);
+        var other = frames.ToArray();
+        other[801] = new(other[801].Qpc, 425, false);
+        var chart = new GamingFrameChart
+        {
+            Series = current, CaptureStart = 0, ReferenceCaptureStart = 0, ReferenceSeries = current with { Frames = other },
+        };
+        Assert.IsTrue(RenderCurves(chart).Any(d => d.Pen?.Brush is System.Windows.Media.SolidColorBrush brush &&
+            brush.Color == System.Windows.Media.Color.FromRgb(0xAB, 0x82, 0xFF) &&
+            d.Geometry is System.Windows.Media.LineGeometry line && Math.Abs(line.StartPoint.Y - line.EndPoint.Y) > 150));
+    }
+
+    [STATestMethod]
+    public void DiagnosticChartSeparatesGpuChannelsAcrossReorderedSamplesAndMissingReadings()
+    {
+        var a = new GamingAdapterSample("a", "Same name", 15, 40, 15, 600, 2, 8);
+        var b = new GamingAdapterSample("b", "Same name", 70, 70, 130, 1900, 6, 8);
+        var first = new GamingHardwarePoint(0, null, null, null, null, null, null, null) { SeparateAdapters = [a, b] };
+        foreach (var channel in new[] { "Load", "Thermal", "Clock", "Power", "Memory" })
+        {
+            var chart = new GamingDiagnosticChart
+            {
+                Channel = channel, EndSeconds = 3,
+                Points = [first, first with { Seconds = 1, SeparateAdapters = [b, a] },
+                    first with { Seconds = 2, SeparateAdapters = [b] }, first with { Seconds = 3 }],
+            };
+            var curves = RenderCurves(chart).Where(c => c.Pen?.DashStyle.Dashes.Count > 0).ToArray();
+            Assert.AreEqual(4, curves.Length, channel);
+            Assert.AreEqual(2, curves.Select(c => ((System.Windows.Media.SolidColorBrush)c.Pen!.Brush).Color).Distinct().Count(), channel);
+            Assert.IsTrue(curves.All(c => c.Geometry is System.Windows.Media.LineGeometry line && line.StartPoint.Y == line.EndPoint.Y), channel);
+            if (channel != "Load")
+            {
+                Assert.IsTrue(curves.Any(c => c.Geometry is System.Windows.Media.LineGeometry line && line.StartPoint.Y == 146), channel);
+            }
+        }
+    }
+
+    [STATestMethod]
+    public void DualGpuReferenceHasIndependentDashedLoadAndThermalCurves()
+    {
+        static GamingHardwarePoint Point(string key, double at) => new(at, 40, 50, null, 65, 15, null, null)
+        {
+            SeparateAdapters = [new(key + "1", "A", 20, null, null, null, null, null), new(key + "2", "B", 55, 70, 30, 900, 2, 8)],
+        };
+        foreach (var channel in new[] { GamingSensorChannel.Gpu, GamingSensorChannel.Temperature })
+        {
+            var trend = new GamingSensorTrend
+            {
+                Channel = channel, Points = [Point("current", 0), Point("current", 1)],
+                ReferencePoints = [Point("other", 5), Point("other", 6)],
+            };
+            var curves = RenderCurves(trend).ToArray();
+            Assert.AreEqual(4, curves.Length);
+            Assert.AreEqual(2, curves.Count(line => line.Pen?.DashStyle.Dashes.Count > 0));
+        }
     }
 
     [TestMethod]

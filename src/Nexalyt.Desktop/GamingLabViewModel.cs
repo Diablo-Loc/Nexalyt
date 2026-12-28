@@ -187,17 +187,29 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private long? _captureStarted;
     public bool CanSaveSession => CanOperate && Session is not null;
     public string SessionStorage => Session is { SavedPath: { } path } session && HasSavedCopy(session) ? "Đã lưu · " + Path.GetFileName(path) : "Lưu tạm trong RAM · mất khi đóng Nexalyt";
-    public string GameGpuDetails { get; private set; } = "Chưa có mẫu ánh xạ GPU của game.";
+    private string? _liveGpuDetails;
+    private IEnumerable<GamingHardwarePoint> GpuPoints => IsCapturing
+        ? _hardwareSamples.Count == 0 ? [] : [_hardwareSamples[^1].Point]
+        : AnalysisSession?.Hardware.Timeline ?? [];
+    private string[] GameGpuNames => GpuPoints.Select(p => p.GameGpuName).OfType<string>()
+        .Distinct(StringComparer.Ordinal).Take(8).ToArray();
+    public string GameGpuDetails => IsCapturing ? _liveGpuDetails ?? "Đang chờ mẫu GPU."
+        : AnalysisSession?.Hardware.GpuDetails ?? "Chọn phiên để xem GPU.";
     public string GameGpuLabel
     {
         get
         {
-            var points = IsCapturing ? _hardwareSamples.Select(s => s.Point) : AnalysisSession?.Hardware.Timeline ?? [];
-            var names = points.Select(p => p.GameGpuName).OfType<string>().Distinct(StringComparer.Ordinal).Take(8).ToArray();
-            return names.Length == 0 ? "Chưa có ánh xạ hoạt động GPU" : string.Join(" / ", names);
+            if (GpuPoints.Any(p => p.SeparateAdapters is { Length: > 1 })) { return "Nhiều GPU"; }
+            return GameGpuNames switch
+            {
+                [] => "Chưa có ánh xạ hoạt động GPU",
+                [var name] => name,
+                _ => "Nhiều GPU",
+            };
         }
     }
-    public string ComparisonCaption => Comparison is null ? "Chưa chọn phiên đối chiếu" : "so với phiên đối chiếu";
+    public string ComparisonCaption => !HasComparison ? "Chưa chọn phiên đối chiếu" : !SameGameStreams
+        ? "Không thể đối chiếu" : MixedGpuModes ? "Chỉ tham khảo" : "so với phiên đối chiếu";
     public string CaptureTime => IsCapturing && CaptureDuration == 0 && _captureStarted is { } manual ? $"Đang thu {Stopwatch.GetElapsedTime(manual):hh\\:mm\\:ss} · dừng thủ công" : IsCapturing ? _captureStarted is { } started
         ? $"Đang thu {Stopwatch.GetElapsedTime(started):hh\\:mm\\:ss} / {TimeSpan.FromSeconds(CaptureDuration):hh\\:mm\\:ss}" : "Đang chuẩn bị…"
         : Session is { DurationSeconds: > 0 } session ? $"Đã thu {TimeSpan.FromSeconds(session.DurationSeconds):hh\\:mm\\:ss}" : "Chưa bắt đầu";
@@ -449,7 +461,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         : spikes.Count == 0 ? (AnalysisStream?.Metrics?.StutterCandidates > 0 ? "Có đột biến · thiếu mốc chi tiết" : AnalysisStream is { } active && GamingDiagnosis.Patterns(active.Stream).Count > 0 ? "Không spike rời · có đoạn nhịp hình ảnh bất thường" : "Không có đột biến vượt ngưỡng") : $"Hiện {Math.Min(4, spikes.Count)} mốc lớn nhất · so với nhịp gần đó";
     public IReadOnlyList<GamingSpike> FeaturedSpikes => Spikes.Take(4).ToArray();
     private GamingProcessPoint? LatestProcessSample => AnalysisSession?.Processes is { Count: > 0 } samples ? samples[^1] : null;
-    public IReadOnlyList<ProcessResourceRow> FeaturedProcesses => LatestProcessSample?.Rows.Take(5).ToArray() ?? [];
+    public IReadOnlyList<ProcessResourceRow> FeaturedProcesses => LatestProcessSample?.BackgroundRows.Take(5).ToArray() ?? [];
     public string ProcessSampleLabel => LatestProcessSample is { } sample
         ? $"Mẫu cuối · {sample.Seconds:0.0} s · RAM cư trú" : "Chưa có mẫu tiến trình cùng phiên";
     public string FrameCoverage => AnalysisStream?.Metrics is { } metrics
@@ -458,7 +470,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         : session.Trace.HasKnownLoss || session.Trace.LimitReached || metrics.Intervals < 31 ? "Hạn chế"
         : session.Trace.EventsLost is null || session.Trace.BuffersLost is null || session.Trace.OverflowedPresents is null
             ? "Chưa đủ dữ liệu về mất sự kiện" : "Frame không báo mất · cảm biến xem riêng";
-    private bool ComparableStreams => Session?.Trace.GpuTrackingRequested == Comparison?.Trace.GpuTrackingRequested && SameGameStreams;
+    private bool MixedGpuModes => Session is { } current && Comparison is { } other &&
+        current.Trace.GpuTrackingRequested != other.Trace.GpuTrackingRequested;
+    private bool ComparableStreams => SameGameStreams && !MixedGpuModes;
     private bool SameGameStreams => !ReferenceEquals(Session, Comparison) && AnalysisStream is { Metrics: not null } current &&
         ComparisonAnalysisStream is { Metrics: not null } previous &&
         string.Equals(current.Stream.Application, previous.Stream.Application, StringComparison.OrdinalIgnoreCase) &&
@@ -475,28 +489,36 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             var current = AnalysisStream;
             var previous = ComparisonAnalysisStream;
-            var comparable = ComparableStreams;
+            // Numerical differences remain descriptive. Never rank or overlay different tracking modes.
+            var comparable = SameGameStreams;
+            var perMinute = comparable && UnequalDurations(current!.Metrics!, previous!.Metrics!);
             var approximate = current?.Metrics?.PercentilesAreApproximate == true || previous?.Metrics?.PercentilesAreApproximate == true;
             return
             [
-                Compare("FPS trung bình", current?.Metrics?.AverageFps, previous?.Metrics?.AverageFps, "FPS", true, comparable),
-                Compare("1% Low", current?.Metrics?.OnePercentLow, previous?.Metrics?.OnePercentLow, "FPS", true, comparable, approximate),
-                Compare("P99 Frametime", current?.Metrics is { HasPercentiles: true } stats ? stats.P99Milliseconds : null, previous?.Metrics is { HasPercentiles: true } priorStats ? priorStats.P99Milliseconds : null, "ms", false, comparable, approximate),
-                Compare("Stutter", StutterCount(current), StutterCount(previous), "lần", false, comparable),
+                Compare("FPS trung bình", current?.Metrics?.AverageFps, previous?.Metrics?.AverageFps, "FPS", comparable),
+                Compare("1% Low", current?.Metrics?.OnePercentLow, previous?.Metrics?.OnePercentLow, "FPS", comparable, approximate),
+                Compare("P99 Frametime", current?.Metrics is { HasPercentiles: true } stats ? stats.P99Milliseconds : null, previous?.Metrics is { HasPercentiles: true } priorStats ? priorStats.P99Milliseconds : null, "ms", comparable, approximate),
+                Compare("Stutter", Stutters(current, perMinute), Stutters(previous, perMinute), perMinute ? "lần/phút" : "lần", comparable),
                 .. (current?.PointOneLow is not null && previous?.PointOneLow is not null
-                    ? new[] { Compare("0,1% Low", current.PointOneLow, previous.PointOneLow, "FPS", true, comparable) }
+                    ? new[] { Compare("0,1% Low", current.PointOneLow, previous.PointOneLow, "FPS", comparable) }
                     : Array.Empty<GamingComparisonRow>()),
             ];
         }
     }
 
-    private static double? StutterCount(GamingStreamView? stream) =>
-        stream is { UnlocatedLoss: false, Metrics: { Intervals: >= 31 } metrics } ? metrics.StutterCandidates : null;
+    private static bool UnequalDurations(GameFrameMetrics left, GameFrameMetrics right) =>
+        Math.Max(left.DurationSeconds, right.DurationSeconds) > 1.1 * Math.Min(left.DurationSeconds, right.DurationSeconds);
 
-    private static GamingComparisonRow Compare(string label, double? current, double? previous, string unit, bool higherIsBetter, bool comparable, bool approximate = false)
+    private static double? Stutters(GamingStreamView? stream, bool perMinute)
+    {
+        if (stream is not { UnlocatedLoss: false, Metrics: { Intervals: >= 31, DurationSeconds: > 0 } metrics }) { return null; }
+        return perMinute ? metrics.StutterCandidates * 60d / metrics.DurationSeconds : metrics.StutterCandidates;
+    }
+
+    private GamingComparisonRow Compare(string label, double? current, double? previous, string unit, bool comparable, bool approximate = false)
     {
         var change = comparable ? current - previous : null;
-        var percent = previous is > 0 && change is { } value ? $" ({value / previous.Value:+0.0%;-0.0%;0%})" : "";
+        var percent = !MixedGpuModes && previous is > 0 && change is { } value ? $" ({value / previous.Value:+0.0%;-0.0%;0%})" : "";
         var prefix = approximate ? "≈ " : "";
         return new(label, current is { } left ? $"{prefix}{left:0.##} {unit}" : "N/A",
             previous is { } right ? $"{prefix}{right:0.##} {unit}" : "N/A",
@@ -583,7 +605,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             if (ReferenceEquals(_comparison, value) || value is not null && ReferenceEquals(Session, value)) { return; }
             _comparison = value;
             ClearComparisonRange();
-            Notify(); Notify(nameof(ComparisonCaption));
+            Notify();
             OtherStream = ChooseStream(value, Stream?.Stream.Application);
             Notify(nameof(HasComparison));
             Notify(nameof(ComparisonButtonLabel));
@@ -611,13 +633,16 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             if (!HasComparison) { return "Chọn phiên đối chiếu."; }
             if (!SameGameStreams) { return "Chọn hai phiên cùng game có dữ liệu liên tục."; }
-            if (Session!.Trace.GpuTrackingRequested != Comparison!.Trace.GpuTrackingRequested)
-            { return "Khác chế độ GPU Busy / Wait. Đo lại cùng chế độ để so hiệu năng."; }
+            if (MixedGpuModes)
+            {
+                var modes = Session!.Trace.GpuTrackingRequested ? "bật / tắt" : "tắt / bật";
+                return $"Khác chế độ GPU Busy/Wait ({modes}) · chỉ tham khảo";
+            }
             if (!LossKnown(Session!) || !LossKnown(Comparison!)) { return "Thiếu bộ đếm mất dữ liệu; chỉ xem chênh lệch."; }
             if (!ComparisonConditionsConfirmed) { return "Chưa xác nhận cùng cảnh và điều kiện đo."; }
             var left = AnalysisStream!.Metrics!; var right = ComparisonAnalysisStream!.Metrics!;
             if (left.Intervals < 1000 || right.Intervals < 1000) { return "Mẫu ít; chưa đủ đánh giá phần đuôi frametime."; }
-            if (Math.Max(left.DurationSeconds, right.DurationSeconds) > 1.1 * Math.Min(left.DurationSeconds, right.DurationSeconds))
+            if (UnequalDurations(left, right))
             { return "Thời lượng hợp lệ lệch trên 10%; chọn hai đoạn tương đương."; }
             return "Cặp đo có thể đối chiếu; chưa chứng minh cải thiện lặp lại được.";
         }
@@ -632,10 +657,13 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             var scope = $"Đang xem {AnalysisLabel} ({left.Intervals:N0} khoảng) · đối chiếu {ComparisonRangeLabel} ({right.Intervals:N0} khoảng). ";
             if (!string.Equals(AnalysisStream.Stream.Application, ComparisonAnalysisStream.Stream.Application, StringComparison.OrdinalIgnoreCase))
             { return scope + "Khác ứng dụng; không đánh giá cải thiện."; }
-            if (Session!.Trace.GpuTrackingRequested != Comparison!.Trace.GpuTrackingRequested)
-            { return scope + ComparisonAssessment; }
             if (Session!.Trace.HasKnownLoss || Comparison!.Trace.HasKnownLoss || Session.Trace.LimitReached || Comparison.Trace.LimitReached)
             { return scope + "Có phiên thiếu dữ liệu; không đánh giá cải thiện." + ((left.PercentilesAreApproximate || right.PercentilesAreApproximate) ? " Phân vị xấp xỉ." : ""); }
+            if (!SameGameStreams) { return scope + ComparisonAssessment; }
+            if (MixedGpuModes)
+            {
+                return scope + ComparisonAssessment + ". Chênh lệch = đang xem trừ đối chiếu. Đo lại cùng chế độ và cùng cảnh để ghép đồ thị và đánh giá thay đổi.";
+            }
             var approximate = left.PercentilesAreApproximate || right.PercentilesAreApproximate ? " Phân vị/1% Low xấp xỉ." : "";
             var quantiles = left.HasPercentiles && right.HasPercentiles ? $" P99 chênh {left.P99Milliseconds - right.P99Milliseconds:+0.##;-0.##;0} ms." : " Không có phân vị trong ít nhất một khoảng; không suy P99/1% Low.";
             return scope + ComparisonAssessment + $" FPS chênh {left.AverageFps - right.AverageFps:+0.##;-0.##;0}." + quantiles + approximate +
@@ -823,10 +851,11 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         _stopEvent = null;
         _hardwareStride = _intelStride = _processStride = 1;
         _lastProcessSample = 0;
-        Notify(nameof(GameGpuLabel));
+        _liveGpuDetails = null;
         _captureStarted = null;
         var duration = CaptureDuration;
         _captureStop = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Notify(nameof(GameGpuLabel));
         var signal = _captureStop.Task;
         Notify(nameof(CanStop));
         (long Qpc, DateTimeOffset Utc, double Error)? clock = null;
@@ -908,13 +937,12 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         var processAlias = counters is not null && Target is { } target
             ? Nexalyt.Contracts.PerformanceCounterReading.ProcessGpuAlias(counters.SessionId, target.ProcessId, target.StartTicks) : null;
         var processRow = counters?.Readings.FirstOrDefault(r => r.Kind == Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu && r.Alias == processAlias);
-        GameGpuDetails = point.GameGpuName ?? (counters is null ? "Chưa có mẫu bộ đếm GPU." :
+        _liveGpuDetails = point.GameGpuName ?? (counters is null ? "Chưa có mẫu bộ đếm GPU." :
             counters.SessionId != frame.Observations[0].SessionId || counters.Sequence != frame.Observations[0].Sequence ? "Mẫu GPU chưa đồng bộ với cảm biến." :
             processRow is null ? "Chưa có bộ đếm GPU khớp định danh tiến trình đã chọn." :
             processRow.Measurement.Value is not > 0 ? "Chưa có hoạt động GPU hợp lệ của tiến trình đã chọn." :
             processRow.ProcessAdapterAliases is null ? "Bộ đếm tiến trình có tải nhưng chưa xác định duy nhất adapter render." :
             "Đã ánh xạ bộ đếm tới " + string.Join(", ", processRow.ProcessAdapterAliases!) + "; chưa có tên adapter DXCore hợp lệ.");
-        Notify(nameof(GameGpuDetails));
         _lastHardwareSample = frame.CaptureCompleted;
         _hardwareSamples.Add((frame.CaptureStarted, frame.CaptureCompleted, point, point.GpuAdapterKey, false));
         Notify(nameof(GameGpuLabel));
@@ -1179,6 +1207,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private void Notify([CallerMemberName] string? property = null)
     {
         PropertyChanged?.Invoke(this, new(property));
+        if (property == nameof(GameGpuLabel)) { PropertyChanged?.Invoke(this, new(nameof(GameGpuDetails))); }
+        if (property == nameof(ComparisonRows)) { PropertyChanged?.Invoke(this, new(nameof(ComparisonCaption))); }
         if (property == nameof(Diagnosis))
         {
             foreach (var derived in new[] { nameof(DiagnosticTitle), nameof(DiagnosticConfidence), nameof(DiagnosticMissing), nameof(DiagnosticNextSteps), nameof(DiagnosticFirstStep), nameof(DiagnosticEmptyExplanation), nameof(DiagnosticSpikeStatus) })

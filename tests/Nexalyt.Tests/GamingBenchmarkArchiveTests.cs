@@ -36,6 +36,10 @@ public sealed class GamingBenchmarkArchiveTests
         Assert.ThrowsExactly<InvalidDataException>(() => (file with { CaptureStart = -1 }).Validate());
         Assert.IsNull(sample.Gpu);
         StringAssert.Contains(loaded.Hardware.GpuDetails, "RTX");
+        var view = new GamingLabViewModel { Session = loaded };
+        Assert.AreEqual("Nhiều GPU", view.GameGpuLabel);
+        StringAssert.Contains(view.GameGpuDetails, "RTX");
+        StringAssert.Contains(view.GameGpuDetails, "Intel");
         StringAssert.Contains(sample.AdapterBreakdown, "72°C");
         foreach (var bad in new[] { point with { Gpu = 90 }, point with { SeparateAdapters = [intel, intel] },
             point with { SeparateAdapters = [gpu with { Load = 101 }] } })
@@ -251,6 +255,13 @@ public sealed class GamingBenchmarkArchiveTests
         StringAssert.Contains(mixed.ComparisonAssessment, "Khác chế độ GPU");
         Assert.IsNull(mixed.ChartReference);
         Assert.IsNull(mixed.ResourceComparison);
+        StringAssert.Contains(mixed.ComparisonAssessment, "tắt / bật");
+        StringAssert.Contains(mixed.ComparisonCaption, "tham khảo");
+        Assert.IsTrue(mixed.ComparisonRows.All(row => row.Direction == 0 && row.Delta != "—"));
+        var missing = stream with { UnlocatedLoss = true };
+        mixed.Comparison = reference with { Streams = [missing] };
+        Assert.IsTrue(mixed.ComparisonRows.All(row => row.Delta == "—"));
+        Assert.IsFalse(mixed.ComparisonSummary.Contains("FPS chênh", StringComparison.Ordinal));
         var model = new GamingLabViewModel { Session = session, Comparison = reference };
         Assert.IsNull(model.SetComparisonScopes(5, 25, 10, 30));
         Assert.AreEqual(5d, model.AnalysisStream!.Stream.AnalysisStartSeconds);
@@ -272,9 +283,11 @@ public sealed class GamingBenchmarkArchiveTests
         Assert.IsFalse(model.ComparisonConditionsConfirmed);
         model.ComparisonConditionsConfirmed = true;
         StringAssert.Contains(model.ComparisonAssessment, "Thời lượng");
+        StringAssert.Contains(model.ComparisonRows[3].Delta, "lần/phút");
         model.ClearAnalysisRange(); Assert.AreSame(stream, model.AnalysisStream);
         Assert.AreEqual(10d, model.ComparisonAnalysisStream.Stream.AnalysisStartSeconds);
         model.ClearComparisonRange(); Assert.AreSame(stream, model.ComparisonAnalysisStream);
+        Assert.AreEqual("0 lần", model.ComparisonRows[3].Delta);
         model.Comparison = reference with { Trace = trace with { OverflowedPresents = null } };
         StringAssert.Contains(model.ComparisonAssessment, "Thiếu bộ đếm");
         model.Comparison = reference with { Trace = trace with { EventsLost = 2 } };

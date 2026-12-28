@@ -186,8 +186,11 @@ public sealed partial class MainViewModel
         IReadOnlyDictionary<int, ProcessCpuSample>? previous, ProcessSnapshot snapshot, int logicalProcessors,
         GamingTarget? target, PerformanceCounterSnapshot? counters)
     {
-        var rows = all.OrderByDescending(r => r.CpuPercent).Take(12)
-            .Concat(all.OrderByDescending(r => r.WorkingSetBytes).Take(MaximumProcessRows))
+        // The group can include the game and cannot be split reliably into other
+        // PIDs. Keep only the exact target below and rank the remaining groups.
+        var groups = target is null ? all : all.Where(r => !string.Equals(r.Name, target.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var rows = groups.OrderByDescending(r => r.CpuPercent).Take(12)
+            .Concat(groups.OrderByDescending(r => r.WorkingSetBytes).Take(MaximumProcessRows))
             .DistinctBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
         if (target is not null)
         {

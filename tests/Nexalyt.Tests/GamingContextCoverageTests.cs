@@ -73,6 +73,45 @@ public sealed class GamingContextCoverageTests
     }
 
     [TestMethod]
+    public void GamingCaptureRanksOnlyGroupsOutsideTheExactTarget()
+    {
+        var target = new GamingTarget("Game", 400, 9);
+        var current = new MainViewModel.ProcessSnapshot(2 * Stopwatch.Frequency, 3 * Stopwatch.Frequency, [],
+            new() { [400] = new("Game", 9, 3 * Stopwatch.Frequency, TimeSpan.TicksPerSecond) }, [400], 2, 2, 2, 0, false, 1024);
+        ProcessResourceRow[] rows = [new("GAME", 2, 2048, 40, 2), new("GameHelper", 1, 123, 8, 1)];
+        var captured = MainViewModel.BuildProcessEvidence(rows, null, current, 8, target, null);
+        Assert.HasCount(2, captured);
+        Assert.IsTrue(captured[0].IsGameTarget);
+        Assert.AreEqual(1024L, captured[0].WorkingSetBytes);
+        Assert.AreEqual("GameHelper", captured[1].Name);
+        Assert.HasCount(2, MainViewModel.BuildProcessEvidence(rows, null, current, 8, null, null));
+    }
+
+    [TestMethod]
+    public void LegacyGameGroupIsNotBackgroundActivityOrASecondObservation()
+    {
+        var samples = Enumerable.Range(0, 10).Select(i => new GamingHardwarePoint(i, 40, 50, null, null, null, null, null)).ToArray();
+        var processes = Enumerable.Range(1, 9).Select(i =>
+        {
+            var game = new ProcessResourceRow("game", 1, 123, i >= 5 ? 30 : 1, 1)
+            {
+                IsGameTarget = true,
+                CpuWindowStartQpc = (i - 1) * Stopwatch.Frequency,
+                CpuWindowEndQpc = i * Stopwatch.Frequency
+            };
+            return new GamingProcessPoint(i, [game, game with { Name = "GAME", IsGameTarget = false },
+                game with { Name = "helper", IsGameTarget = false }]);
+        }).ToArray();
+        var session = Session(samples) with { Processes = processes };
+        Assert.HasCount(3, processes[0].Rows);
+        Assert.HasCount(2, processes[0].EvidenceRows.ToArray());
+        Assert.AreEqual("helper", processes[0].BackgroundRows.Single().Name);
+        var text = GamingDiagnosis.Context(session, session.Streams[0], 5, 9).Text;
+        StringAssert.Contains(text, "helper");
+        Assert.IsFalse(text.Contains("GAME", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void RepeatedProcessObservationCannotLookLikeIndependentWindows()
     {
         var samples = Enumerable.Range(0, 10).Select(i => new GamingHardwarePoint(i, 40, 50, null, null, null, null, null)).ToArray();

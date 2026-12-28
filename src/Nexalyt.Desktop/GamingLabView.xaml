@@ -58,6 +58,13 @@
       <Setter Property="BorderBrush" Value="#FF30476A" /><Setter Property="BorderThickness" Value="1" />
       <Setter Property="FontSize" Value="12" /><Setter Property="Padding" Value="7,2" /><Setter Property="MinHeight" Value="24" /><Setter Property="Margin" Value="3,0,0,0" />
     </Style>
+    <Style x:Key="LabReference" TargetType="TextBlock" BasedOn="{StaticResource LabMuted}">
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding ResourceComparison}" Value="{x:Null}">
+          <Setter Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+      </Style.Triggers>
+    </Style>
     <Style x:Key="LabDelta" TargetType="TextBlock" BasedOn="{StaticResource LabCaption}">
       <Setter Property="Foreground" Value="#FFA9B9D1" />
       <Style.Triggers>
@@ -366,7 +373,7 @@
                 <StackPanel Grid.Column="9" Margin="13,0,0,0" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" ToolTip="Ánh xạ PID và thời điểm tạo tiến trình → LUID bộ đếm GPU → adapter DXCore. Không suy đoán từ tên hoặc tải bằng 0.">
                     <Path Data="{StaticResource LabIconChip}" Stroke="#FF74C9F4" StrokeThickness="1.5" Width="15" Height="15" Stretch="Uniform" Margin="0,0,6,0" />
-                    <TextBlock Text="GPU của game" Style="{StaticResource LabHeading}" />
+                    <TextBlock Text="GPU hoạt động" ToolTip="{Binding GameGpuDetails}" Style="{StaticResource LabHeading}" />
                     <TextBlock Text="{Binding GameGpuLabel, StringFormat= · {0}}" ToolTip="{Binding GameGpuDetails}" TextTrimming="CharacterEllipsis" MaxWidth="260" Style="{StaticResource LabMuted}" VerticalAlignment="Center" />
                   </StackPanel>
                   <TextBlock Text="{Binding CaptureTime}" Style="{StaticResource LabCaption}" Margin="0,3,0,0" />
@@ -487,7 +494,7 @@
                       <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal"><Path Width="15" Height="15" Data="{StaticResource LabIconChip}" Stroke="#FF39ACFF" StrokeThickness="1.5" Stretch="Uniform" Margin="0,0,7,0" /><TextBlock Text="CPU" Style="{StaticResource LabHeading}" /></StackPanel>
                       <StackPanel Grid.Row="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding AnalysisSession.Hardware.CpuLoad, FallbackValue='N/A'}" Foreground="#FF39ACFF" FontSize="20" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding ResourceComparison.CpuLoad, StringFormat={}So sánh {0}, FallbackValue='', TargetNullValue=''}" Style="{StaticResource LabMuted}" />
+                        <TextBlock Text="{Binding ResourceComparison.CpuLoad, StringFormat={}So sánh {0}, FallbackValue='', TargetNullValue=''}" Style="{StaticResource LabReference}" />
                       </StackPanel>
                       <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="9,2,0,2" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" StartSeconds="{Binding AnalysisPlotStart}" EndSeconds="{Binding AnalysisPlotEnd}" ReferenceStartSeconds="{Binding ComparisonPlotStart}" ReferenceEndSeconds="{Binding ComparisonPlotEnd}" Channel="Cpu" Line="#FF39ACFF" ToolTipService.InitialShowDelay="0" />
                       <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding AnalysisSession.Hardware.CpuSessionReadings, FallbackValue='N/A'}" Style="{StaticResource LabMuted}" TextTrimming="CharacterEllipsis" />
@@ -500,7 +507,7 @@
                       <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal"><Path Width="15" Height="15" Data="{StaticResource LabIconScreen}" Stroke="#FFB873FF" StrokeThickness="1.5" Stretch="Uniform" Margin="0,0,7,0" /><TextBlock Text="GPU" Style="{StaticResource LabHeading}" /></StackPanel>
                       <StackPanel Grid.Row="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding AnalysisSession.Hardware.GpuLoad, FallbackValue='N/A'}" Foreground="#FFB873FF" FontSize="20" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding ResourceComparison.GpuLoad, StringFormat={}So sánh {0}, FallbackValue='', TargetNullValue=''}" Style="{StaticResource LabMuted}" />
+                        <TextBlock Text="{Binding ResourceComparison.GpuLoad, StringFormat={}So sánh {0}, FallbackValue='', TargetNullValue=''}" Style="{StaticResource LabReference}" />
                       </StackPanel>
                       <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="9,2,0,2" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" StartSeconds="{Binding AnalysisPlotStart}" EndSeconds="{Binding AnalysisPlotEnd}" ReferenceStartSeconds="{Binding ComparisonPlotStart}" ReferenceEndSeconds="{Binding ComparisonPlotEnd}" Channel="Gpu" Line="#FFB873FF" ToolTipService.InitialShowDelay="0" />
                       <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding AnalysisSession.Hardware.GpuSessionReadings, FallbackValue='N/A'}" Style="{StaticResource LabMuted}" TextTrimming="CharacterEllipsis" />
@@ -513,7 +520,7 @@
                       <StackPanel Grid.ColumnSpan="2" Orientation="Horizontal"><Path Width="15" Height="15" Data="{StaticResource LabIconDisk}" Stroke="#FF69DE65" StrokeThickness="1.5" Stretch="Uniform" Margin="0,0,7,0" /><TextBlock Text="RAM / VRAM" Style="{StaticResource LabHeading}" /></StackPanel>
                       <StackPanel Grid.Row="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding AnalysisSession.Hardware.RamCapacity, FallbackValue='N/A'}" Foreground="#FF69DE65" FontSize="20" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding ResourceComparison.RamCapacity, StringFormat={}So sánh {0}, FallbackValue='', TargetNullValue=''}" Style="{StaticResource LabMuted}" />
+                        <TextBlock Text="{Binding ResourceComparison.RamCapacity, StringFormat={}So sánh {0}, FallbackValue='', TargetNullValue=''}" Style="{StaticResource LabReference}" />
                       </StackPanel>
                       <local:GamingSensorTrend Grid.Row="1" Grid.Column="1" Margin="9,2,0,2" Points="{Binding AnalysisSession.Hardware.Timeline}" ReferencePoints="{Binding ResourceComparison.Timeline}" StartSeconds="{Binding AnalysisPlotStart}" EndSeconds="{Binding AnalysisPlotEnd}" ReferenceStartSeconds="{Binding ComparisonPlotStart}" ReferenceEndSeconds="{Binding ComparisonPlotEnd}" Channel="Ram" Line="#FF69DE65" ToolTipService.InitialShowDelay="0" />
                       <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding AnalysisSession.Hardware.VramCapacity, StringFormat={}VRAM {0}, FallbackValue='N/A'}" Style="{StaticResource LabMuted}" TextTrimming="CharacterEllipsis" />
@@ -544,7 +551,7 @@
                   </Border>
                   <ItemsControl ItemsSource="{Binding FeaturedProcesses}" AlternationCount="5">
                     <ItemsControl.ItemTemplate><DataTemplate>
-                      <Border BorderBrush="#FF213551" BorderThickness="0,0,0,1" Padding="8,0" Height="24">
+                      <Border BorderBrush="#FF213551" BorderThickness="0,0,0,1" Padding="8,0" Height="22">
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="35" /><ColumnDefinition Width="2*" /><ColumnDefinition Width=".70*" /><ColumnDefinition Width=".80*" /><ColumnDefinition Width="1.95*" /></Grid.ColumnDefinitions>
                           <Path Data="{StaticResource LabIconScreen}" Stroke="#FF8DABDE" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Left" />
                           <TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" Text="{Binding DisplayName}" Style="{StaticResource LabCaption}" />
@@ -555,7 +562,7 @@
                       </Border>
                     </DataTemplate></ItemsControl.ItemTemplate>
                   </ItemsControl>
-                  <TextBlock Margin="8,7,0,0" Text="{Binding ProcessSampleLabel, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabMuted}" />
+                  <TextBlock Margin="8,3,0,0" Text="{Binding ProcessSampleLabel, TargetNullValue='N/A', FallbackValue='N/A'}" Style="{StaticResource LabMuted}" />
                 </StackPanel>
               </Border>
               <Border Grid.Column="2" Style="{StaticResource LabPanel}" Padding="10,7">
@@ -681,7 +688,7 @@
               <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" /><RowDefinition Height="96" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <DockPanel Margin="0,0,0,12"><Button DockPanel.Dock="Right" Content="Hội thoại mới" Click="NewGeminiConversation" Style="{StaticResource LabCompact}" Margin="0" FontSize="12" Padding="10,7" ToolTip="Bắt đầu lại hội thoại của khoảng phân tích này; không xóa phiên benchmark." /><StackPanel Orientation="Horizontal"><Path Width="21" Height="21" Data="{StaticResource LabIconSpark}" Stroke="#FFBB9DFF" StrokeThickness="1.5" Stretch="Uniform" Margin="0,0,8,0" /><StackPanel><TextBlock Text="Trợ lý phân tích" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="Gemini · tùy chọn" Style="{StaticResource LabMuted}" Margin="0,3,0,0" /></StackPanel></StackPanel></DockPanel>
                 <DockPanel Grid.Row="1" Margin="0,0,0,10"><TextBlock DockPanel.Dock="Right" Text="Local luôn hoạt động" Foreground="#FF819CBB" FontSize="11" VerticalAlignment="Center" /><Button x:Name="GeminiConnection" Click="OpenGeminiSettings" Style="{StaticResource LabCompact}" Padding="8,5" Margin="0" FontSize="12" Content="○ Kết nối trong Settings" HorizontalAlignment="Left" Background="#FF14283B" BorderBrush="#FF2B415C" ToolTip="API key được quản lý trong Settings; benchmark chỉ gửi khi bạn bấm Gửi." /></DockPanel>
-                <TextBlock Grid.Row="2" Text="Khi gửi, Google nhận số đo, câu hỏi và hội thoại gần nhất; có thể tính phí API." FontSize="11" LineHeight="16" Foreground="#FF899FBE" TextWrapping="Wrap" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="2" Text="Khi gửi, Google nhận số đo phiên đang xem, câu hỏi và hội thoại gần nhất. Có thể tính phí API." FontSize="11" LineHeight="16" Foreground="#FF899FBE" TextWrapping="Wrap" Margin="0,0,0,10" />
                 <WrapPanel Grid.Row="3" Margin="-3,0,0,7"><Button Content="Giải thích kết quả" Tag="Ưu tiên mốc đang chọn. Nói ngắn gọn điều gì đã xảy ra, dẫn hai số đo liên quan và phân biệt giả thuyết với điều đã đo." Click="UseGeminiSuggestion" Style="{StaticResource LabChoice}" FontSize="11" MinHeight="27" /><Button Content="Vì sao game giật?" Tag="Đối chiếu khung chậm với thời gian CPU, GPU và số đo xung quanh. Xếp giả thuyết theo bằng chứng, không quy lỗi phần cứng từ một mốc." Click="UseGeminiSuggestion" Style="{StaticResource LabChoice}" FontSize="11" MinHeight="27" /><Button Content="Nên thử gì?" Tag="Chọn một thay đổi ít rủi ro nhất có căn cứ, nêu cách đo lại, chỉ số cần so và khi nào nên hoàn tác. Nếu chưa cần chỉnh, nêu cách thử lại cùng cảnh." Click="UseGeminiSuggestion" Style="{StaticResource LabChoice}" FontSize="11" MinHeight="27" /></WrapPanel>
                 <Grid Grid.Row="4"><ListBox x:Name="ChatMessages" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel" AutomationProperties.Name="Lịch sử trao đổi Gemini"><ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="Margin" Value="0" /><Setter Property="Focusable" Value="False" /><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><ContentPresenter /></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle><ListBox.ItemTemplate><DataTemplate><Border CornerRadius="9" Padding="12,10" Margin="0,0,4,10"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FF15263D" /><Setter Property="BorderBrush" Value="#FF263B59" /><Setter Property="BorderThickness" Value="1" /><Style.Triggers><DataTrigger Binding="{Binding IsUser}" Value="True"><Setter Property="Background" Value="#FF29274B" /><Setter Property="BorderBrush" Value="#FF48406D" /><Setter Property="Margin" Value="30,0,4,10" /></DataTrigger></Style.Triggers></Style></Border.Style><StackPanel><TextBlock Text="{Binding Role}" Foreground="#FF9EAED4" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,5" /><TextBox Text="{Binding DisplayText, Mode=OneWay}" IsReadOnly="True" BorderThickness="0" Background="Transparent" Foreground="#FFE2EBFA" FontSize="14" TextWrapping="Wrap" Padding="0" IsReadOnlyCaretVisible="True" /></StackPanel></Border></DataTemplate></ListBox.ItemTemplate></ListBox>
                   <StackPanel x:Name="ChatWelcome" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360" Margin="20"><Path Width="35" Height="35" Data="{StaticResource LabIconSpark}" Stroke="#FF9B86DA" StrokeThickness="1.3" Stretch="Uniform" /><TextBlock Text="Phân tích mốc đang chọn" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" Margin="0,16,0,9" /><TextBlock Text="Đọc số đo, tìm hướng xử lý và cách kiểm chứng. Không tự thay đổi máy." FontSize="13" LineHeight="20" TextWrapping="Wrap" TextAlignment="Center" Foreground="#FF91A9CA" /></StackPanel>

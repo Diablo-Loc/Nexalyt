@@ -1,5 +1,28 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.10 · Gaming Lab · private build 80
+
+Show descriptive differences for same-game sessions with different GPU
+timing settings. Keep overlays and performance verdicts off in that case.
+Use stutters per minute when usable durations differ by over 10%.
+Serialize WPF fixtures loading the same shared BAML resource across
+STA threads after reproducing a PackagePart stream race in the tests.
+Preserve reference spikes when reducing charts, separate GPU series and
+exclude the measured game from background rows, including older archives.
+Keep eight recent chat contexts. Reuse the same spike projection for the
+selected evidence and the session statistics.
+
+Release build and 134 focused tests passed. Replayed two local archives,
+40 retained event selections, range changes, two widths, chat switching
+and 56 process snapshots. Tested the configured Gemini model with user
+consent and anonymized evidence from one session. An early reply overstated
+causality and another misquoted CPU Busy. Show measured timings locally,
+reject conflicting labelled timings and keep rejected replies out of the
+next prompt. The final response matched the selected frame and suggested
+a same-scene replay. Generated advice still needs human review. No
+comparison archive, chat transcripts or personal files committed.
+Private test only. No public release.
+
 ## 1.0.7-rc.9 · Gaming Lab · private build 79
 
 Reproduced an empty WPF selection with 20 retained events when switching
