@@ -413,8 +413,8 @@ function Assert-NexalytNativeSource {
         # Approved analysis UI: current-event numeric focus, bounded before/inside/after windows and static local rule codes.
         # Transport class unchanged; no UI text, names, PIDs, paths, UTC, auto-send or collector added.
         # Review: artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
-        # rc.8: count instants with measured GPU load/temperature once across devices. Per-device labels stay local. No adapter names or IDs. Consent, endpoint, request limits and redaction preserved.
-        if ($geminiHash -cne 'F9815442F4FEF53CF11CBCB600F2C4421517377788825DFFA8E59AE60B44194D') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # rc.9: selected instant, up to eight unnamed GPU readings, 24 KiB cap. No device keys or UI text. Explicit send and endpoint unchanged.
+        if ($geminiHash -cne '254CCC09BB511203DB07FA82471C6456700BFC556B800D4D76624B6836A68118') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

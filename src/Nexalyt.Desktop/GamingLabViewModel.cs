@@ -372,8 +372,18 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public string Diagnosis => GamingDiagnosis.Describe(AnalysisSession, AnalysisStream);
     public string DiagnosticTitle => !HasEvidence ? "Chọn phiên để bắt đầu" : AnalysisSession!.Trace.HasKnownLoss || AnalysisSession.Trace.LimitReached
         ? "Lượt đo bị gián đoạn · đo lại cùng cảnh" : AnalysisStream!.Metrics!.StutterCandidates > 0
-        ? $"Ghi nhận {AnalysisStream.Metrics.StutterCandidates:N0} khung hình chậm bất thường"
+        ? SlowFrameSummary(AnalysisStream.Metrics)
         : GamingDiagnosis.Patterns(AnalysisStream.Stream).Count > 0 ? "Có biến động trong nhịp khung hình" : "Chưa phát hiện bất thường theo tiêu chí hiện tại";
+    private static string SlowFrameSummary(GameFrameMetrics metrics)
+    {
+        var headline = $"Ghi nhận {metrics.StutterCandidates:N0} khung hình chậm bất thường";
+        var retained = metrics.TimedSpikes.Count(s => s.Frame.Milliseconds is >= 50 and < GamingDiagnosis.InterruptionMs);
+        if (retained < 2) { return headline; }
+        var (busy, wait) = GamingDiagnosis.CountHeavyTiming(metrics);
+        if (Math.Max(busy, wait) * 2 <= retained) { return headline; }
+        var pattern = busy > wait ? "xử lý phía CPU" : "chờ phía CPU";
+        return $"{headline} · {Math.Max(busy, wait)}/{retained} mốc đã giữ từ 50 ms đến dưới 1 giây chủ yếu là thời gian {pattern}.";
+    }
     public string DiagnosticConfidence => !HasEvidence ? "Local hoạt động độc lập với Gemini; không gửi dữ liệu ra ngoài."
         : "Hiện tượng dựa trên số đo · nguyên nhân là giả thuyết cần kiểm chứng, không phải kết luận chắc chắn.";
     public string DiagnosticMissing
@@ -412,7 +422,26 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         : AnalysisStream!.Metrics!.Intervals < 31 ? $"Lượt này có {AnalysisStream.Metrics.Intervals} khoảng khung hình. Thu đoạn gameplay dài hơn để xem các mốc khựng và nhịp hình ảnh."
         : "Trong đoạn đang xem, chưa ghi nhận khung hình chậm bất thường theo tiêu chí hiện tại. Điều này không bảo đảm mọi cảnh đều mượt. Nếu bạn vẫn thấy khựng, hãy đo lại đúng đoạn xảy ra và chọn khoảng thời gian đó để xem.";
     public bool HasEvidence => AnalysisSession is not null && AnalysisStream?.Metrics is not null;
-    public IReadOnlyList<GamingSpike> Spikes => GamingDiagnosis.Events(AnalysisSession, AnalysisStream);
+    // WPF uses the identity of the collection to maintain the current event.
+    // Several notifications can describe the same immutable session/stream pair.
+    private GamingSessionView? _eventSession;
+    private GamingStreamView? _eventStream;
+    private IReadOnlyList<GamingSpike> _events = [];
+    public IReadOnlyList<GamingSpike> Spikes
+    {
+        get
+        {
+            var session = AnalysisSession;
+            var stream = AnalysisStream;
+            if (!ReferenceEquals(_eventSession, session) || !ReferenceEquals(_eventStream, stream))
+            {
+                _events = GamingDiagnosis.Events(session, stream);
+                _eventSession = session;
+                _eventStream = stream;
+            }
+            return _events;
+        }
+    }
     public IReadOnlyList<GameFrame>? ChartSpikes => Session?.Trace is { HasKnownLoss: false, LimitReached: false }
         ? AnalysisStream?.Metrics?.FirstSpikes : null;
     public string SpikeStatus => ChartSpikes is not { } spikes ? "Chưa đủ dữ liệu để đánh giá"

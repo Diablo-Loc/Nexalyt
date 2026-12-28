@@ -1,5 +1,21 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.9 · Gaming Lab · private build 79
+
+Reproduced an empty WPF selection with 20 retained events when switching
+recordings in installed rc.8. Synchronize the list with its current item,
+reuse the event list within an analysis scope and hide empty cards for
+quiet ranges. Keep assistant drafts bound to their session, stream and
+event. The optional selected evidence uses numeric readings at the
+nearest sensor instant, without device names or keys. No Google call.
+
+Release build and repository checks passed, 128 focused tests passed.
+Replayed two game archives through the WPF control in memory and checked
+all 40 event selections against local evidence, advice, verification
+and assistant scope. Exercised session switches, a five-event range,
+a quiet range and reset. Rendered the result panels at two widths.
+No changes to the measurement tab, capture, or public release.
+
 ## 1.0.7-rc.8 · Gaming Lab · private build 78
 
 Verified two real one-minute game recordings from installed rc.7. GPU

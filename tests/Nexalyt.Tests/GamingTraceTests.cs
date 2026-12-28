@@ -170,6 +170,69 @@ public sealed class GamingTraceTests
             new(points.Length, 45, 50, 60) { Timeline = points }, DateTimeOffset.UtcNow) { CaptureStart = 0, DurationSeconds = seconds }, stream);
     }
 
+    [STATestMethod]
+    public void PanelsFollowSelectedFrameAcrossSessionChanges()
+    {
+        var model = new GamingLabViewModel();
+        var view = new GamingLabView { DataContext = model };
+        var list = (System.Windows.Controls.ListBox)view.FindName("DiagnosisSpikes");
+        var tabs = (System.Windows.Controls.TabControl)view.FindName("LabTabs");
+        void Layout()
+        {
+            view.Measure(new(1240, 820));
+            view.Arrange(new(0, 0, 1240, 820));
+            view.UpdateLayout();
+            view.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+        }
+        string Text(string name) => ((System.Windows.Controls.TextBlock)view.FindName(name)).Text;
+        void CheckEvent()
+        {
+            Layout();
+            Assert.IsTrue(list.Items.Count > 0);
+            Assert.AreEqual(0, list.SelectedIndex);
+            var spike = (GamingSpike)list.SelectedItem;
+            Assert.AreSame(model.Spikes[0], spike);
+            Assert.AreEqual(spike.DisplayEvidence, Text("DiagnosisEvidenceText"));
+            Assert.AreEqual(spike.DisplaySolution, Text("DiagnosisSolutionText"));
+            Assert.AreEqual(spike.DisplayVerification, Text("DiagnosisVerificationText"));
+        }
+        Layout();
+        model.Session = AnalysisFixture().Item1;
+        tabs.SelectedIndex = 1;
+        CheckEvent();
+        var first = list.SelectedItem;
+        model.Session = AnalysisFixture().Item1;
+        CheckEvent();
+        Assert.AreNotSame(first, list.SelectedItem);
+        model.Session = null;
+        Layout();
+        Assert.AreEqual(0, list.Items.Count);
+        Assert.AreEqual(System.Windows.Visibility.Collapsed, ((System.Windows.Controls.Grid)view.FindName("DiagnosisEvidenceGrid")).Visibility);
+        model.Session = AnalysisFixture().Item1;
+        CheckEvent();
+    }
+
+    [TestMethod]
+    public void FocusedSensorEvidencePreservesAnonymousSeparateReadings()
+    {
+        var (session, stream) = AnalysisFixture();
+        var samples = session.Hardware.Timeline.Select(p => p with
+        {
+            GpuIdentityVerified = false, Gpu = null, GpuTemperature = null, GpuPower = null, GpuAdapterKey = null,
+            SeparateAdapters = [new("secret-id", "secret-device", 10, null, null, null, null, null),
+                new("private-id", "private-device", 42, 61, 36, 1300, 2, 8)]
+        }).ToArray();
+        session = session with { Hardware = session.Hardware with { Timeline = samples, GpuMean = null } };
+        var spike = GamingDiagnosis.Events(session, stream)[0];
+        var data = GamingDiagnosis.SelectedEvidence(session, stream, spike);
+        StringAssert.Contains(data, "nearest_system_sample=[samples=1");
+        StringAssert.Contains(data, "device=1,load_pct=10.00,temperature_c=,");
+        StringAssert.Contains(data, "device=2,load_pct=42.00,temperature_c=61.00");
+        Assert.IsFalse(data.Contains("secret-", StringComparison.Ordinal));
+        Assert.IsFalse(data.Contains("private-", StringComparison.Ordinal));
+        Assert.IsFalse(GamingDiagnosis.SelectedEvidence(session, stream, null).Contains("nearest_devices_", StringComparison.Ordinal));
+    }
+
     [TestMethod]
     public void SelectedGeminiProjectionUsesCurrentEventAndNeverExportsUiTextOrNames()
     {
@@ -804,7 +867,7 @@ public sealed class GamingTraceTests
         Assert.IsTrue(GamingGemini.IsApiKey("AQ.test-value_123"));
         Assert.IsTrue(GamingGemini.IsApiKey("AIzaTest-value_123"));
         Assert.IsFalse(GamingGemini.IsApiKey("AQ."));
-        Assert.IsFalse(GamingGemini.IsApiKey("AQ.test" + "\r\n" + "Header: injection"));
+        Assert.IsFalse(GamingGemini.IsApiKey("AQ.test" + "\n" + "Header: injection"));
     }
 
     [TestMethod]

@@ -69,9 +69,30 @@ public partial class GamingLabView : UserControl
         internal string Draft { get; set; } = "";
         internal string? RetryQuestion { get; set; }
     }
-    private readonly Dictionary<(GamingStreamView Stream, double? Start, double? End, GamingPatternKind? Kind), Conversation> _conversations = [];
-    private (GamingStreamView Stream, double? Start, double? End, GamingPatternKind? Kind)? ConversationKey => _model?.AnalysisStream is { } stream
-        ? (stream, (DiagnosisSpikes.SelectedItem as GamingSpike)?.StartSeconds, (DiagnosisSpikes.SelectedItem as GamingSpike)?.EndSeconds, (DiagnosisSpikes.SelectedItem as GamingSpike)?.PatternKind) : null;
+    // A short chat history must not pin the retained frame and sensor arrays.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> _chatScopes = new();
+    private readonly Dictionary<(object Session, object Stream, double? Start, double? End, GamingPatternKind? Kind), Conversation> _conversations = [];
+    private GamingSpike? FocusedEvent
+    {
+        get
+        {
+            if (_model?.Spikes is not { Count: > 0 } events) { return null; }
+            // AnalysisStream changes before WPF has rebound the list to the new range.
+            return DiagnosisSpikes.SelectedItem is GamingSpike selected && events.Any(e => ReferenceEquals(e, selected))
+                ? selected : events[0];
+        }
+    }
+    private (object Session, object Stream, double? Start, double? End, GamingPatternKind? Kind)? ConversationKey
+    {
+        get
+        {
+            if (_model is not { AnalysisSession: { } session, AnalysisStream: { } stream }) { return null; }
+            var focus = FocusedEvent;
+            return (_chatScopes.GetOrCreateValue(session), _chatScopes.GetOrCreateValue(stream), focus?.StartSeconds, focus?.EndSeconds, focus?.PatternKind);
+        }
+    }
+    private string ChatScope => FocusedEvent is { } spike ? $"Mốc {spike.Position} · {spike.DisplayTitle}"
+        : _model?.HasEvidence == true ? "Phân tích khoảng đang xem" : "Chọn phiên ở tab Đo hiệu năng";
     private Conversation _conversation = new();
     internal (GamingSessionView? Session, GamingStreamView? Stream) DiagnosticContext => (_model?.AnalysisSession, _model?.AnalysisStream);
     internal (GamingSessionView? Session, GamingStreamView? Stream) WholeDiagnosticContext => (_model?.Session, _model?.Stream);
@@ -142,7 +163,7 @@ public partial class GamingLabView : UserControl
     {
         GamingAssistantPanel.Visibility = GamingAssistantPanel.IsVisible ? Visibility.Collapsed : Visibility.Visible;
         if (GamingAssistantPanel.Visibility == Visibility.Visible)
-        { GeminiAnswer.Text = DiagnosisSpikes.SelectedItem is GamingSpike spike ? $"Mốc {spike.Position} · gửi khi bạn sẵn sàng." : "Phân tích khoảng đang chọn · gửi khi bạn sẵn sàng."; }
+        { GeminiAnswer.Text = ChatScope; }
     }
     private void CloseGamingAssistant(object sender, RoutedEventArgs args)
     { _questionLifetime?.Cancel(); GamingAssistantPanel.Visibility = Visibility.Collapsed; GamingGeminiLauncher.Focus(); }
@@ -248,7 +269,7 @@ public partial class GamingLabView : UserControl
         GeminiQuestion.Text = _conversation.Draft;
         ChatMessages.ItemsSource = _conversation.Messages;
         ChatWelcome.Visibility = _conversation.Messages.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        GeminiAnswer.Text = _model?.HasEvidence == true ? "Đang dùng bằng chứng của khoảng phân tích đã chọn." : "Chọn phiên ở Tab 1 để trò chuyện.";
+        GeminiAnswer.Text = ChatScope;
     }
 
     private void AddChat(Conversation conversation, ChatEntry message)
@@ -320,7 +341,7 @@ public partial class GamingLabView : UserControl
         {
             _gemini ??= new();
             var reply = await _gemini.AskAsync(selectedModel, GeminiPreferences.Key,
-                GamingDiagnosis.SelectedEvidence(session, stream, DiagnosisSpikes.SelectedItem as GamingSpike), question, conversation.LastQuestion, conversation.LastAnswer, cancellation.Token);
+                GamingDiagnosis.SelectedEvidence(session, stream, FocusedEvent), question, conversation.LastQuestion, conversation.LastAnswer, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
             {
                 conversation.LastQuestion = question;
