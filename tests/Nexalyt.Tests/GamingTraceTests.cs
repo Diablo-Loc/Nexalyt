@@ -444,6 +444,99 @@ public sealed class GamingTraceTests
         }
     }
 
+    private sealed class ChatProbe(Action? onRetry = null) : IProgress<GamingGemini.ChatProgress>
+    {
+        public int Retries { get; private set; }
+        public void Report(GamingGemini.ChatProgress value)
+        {
+            if (value.Retrying) { Retries++; onRetry?.Invoke(); }
+        }
+    }
+
+    private static System.Net.Http.HttpResponseMessage EventStream(string body) => new(System.Net.HttpStatusCode.OK)
+    { Content = new System.Net.Http.StringContent(body, System.Text.Encoding.UTF8, "text/event-stream") };
+
+    [TestMethod]
+    public async Task InteractiveChatRetriesBusyOnceWithoutDuplicatingHistory()
+    {
+        int calls = 0;
+        string? original = null;
+        var probe = new ChatProbe();
+        using var transport = new GeminiTransport(async (request, token) =>
+        {
+            StringAssert.EndsWith(request.RequestUri!.PathAndQuery, ":streamGenerateContent?alt=sse");
+            string payload = await request.Content!.ReadAsStringAsync(token);
+            if (++calls == 1)
+            {
+                original = payload;
+                var busy = new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable);
+                busy.Headers.RetryAfter = new(TimeSpan.Zero);
+                return busy;
+            }
+            Assert.AreEqual(original, payload);
+            return EventStream("data: {\"candidates\":[{\"content\":{\"parts\":[{\"thought\":true,\"text\":\"hidden\"},{\"text\":\"Tốt \"}]}}]}\n\n" +
+                "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"rồi\"}]},\"finishReason\":\"STOP\"}]}");
+        });
+        using var client = new GamingGemini(transport, TimeSpan.FromSeconds(6));
+        var answer = await client.AskAsync("gemini-test", "fixture-key", "projection", "question", null, null, CancellationToken.None, progress: probe);
+        Assert.AreEqual("Tốt rồi", answer);
+        Assert.AreEqual(1, probe.Retries);
+        Assert.AreEqual(2, calls);
+    }
+
+    [TestMethod]
+    public async Task InteractiveChatDoesNotRetryQuotaOrInterruptedOrBlockedAnswers()
+    {
+        foreach (var status in new[] { 500, 429, 401, 504, 200, 201 })
+        {
+            int calls = 0;
+            var probe = new ChatProbe();
+            using var transport = new GeminiTransport((_, _) =>
+            {
+                calls++;
+                var response = status switch
+                {
+                    200 => EventStream("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"unfinished\"}]}}]}\n"),
+                    201 => EventStream("data: {\"candidates\":[{\"finishReason\":\"SAFETY\"}]}\n"),
+                    _ => new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)status)
+                };
+                response.Headers.RetryAfter = new(TimeSpan.Zero);
+                return Task.FromResult(response);
+            });
+            using var client = new GamingGemini(transport, TimeSpan.FromSeconds(6));
+            await Assert.ThrowsExactlyAsync<InvalidDataException>(() => client.AskAsync("gemini-test", "fixture-key", "projection", "question", null, null, CancellationToken.None, progress: probe));
+            Assert.AreEqual(status == 500 ? 2 : 1, calls);
+            Assert.AreEqual(calls - 1, probe.Retries);
+        }
+    }
+
+    [TestMethod]
+    public async Task StopDuringBusyBackoffCancelsSecondPost()
+    {
+        using var stop = new CancellationTokenSource();
+        var probe = new ChatProbe(stop.Cancel);
+        int calls = 0;
+        using var transport = new GeminiTransport((_, _) =>
+        {
+            calls++;
+            return Task.FromResult(new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.BadGateway));
+        });
+        using var client = new GamingGemini(transport, TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAsync<OperationCanceledException>(() => client.AskAsync("gemini-test", "fixture-key", "projection", "question", null, null, stop.Token, progress: probe));
+        Assert.AreEqual(1, calls);
+        Assert.AreEqual(1, probe.Retries);
+    }
+
+    [TestMethod]
+    public void LongElapsedFrameIsNotProofOfSaturation()
+    {
+        var frame = new GamingSpike("test", "", "") { DurationMilliseconds = 3350, FrameTiming = new(3349.5, .5, 268, 2777) };
+        Assert.IsNotNull(GamingDiagnosis.CheckClaim(frame, "Do phía CPU bị quá tải đột ngột."));
+        Assert.IsNull(GamingDiagnosis.CheckClaim(frame, "Thời gian trôi qua chứ không chứng minh CPU bị quá tải hay tính toán liên tục."));
+        Assert.IsNotNull(GamingDiagnosis.CheckClaim(frame, "Chưa thể kết luận CPU bị quá tải. Nguyên nhân do CPU."));
+        Assert.IsNull(GamingDiagnosis.CheckClaim(frame, "CPU Busy 3349,50 ms không phải phần trăm tải."));
+    }
+
     private sealed class GeminiTransport(Func<System.Net.Http.HttpRequestMessage, CancellationToken, Task<System.Net.Http.HttpResponseMessage>> send) : System.Net.Http.HttpMessageHandler
     {
         internal int Requests { get; private set; }

@@ -13,12 +13,13 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
     DateTimeOffset At, long? CaptureStart, double DurationSeconds, string? EndEvent,
     GamingTrace Trace, GamingHardwarePoint[] Hardware, GamingProcessPoint[] Processes)
 {
+    public string? DriverVersion { get; init; }
     public DateTimeOffset? CaptureStartUtc { get; init; }
     public double? ClockUncertaintySeconds { get; init; }
     internal static GamingBenchmarkFile From(GamingSessionView session) => new(2, Stopwatch.Frequency,
         session.Name, session.Source, session.At, session.CaptureStart, session.DurationSeconds,
         session.EndEvent, session.Trace, (session.RecordedHardware ?? session.Hardware.Timeline).ToArray(), session.Processes.ToArray())
-    { CaptureStartUtc = session.CaptureStartUtc, ClockUncertaintySeconds = session.ClockUncertaintySeconds };
+    { DriverVersion = session.DriverVersion, CaptureStartUtc = session.CaptureStartUtc, ClockUncertaintySeconds = session.ClockUncertaintySeconds };
 
     internal GamingSessionView ToSession(string filename)
     {
@@ -38,6 +39,7 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             EndEvent = EndEvent,
             Processes = Processes,
             RecordedHardware = Hardware,
+            DriverVersion = DriverVersion,
             ImportName = filename
         };
     }
@@ -52,7 +54,7 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             ClockUncertaintySeconds is { } uncertainty && (!double.IsFinite(uncertainty) || uncertainty < 0 || uncertainty > 2) ||
             CaptureStartUtc.HasValue && (Schema < 2 || CaptureStart is null || DurationSeconds > (DateTimeOffset.MaxValue - CaptureStartUtc.Value).TotalSeconds))
         { throw new InvalidDataException("Mốc UTC của phiên chưa hợp lệ; không đối chiếu sự kiện Windows."); }
-        if (Schema is not (1 or 2) || QpcFrequency != Stopwatch.Frequency || string.IsNullOrWhiteSpace(Name) || Name.Length > 512 ||
+        if (!GamingSessionView.ValidVersion(DriverVersion) || Schema is not (1 or 2) || QpcFrequency != Stopwatch.Frequency || string.IsNullOrWhiteSpace(Name) || Name.Length > 512 ||
             Source is null || Source.Length > 256 || EndEvent?.Length > 4096 || !Time(DurationSeconds) || DurationSeconds >= TimeSpan.MaxValue.TotalSeconds || CaptureStart is < 0 ||
             Trace?.Streams is not { Length: > 0 and <= 32 } || Hardware is null || Hardware.Length > 3602 ||
             Processes is null || Processes.Length > 1802)

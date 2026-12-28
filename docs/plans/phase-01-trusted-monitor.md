@@ -1,5 +1,16 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Gaming Lab comparison and chat · 1.0.7-rc.12
+
+Private verification. Reuse recorded monitor samples, no new polling, elevation
+or driver detection. Keep frame, scope and device attribution boundaries and
+separate drafts by both recordings. Interactive Google requests remain bounded
+and cancelable. Verify with offline transport cases, archive round trips, saved
+A/B playback and the owner-approved single-frame chat. Treat one pair as
+descriptive, especially across tracking modes. Testing different real drivers
+and physical display cadence remains outside this check. Roll back to rc.11
+with the original archives. No change to monitor acceptance gates.
+
 ## Live retirement and long-session regression · 1.0.7-rc.3
 
 Keep canceled sensor sessions owned until retirement completes. A UI wait

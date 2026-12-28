@@ -26,9 +26,16 @@ public partial class GamingLabView : UserControl
     private void RefreshWindowsCorrelation()
     {
         if (GameEventContext is null) { return; }
-        GameEventContext.Text = _model is { AnalysisSession: { } session, AnalysisStream: { } stream }
-            ? DiagnosticsAnalysis.SpikeEventContext(session, stream, DiagnosisSpikes.SelectedIndex, _windowsEvents)
-            : "Chọn phiên và mốc khựng để đối chiếu nhật ký Windows.";
+        var detail = _model is { AnalysisSession: { } session, AnalysisStream: { } stream } &&
+            session.CaptureStartUtc is { } utc && session.ClockUncertaintySeconds is { } error &&
+            FocusedEvent is { StartSeconds: { } start, EndSeconds: { } end }
+            ? DiagnosticsAnalysis.EventContext(utc, start, end, error, _windowsEvents, stream.Stream.Application)
+            : "Chọn mốc có thời gian ghi nhận để đối chiếu.";
+        GameEventContext.ToolTip = detail;
+        GameEventContext.Text = detail.Contains("Không thấy sự kiện trong phần log", StringComparison.Ordinal)
+            ? "Không thấy sự kiện gần mốc này trong phần nhật ký đã đọc."
+            : detail.StartsWith("Khung UTC ", StringComparison.Ordinal) && detail.IndexOf("giây. ", StringComparison.Ordinal) is >= 0 and var at
+                ? detail[(at + 6)..] : detail;
     }
     private async void ReadGamingWindowsEvents(object sender, RoutedEventArgs args)
     {
@@ -57,10 +64,25 @@ public partial class GamingLabView : UserControl
     private MainViewModel? _sources;
     private GamingGemini? _gemini;
     private CancellationTokenSource? _questionLifetime;
-    private sealed record ChatEntry(string Role, string Text, bool IsUser = false, string? Warning = null, string? Measured = null)
+    private sealed class ChatEntry(string role, string text, bool isUser = false, string? warning = null, string? measured = null) : INotifyPropertyChanged
     {
-        public bool IsMeasurement => Role == "PresentMon";
-        public string DisplayText => IsUser ? Text : FormatReply(Text);
+        public event PropertyChangedEventHandler? PropertyChanged;
+        public string Role { get; private set; } = role;
+        public string DisplayText { get; private set; } = isUser ? text : FormatReply(text);
+        public bool IsUser { get; } = isUser;
+        public string? Warning { get; private set; } = warning;
+        public string? Measured { get; private set; } = measured;
+        public bool CanRetry { get; private set; }
+        internal void Update(string author, string value, string? note = null, string? context = null, bool retry = false)
+        {
+            var layoutChanged = Role != author || Warning != note || Measured != context || CanRetry != retry;
+            Role = author;
+            DisplayText = FormatReply(value);
+            Warning = note;
+            Measured = context;
+            CanRetry = retry;
+            PropertyChanged?.Invoke(this, new(layoutChanged ? "" : nameof(DisplayText)));
+        }
     }
 
     internal static string FormatReply(string text)
@@ -84,7 +106,7 @@ public partial class GamingLabView : UserControl
     }
     // A short chat history must not pin the retained frame and sensor arrays.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> _chatScopes = new();
-    private readonly Dictionary<(object Session, object Stream, double? Start, double? End, GamingPatternKind? Kind), Conversation> _conversations = [];
+    private readonly Dictionary<(object Session, object Stream, double? Start, double? End, GamingPatternKind? Kind, object? Reference, object? OtherStream, bool Confirmed), Conversation> _conversations = [];
     private GamingSpike? FocusedEvent
     {
         get
@@ -95,13 +117,16 @@ public partial class GamingLabView : UserControl
                 ? selected : events[0];
         }
     }
-    private (object Session, object Stream, double? Start, double? End, GamingPatternKind? Kind)? ConversationKey
+    private (object Session, object Stream, double? Start, double? End, GamingPatternKind? Kind, object? Reference, object? OtherStream, bool Confirmed)? ConversationKey
     {
         get
         {
             if (_model is not { AnalysisSession: { } session, AnalysisStream: { } stream }) { return null; }
             var focus = FocusedEvent;
-            return (_chatScopes.GetOrCreateValue(session), _chatScopes.GetOrCreateValue(stream), focus?.StartSeconds, focus?.EndSeconds, focus?.PatternKind);
+            return (_chatScopes.GetOrCreateValue(session), _chatScopes.GetOrCreateValue(stream), focus?.StartSeconds, focus?.EndSeconds, focus?.PatternKind,
+                _model.ComparisonAnalysisSession is { } other ? _chatScopes.GetOrCreateValue(other) : null,
+                _model.ComparisonAnalysisStream is { } reference ? _chatScopes.GetOrCreateValue(reference) : null,
+                _model.ComparisonConditionsConfirmed);
         }
     }
     private string ChatScope => FocusedEvent is { } spike ? $"Mốc {spike.Position} · {spike.DisplayTitle}"
@@ -254,7 +279,9 @@ public partial class GamingLabView : UserControl
     private void UpdateChatContext()
     {
         var focus = FocusedEvent;
-        ChatContext.Text = ChatScope;
+        ChatContext.Text = focus?.StartSeconds is { } time ? $"Gaming Lab  /  {time:0.##} s" : ChatScope;
+        if (_model?.Pair?.Evidence is not null) { ChatContext.Text += "  ·  So sánh A/B"; }
+        ChatContext.ToolTip = ChatScope;
         WelcomeHeadline.Text = focus?.DisplayTitle ?? "Phân tích phiên game";
         WelcomeData.Text = focus is { DurationMilliseconds: not null, PatternKind: null, StartSeconds: not null }
             ? GamingDiagnosis.FrameCaption(focus) : _model?.DiagnosticTitle ?? "Mở một phiên để bắt đầu.";
@@ -284,6 +311,12 @@ public partial class GamingLabView : UserControl
     private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName is nameof(GamingLabViewModel.ComparisonAnalysisStream) or nameof(GamingLabViewModel.AnalysisStream)) { SetComparisonFields(); }
+        if (args.PropertyName is nameof(GamingLabViewModel.ComparisonAnalysisStream) or nameof(GamingLabViewModel.ComparisonConditionsConfirmed))
+        {
+            _questionLifetime?.Cancel();
+            SelectConversation();
+            return;
+        }
         if (args.PropertyName != nameof(GamingLabViewModel.AnalysisStream)) { return; }
         var preferGpu = _model?.AnalysisStream?.Stream.Timeline.Any(p => p.Timing.GpuBusy.HasValue || p.Timing.GpuWait.HasValue) == true;
         if (preferGpu != _gpuChannelPreferred)
@@ -422,47 +455,88 @@ public partial class GamingLabView : UserControl
     private void GeminiQuestionKeyDown(object sender, KeyEventArgs args)
     {
         if (args.Key == Key.Enter && Keyboard.Modifiers is ModifierKeys.None or ModifierKeys.Control)
-        { args.Handled = true; AskGemini(sender, args); }
+        { args.Handled = true; if (!args.IsRepeat) { AskGemini(sender, args); } }
     }
 
     private void CancelGemini(object sender, RoutedEventArgs args) => _questionLifetime?.Cancel();
 
+    private void RetryChat(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { DataContext: ChatEntry entry } || _questionLifetime is not null ||
+            entry != _conversation.Messages.LastOrDefault() || _conversation.RetryQuestion is not { } pending) { return; }
+        if (GeminiQuestion.Text.Trim() is { Length: > 0 } draft && draft != pending)
+        { GeminiAnswer.Text = "Bạn đang soạn câu khác. Gửi hoặc xóa câu đó trước khi thử lại."; return; }
+        GeminiQuestion.Text = pending;
+        AskGemini(sender, args);
+    }
+
     private async void AskGemini(object sender, RoutedEventArgs args)
     {
-        if (_questionLifetime is not null || _model is not { AnalysisSession: { } session, AnalysisStream: { Metrics: not null } stream }) { return; }
+        if (_closing || _questionLifetime is not null || _model is not { AnalysisSession: { } session, AnalysisStream: { Metrics: not null } stream }) { return; }
         var question = GeminiQuestion.Text.Trim();
-        if (question.Length is < 1 or > GamingGemini.MaxGameQuestion) { GeminiAnswer.Text = "Nhập câu hỏi về phiên game."; GeminiQuestion.Focus(); return; }
+        if (question.Length is < 1 or > GamingGemini.MaxGameQuestion) { GeminiQuestion.Focus(); return; }
         if (!EnsureGeminiKey()) { return; }
         var selectedModel = (GeminiModel.SelectedItem as GeminiModelOption)?.Id ?? GeminiPreferences.Model;
-        if (!GamingGemini.IsModelId(selectedModel)) { GeminiAnswer.Text = "Chọn model chat hợp lệ, hoặc tải lại danh sách trong Settings."; return; }
+        if (!GamingGemini.IsModelId(selectedModel)) { GeminiAnswer.Text = "Chọn model trong Cài đặt Gemini."; return; }
         using var cancellation = new CancellationTokenSource();
         var conversation = _conversation;
+        var focus = FocusedEvent;
+        var key = GeminiPreferences.Key;
+        var pair = _model.Pair;
         _questionLifetime = cancellation;
         GeminiSend.Visibility = Visibility.Collapsed;
         GeminiCancel.Visibility = Visibility.Visible;
-        GeminiAnswer.Text = "Đang phân tích phiên đo…";
-        GeminiQuestion.IsReadOnly = true;
+        GeminiAnswer.Text = "";
         GeminiModel.IsEnabled = false;
-        conversation.Draft = question;
-        if (conversation.RetryQuestion != question) { AddChat(conversation, new("BẠN", question, true)); }
+        LogDrawer.Visibility = Visibility.Collapsed;
+        conversation.Draft = "";
+        GeminiQuestion.Clear();
+        GeminiQuestion.Focus();
+        if (conversation.Messages.LastOrDefault() is { CanRetry: true } errorEntry)
+        {
+            if (conversation.RetryQuestion == question) { conversation.Messages.RemoveAt(conversation.Messages.Count - 1); }
+            else { errorEntry.Update("Chưa gửi được", errorEntry.DisplayText); }
+        }
+        if (conversation.RetryQuestion != question) { AddChat(conversation, new("Bạn", question, true)); }
         conversation.RetryQuestion = question;
+        var answer = new ChatEntry("Gemini", "Đang đọc phiên đo…");
+        AddChat(conversation, answer);
+        var progress = new Progress<GamingGemini.ChatProgress>(part =>
+        {
+            if (_questionLifetime != cancellation || cancellation.IsCancellationRequested || conversation != _conversation) { return; }
+            var viewer = FindChatScroller(ChatMessages);
+            var follow = viewer is not null && viewer.ScrollableHeight - viewer.VerticalOffset < 32 && _scrollingChat is null;
+            answer.Update("Gemini", part.Retrying ? "Google đang bận. Đang thử lại một lần…" : part.Draft ?? "");
+            if (follow)
+            {
+                // Reveal the growing reply until its first line reaches the top. Leave manual scrolling alone.
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (conversation == _conversation && conversation.Messages.LastOrDefault() == answer &&
+                        _scrollingChat is null && ChatMessages.ItemContainerGenerator.ContainerFromItem(answer) is ListBoxItem item)
+                    {
+                        var top = item.TranslatePoint(new Point(), viewer!).Y;
+                        if (top > 0) { viewer!.ScrollToVerticalOffset(Math.Min(viewer.ScrollableHeight, viewer.VerticalOffset + top)); }
+                    }
+                }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+        });
         try
         {
             _gemini ??= new();
-            var focus = FocusedEvent;
-            var reply = await _gemini.AskAsync(selectedModel, GeminiPreferences.Key,
-                GamingDiagnosis.SelectedEvidence(session, stream, focus), question, null, null, cancellation.Token, gameHistory: conversation.History);
+            // Project immutable saved data off the dispatcher. Do not collect anything on send.
+            var evidence = await Task.Run(() => GamingDiagnosis.SelectedEvidence(session, stream, focus, pair), cancellation.Token);
+            cancellation.Token.ThrowIfCancellationRequested();
+            var reply = await _gemini.AskAsync(selectedModel, key, evidence, question, null, null, cancellation.Token,
+                gameHistory: conversation.History, progress: progress);
             cancellation.Token.ThrowIfCancellationRequested();
             string? discrepancy = null;
             string? measuredContext = null;
             if (focus is { PatternKind: null, DurationMilliseconds: not null, StartSeconds: not null })
             {
-                discrepancy = GamingDiagnosis.FrameDiscrepancy(focus, FormatReply(reply));
-                if (conversation.History.Count == 0 || discrepancy is not null)
-                {
-                    measuredContext = GamingDiagnosis.FrameContext(session, stream, focus);
-                    if (measuredContext.Length == 0) { AddChat(conversation, new("PresentMon", GamingDiagnosis.FrameCaption(focus))); }
-                }
+                discrepancy = GamingDiagnosis.CheckClaim(focus, FormatReply(reply));
+                measuredContext = GamingDiagnosis.FrameContext(session, stream, focus);
+                if (measuredContext.Length == 0) { measuredContext = GamingDiagnosis.FrameCaption(focus); }
             }
             if (discrepancy is null)
             {
@@ -470,40 +544,31 @@ public partial class GamingLabView : UserControl
                 conversation.History.Add(new(question, reply));
             }
             conversation.RetryQuestion = null;
-            conversation.Draft = "";
-            if (ReferenceEquals(conversation, _conversation)) { GeminiQuestion.Clear(); }
-            AddChat(conversation, new("Gemini", reply, Warning: discrepancy, Measured: measuredContext is { Length: > 0 } ? measuredContext : null));
-            if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = ""; }
+            answer.Update("Gemini", reply, discrepancy, measuredContext);
         }
         catch (OperationCanceledException)
         {
-            var message = cancellation.IsCancellationRequested ? "Đã dừng chờ phản hồi. Câu hỏi được giữ lại. Google có thể đã xử lý yêu cầu; Nexalyt không tự gửi lại."
-                : "Gemini quá thời gian chờ 60 giây. Câu hỏi được giữ lại; kiểm tra mạng hoặc đợi dịch vụ ổn định rồi bấm Gửi. Google có thể đã xử lý lượt này.";
-            AddChat(conversation, new("TRẠNG THÁI", message));
-            if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = message; }
+            answer.Update("Gemini", cancellation.IsCancellationRequested ? "Đã dừng." : "Google chưa phản hồi sau 60 giây.", retry: true);
         }
         catch (GeminiIncompleteException error)
         {
-            if (error.PartialText.Length > 0) { AddChat(conversation, new("GEMINI · CHƯA ĐẦY ĐỦ", error.PartialText)); }
-            AddChat(conversation, new("TRẠNG THÁI", error.Message));
-            if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = "Câu trả lời chưa đầy đủ · câu hỏi vẫn còn để chỉnh hoặc gửi lại."; }
+            answer.Update("Gemini", error.PartialText, "Phản hồi bị ngắt trước khi hoàn tất.", retry: true);
         }
         catch (Exception error) when (error is ArgumentException or InvalidDataException or HttpRequestException or IOException or JsonException or InvalidOperationException)
         {
             var message = error is ArgumentException or InvalidDataException ? error.Message
-                : error is HttpRequestException ? "Không kết nối được Google hoặc kết nối bị ngắt. Kiểm tra mạng, VPN/proxy nếu có rồi thử lại; Nexalyt không tự gửi trùng."
-                : "Phản hồi bị lỗi hoặc không đọc được. Hãy đợi rồi gửi lại; Local vẫn hoạt động.";
-            AddChat(conversation, new("TRẠNG THÁI", message));
-            if (ReferenceEquals(conversation, _conversation)) { GeminiAnswer.Text = "Chưa có câu trả lời · câu hỏi được giữ lại · Local vẫn dùng được."; }
+                : error is HttpRequestException ? "Không kết nối được Google. Kiểm tra mạng rồi thử lại."
+                : "Phản hồi bị gián đoạn.";
+            answer.Update("Gemini", message, retry: true);
         }
         finally
         {
             _questionLifetime = null;
-            if (ReferenceEquals(conversation, _conversation) && conversation.RetryQuestion is not null) { GeminiQuestion.Text = conversation.Draft; }
-            GeminiQuestion.IsReadOnly = false;
             GeminiModel.IsEnabled = GeminiPreferences.HasKey;
             GeminiSend.Visibility = Visibility.Visible;
             GeminiCancel.Visibility = Visibility.Collapsed;
+            if (conversation == _conversation && conversation.RetryQuestion is not null && GeminiQuestion.Text.Length == 0)
+            { GeminiQuestion.Text = question; GeminiQuestion.CaretIndex = question.Length; }
         }
     }
     private bool _updatingGeminiModels;

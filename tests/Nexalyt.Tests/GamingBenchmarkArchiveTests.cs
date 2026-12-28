@@ -19,6 +19,49 @@ public sealed class GamingBenchmarkArchiveTests
     }
 
     [TestMethod]
+    public async Task DriverPairBalancesSpeedAndStutterWithoutSendingLabels()
+    {
+        var file = Snapshot() with { Trace = Snapshot().Trace with { OverflowedPresents = 0 } };
+        var first = file.ToSession("private-a.nxbench");
+        var stream = first.Streams[0];
+        var fast = stream with { Metrics = new(100, 45, 20, 11, 2000, 20) };
+        var smooth = stream with { Metrics = new(90, 18, 70, 2, 1800, 20) };
+        var model = new GamingLabViewModel { Session = first with { Streams = [fast] },
+            Comparison = first with { Streams = [smooth] }, CurrentDriver = "31.0.12345", ReferenceDriver = "33.4.99999" };
+        Assert.IsNotNull(model.Pair);
+        StringAssert.Contains(model.Pair.Title, "Chỉ tham khảo");
+        model.ComparisonConditionsConfirmed = true;
+        StringAssert.Contains(model.Pair.Title, "A (31.0.12345) cao hơn 10 FPS");
+        StringAssert.Contains(model.Pair.Title, "B (33.4.99999) mượt hơn");
+        Assert.IsTrue(model.Pair.Rows.Any(row => row.Label == "1% Low · FPS" && row.Delta == "-50"));
+        var projection = GamingDiagnosis.SelectedEvidence(model.Session!, fast, null, model.Pair);
+        StringAssert.Contains(projection, "comparison_included=true");
+        StringAssert.Contains(projection, "fps=100/90");
+        Assert.IsFalse(projection.Contains("12345", StringComparison.Ordinal) || projection.Contains("private-", StringComparison.Ordinal));
+        Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(projection) <= 24 * 1024);
+        using var buffer = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(buffer, GamingBenchmarkFile.From(model.Session!), CancellationToken.None);
+        var restored = await GamingBenchmarkArchive.ReadAsync(buffer, CancellationToken.None);
+        Assert.AreEqual("31.0.12345", restored.ToSession("new.nxbench").DriverVersion);
+        Assert.ThrowsExactly<InvalidDataException>(() => (restored with { DriverVersion = "invalid-label" }).Validate());
+        model.Comparison = null;
+        Assert.IsNull(model.Pair);
+        var device = new GamingAdapterSample("A", "Sample model", 60, 72, 46, 1600, 2, 4);
+        GamingSessionView WithDevice(string key, int load) => first with
+        {
+            Hardware = new(1, null, null, null)
+            {
+                Timeline = [new(1, null, null, null, null, null, null, null)
+                    { SeparateAdapters = [device with { Key = key, Load = load }] }]
+            }
+        };
+        model.Session = WithDevice("private-adapter", 45);
+        model.Comparison = WithDevice("other-adapter", 60);
+        Assert.IsTrue(model.Pair!.Rows.Any(row => row.Label == "Tải · %" && row.Delta == "-15"));
+        Assert.IsFalse(model.Pair.Evidence!.Contains("Sample model", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public async Task MultipleAdaptersStaySeparateAfterSavingAndReopening()
     {
         var intel = new GamingAdapterSample("1", "Intel", 9, null, null, null, null, null);
@@ -254,12 +297,14 @@ public sealed class GamingBenchmarkArchiveTests
             Comparison = reference with { Trace = trace with { GpuTrackingRequested = true } } };
         StringAssert.Contains(mixed.ComparisonAssessment, "Khác chế độ GPU");
         Assert.IsNull(mixed.ChartReference);
+        StringAssert.Contains(mixed.Pair!.Title, "Chỉ tham khảo");
         Assert.IsNull(mixed.ResourceComparison);
         StringAssert.Contains(mixed.ComparisonAssessment, "tắt / bật");
         StringAssert.Contains(mixed.ComparisonCaption, "tham khảo");
         Assert.IsTrue(mixed.ComparisonRows.All(row => row.Direction == 0 && row.Delta != "—"));
         var missing = stream with { UnlocatedLoss = true };
         mixed.Comparison = reference with { Streams = [missing] };
+        Assert.IsNull(mixed.Pair!.Evidence);
         Assert.IsTrue(mixed.ComparisonRows.All(row => row.Delta == "—"));
         Assert.IsFalse(mixed.ComparisonSummary.Contains("FPS chênh", StringComparison.Ordinal));
         var model = new GamingLabViewModel { Session = session, Comparison = reference };

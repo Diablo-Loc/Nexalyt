@@ -1,5 +1,31 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.12 · Gaming Lab comparison and chat · private build 82
+
+Gaming chat streams replies on an explicit send. The same message can retry once
+for HTTP 500/502/503 before an answer, respecting cancellation and the shared
+deadline. No automatic retry after quota, timeout, disconnect or an interrupted
+answer. Simplified composer, settings and in-thread evidence. The single-frame
+projection distinguishes elapsed CPU time from utilization, system I/O from game
+I/O and sample coverage from continuous observation.
+
+Analysis now compares A (viewed) and B (reference) separately for FPS and pacing.
+Expand the readings for scoped frame statistics, mean bucket times, hardware,
+process samples and per-model GPU context. No new collector. Different capture
+modes remain descriptive. Driver versions are optional numeric user labels,
+persisted on explicit save as a new archive. Never infer a past driver from
+the current PC. Numeric A/B summaries accompany an explicit question on a
+valid pair. Local names, paths, version labels and Windows log detail stay out
+of the automatic projection. User-entered questions can contain personal text.
+
+Checked saved-session replay, split scopes, thread switching, two settings widths,
+HTTP error fixtures, cancellation, label round-trip and one consented live Gemini
+chat on anonymous measurements. Replayed that response after correcting a false
+warning on an explicitly negated CPU-overload claim. The A/B projection was
+verified offline. Safe Release review passed 1,999 regular and 3 recovery-scale
+cases plus 27 packaging checks. No driver changes, physical refresh-rate proof
+or public release.
+
 ## 1.0.7-rc.11 · Gaming Lab chat · private build 81
 
 Widen the floating analysis thread, prioritize selectable answers and keep

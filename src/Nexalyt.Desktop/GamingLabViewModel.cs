@@ -133,6 +133,10 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
     public string? EndEvent { get; init; }
     public string? ImportName { get; init; }
     public string? SavedPath { get; set; }
+    // Optional user label, never inferred from the host when opening an archive.
+    internal string? DriverVersion { get; set; }
+    internal static bool ValidVersion(string? version) => version is null ||
+        version.Length is > 0 and <= 32 && version.Split('.').All(s => s.Length != 0 && s.All(char.IsAsciiDigit));
     public string? AnalysisRange { get; init; }
     public string DisplayName => ImportName ?? Name;
     public string Label => $"{At:HH:mm:ss} · {DisplayName} · {Source}";
@@ -152,6 +156,138 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
 internal sealed record GamingComparisonRow(string Label, string Current, string Previous, string Delta, int Direction);
 
 internal sealed record GamingTraceFile(string Name, string Path);
+
+// Comparison uses only the two selected ranges. Never pair device IDs from separate recordings.
+internal sealed record GamingPair(string Title, string Why, string Note, string Scope, GamingComparisonRow[] Rows, string? Evidence)
+{
+    internal static GamingPair Create(string title, string why, string note, string scope, GamingSessionView first,
+        GamingStreamView current, GamingSessionView second, GamingStreamView reference, bool eligible, bool confirmed)
+    {
+        var rows = new List<GamingComparisonRow>();
+        var context = new System.Text.StringBuilder();
+        context.Append(System.Globalization.CultureInfo.InvariantCulture, $"A=current B=reference; same_scene_settings_user_confirmed={confirmed}; rank_allowed={eligible}; ");
+        context.Append(System.Globalization.CultureInfo.InvariantCulture, $"GPU_tracking_A/B={first.Trace.GpuTrackingRequested}/{second.Trace.GpuTrackingRequested}; ");
+        context.Append("A/B numeric pairs, - means missing. ");
+        void Row(string label, string code, double? a, double? b, bool approximate = false)
+        {
+            if (a is null && b is null) { return; }
+            var prefix = approximate ? "≈ " : "";
+            string Format(double? value) => value is null ? "—" : $"{prefix}{value:0.##}";
+            var delta = a - b;
+            rows.Add(new(label, Format(a), Format(b), delta.HasValue ? $"{prefix}{delta:+0.##;-0.##;0}" : "—", 0));
+            static string Number(double? value) => value?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? "-";
+            context.Append(System.Globalization.CultureInfo.InvariantCulture, $"{code}={Number(a)}/{Number(b)}; ");
+        }
+        var x = current.Metrics!;
+        var y = reference.Metrics!;
+        var approx = x.PercentilesAreApproximate || y.PercentilesAreApproximate;
+        context.Append(System.Globalization.CultureInfo.InvariantCulture, $"approx_quantiles={approx}; ");
+        Row("FPS trung bình", "fps", x.AverageFps, y.AverageFps);
+        Row("1% Low · FPS", "low1", x.OnePercentLow, y.OnePercentLow, approx);
+        Row("0,1% Low · FPS", "low01", current.PointOneLow, reference.PointOneLow);
+        Row("P50 · ms", "p50_ms", x.HasPercentiles ? x.MedianMilliseconds : null, y.HasPercentiles ? y.MedianMilliseconds : null, approx);
+        Row("P95 · ms", "p95_ms", x.HasPercentiles ? x.P95Milliseconds : null, y.HasPercentiles ? y.P95Milliseconds : null, approx);
+        Row("P99 · ms", "p99_ms", x.HasPercentiles ? x.P99Milliseconds : null, y.HasPercentiles ? y.P99Milliseconds : null, approx);
+        static double? Peak(GameFrameSeries s) => s.Timeline.Length > 0 ? s.Timeline.Max(t => t.MaximumMilliseconds) : null;
+        Row("Khung dài nhất · ms", "max_ms", Peak(current.Stream), Peak(reference.Stream));
+        Row("Mốc khựng", "stutters", x.Intervals >= 31 ? x.StutterCandidates : null, y.Intervals >= 31 ? y.StutterCandidates : null);
+        static double? Rate(GameFrameMetrics m) => m.Intervals >= 31 && m.DurationSeconds > 0 ? 60d * m.StutterCandidates / m.DurationSeconds : null;
+        Row("Khựng/phút", "stutters_min", Rate(x), Rate(y));
+        Row("Thời lượng · giây", "seconds", x.DurationSeconds, y.DurationSeconds);
+        Row("Khoảng khung hình", "intervals", x.Intervals, y.Intervals);
+        static double? Time(GamingStreamView view, Func<GamingFrameTiming, double?> read)
+        {
+            var series = view.Stream.TimingTimeline ?? view.Stream.Timeline;
+            return series.Where(t => t.Intervals > 0).Select(t => read(t.Timing)).Average();
+        }
+        void Timing(string metric, Func<GamingFrameTiming, double?> read) =>
+            Row(metric + " · TB cụm (ms)", metric.Replace(" ", "") + "_bucketMean_ms", Time(current, read), Time(reference, read));
+        Timing("CPU Busy", t => t.CpuBusy);
+        Timing("CPU Wait", t => t.CpuWait);
+        Timing("GPU Busy", t => t.GpuBusy);
+        Timing("GPU Wait", t => t.GpuWait);
+        var a = first.Hardware.Timeline;
+        var b = second.Hardware.Timeline;
+        Row("Mẫu cảm biến", "samples", a.Count, b.Count);
+        void Metric(string name, string code, Func<GamingHardwarePoint, double?> read, bool peak = false)
+        {
+            Row(name, code, a.Select(read).Average(), b.Select(read).Average());
+            if (peak) { Row("Đỉnh " + name, code + "_peak", a.Select(read).Max(), b.Select(read).Max()); }
+        }
+        Metric("CPU · %", "cpu_pct", p => p.Cpu, true);
+        Metric("CPU · °C", "cpu_C", p => p.CpuTemperature, true);
+        Metric("CPU · W", "cpu_W", p => p.CpuPower, true);
+        Metric("CPU hiệu dụng · MHz", "effective_MHz", p => p.CpuEffectiveMhz);
+        Metric("CPU Windows · MHz", "reported_MHz", p => p.CpuReportedMhz);
+        Metric("RAM · %", "ram_pct", p => p.Ram);
+        Metric("RAM · GiB", "ram_GiB", p => p.RamUsed, true);
+        Metric("Đọc · MB/s", "system_read_MBps", p => p.DiskReadBytesPerSecond / 1e6, true);
+        Metric("Ghi · MB/s", "system_write_MBps", p => p.DiskWriteBytesPerSecond / 1e6, true);
+        static ProcessResourceRow[] Game(GamingSessionView s) =>
+            s.Processes.SelectMany(p => p.EvidenceRows).Where(p => p.IsGameTarget).ToArray();
+        var ga = Game(first);
+        var gb = Game(second);
+        Row("CPU game · %", "game_cpu_pct", ga.Average(p => p.CpuPercent), gb.Average(p => p.CpuPercent));
+        Row("GPU game · %", "game_gpu_pct", ga.Average(p => p.GpuPercent), gb.Average(p => p.GpuPercent));
+        Row("RAM game · MiB", "game_ws_MiB", ga.Where(p => p.WorkingSetAvailable).Select(p => (double?)p.WorkingSetBytes / 1048576).Average(),
+            gb.Where(p => p.WorkingSetAvailable).Select(p => (double?)p.WorkingSetBytes / 1048576).Average());
+        void Gpu(string label, string code, Func<GamingHardwarePoint, double?> read)
+        {
+            var l = first.Hardware.GpuRepresentative(read);
+            var r = second.Hardware.GpuRepresentative(read);
+            Row(label, code, l ? a.Select(read).Average() : null, r ? b.Select(read).Average() : null);
+            Row("Đỉnh " + label, code + "_peak", l ? a.Select(read).Max() : null, r ? b.Select(read).Max() : null);
+        }
+        Gpu("GPU · %", "gpu_pct", p => p.Gpu);
+        Gpu("GPU · °C", "gpu_C", p => p.GpuTemperature);
+        Gpu("GPU · W", "gpu_W", p => p.GpuPower);
+        Gpu("GPU · MHz", "gpu_MHz", p => p.GpuClockMhz);
+        Gpu("VRAM · GiB", "vram_GiB", p => p.VramUsed);
+        if (a.Any(p => p.SeparateAdapters is { Length: > 0 }) || b.Any(p => p.SeparateAdapters is { Length: > 0 }))
+        {
+            // Device names are for local grouping only. A unique model in each session is
+            // not proof of the same physical adapter or of which one rendered the game.
+            static IEnumerable<GamingAdapterSample[]> Devices(IReadOnlyList<GamingHardwarePoint> points) =>
+                points.SelectMany(p => p.SeparateAdapters ?? (p.GpuIdentityVerified && p.GameGpuName is not null &&
+                    p.GpuAdapterKey is not null ? [GamingAdapterSample.From(p)] : []))
+                    .GroupBy(p => p.Key).Take(8).Select(set => set.ToArray());
+            var devicesA = Devices(a).ToArray();
+            var devicesB = Devices(b).ToArray();
+            int index = 0;
+            context.Append("devices matched by unique display name only, game attribution unknown; ");
+            void Device(GamingAdapterSample[] l, GamingAdapterSample[] r)
+            {
+                var name = (l.Length > 0 ? l : r)[0].Name;
+                var code = FormattableString.Invariant($"dev{++index}");
+                rows.Add(new(name, l.Length > 0 ? $"{l.Length}/{a.Count} mẫu" : "—",
+                    r.Length > 0 ? $"{r.Length}/{b.Count} mẫu" : "—", "", 0));
+                void Reading(string metric, string field, Func<GamingAdapterSample, double?> get)
+                {
+                    Row(metric, code + field, l.Average(get), r.Average(get));
+                    Row("Đỉnh " + metric, code + field + "_peak", l.Max(get), r.Max(get));
+                }
+                Reading("Tải · %", "_pct", p => p.Load);
+                Reading("Nhiệt · °C", "_C", p => p.Temperature);
+                Reading("Công suất · W", "_W", p => p.Power);
+                Reading("Xung · MHz", "_MHz", p => p.ClockMhz);
+                Reading("VRAM · GiB", "_GiB", p => p.UsedGiB);
+            }
+            var used = new HashSet<GamingAdapterSample[]>();
+            foreach (var l in devicesA)
+            {
+                var name = l[0].Name;
+                if (devicesA.Count(g => g[0].Name == name) == 1 &&
+                    devicesB.Where(g => g[0].Name == name).ToArray() is [var r] &&
+                    l.All(p => p.Name == name) && r.All(p => p.Name == name) &&
+                    !name.StartsWith("GPU ", StringComparison.OrdinalIgnoreCase))
+                { Device(l, r); used.Add(r); }
+                else { Device(l, []); }
+            }
+            foreach (var r in devicesB.Where(g => !used.Contains(g))) { Device([], r); }
+        }
+        return new(title, why, note, scope, rows.ToArray(), context.ToString());
+    }
+}
 
 internal sealed class GamingLabViewModel : INotifyPropertyChanged
 {
@@ -327,6 +463,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
 
     private void NotifyComparison()
     {
+        _pair = null;
         foreach (var name in new[] { nameof(ComparisonAnalysisStream), nameof(ComparisonAnalysisSession), nameof(ComparisonRangeLabel),
             nameof(ComparisonDuration), nameof(CanChooseComparisonRange), nameof(ComparisonConditionsConfirmed), nameof(ComparisonTimeOffset),
             nameof(ComparisonSummary), nameof(ComparisonRows), nameof(ChartReference), nameof(ResourceComparison), nameof(ResourceLegend), nameof(ComparisonAssessment),
@@ -564,6 +701,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             if (ReferenceEquals(_session, value)) { return; }
             _session = value;
+            Notify(nameof(CurrentDriver));
             if (ReferenceEquals(_comparison, value)) { Comparison = null; }
             Notify();
             Stream = ChooseStream(value);
@@ -604,6 +742,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             if (ReferenceEquals(_comparison, value) || value is not null && ReferenceEquals(Session, value)) { return; }
             _comparison = value;
+            Notify(nameof(ReferenceDriver));
             ClearComparisonRange();
             Notify();
             OtherStream = ChooseStream(value, Stream?.Stream.Application);
@@ -625,6 +764,86 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             Notify();
             Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonRows)); Notify(nameof(ChartReference)); Notify(nameof(ResourceComparison)); Notify(nameof(ResourceLegend));
         }
+    }
+
+    public string CurrentDriver
+    {
+        get => Session?.DriverVersion ?? "";
+        set => SetDriver(Session, value, nameof(CurrentDriver));
+    }
+
+    public string ReferenceDriver
+    {
+        get => Comparison?.DriverVersion ?? "";
+        set => SetDriver(Comparison, value, nameof(ReferenceDriver));
+    }
+
+    private void SetDriver(GamingSessionView? session, string value, string property)
+    {
+        if (!CanOperate || session is null) { return; }
+        var version = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (!GamingSessionView.ValidVersion(version)) { throw new ArgumentException("Chỉ nhập phiên bản bằng số và dấu chấm."); }
+        if (version == session.DriverVersion) { return; }
+        session.DriverVersion = version;
+        session.SavedPath = null;
+        Notify(nameof(SessionStorage));
+        Notify(property);
+        Notify(nameof(Pair));
+    }
+
+    private GamingPair? _pair;
+    public GamingPair? Pair => _pair ??= CompareSessions();
+    private GamingPair? CompareSessions()
+    {
+        if (Session is null || Comparison is null) { return null; }
+        if (!SameGameStreams) { return new("Không xếp hạng hai phiên", ComparisonSummary, "", "", [], null); }
+        var a = AnalysisStream!;
+        var b = ComparisonAnalysisStream!;
+        var x = a.Metrics!;
+        var y = b.Metrics!;
+        var approx = x.PercentilesAreApproximate || y.PercentilesAreApproximate;
+        bool eligible = ComparableStreams && ComparisonConditionsConfirmed && LossKnown(Session) && LossKnown(Comparison) &&
+            Math.Min(x.Intervals, y.Intervals) >= 1000 && !UnequalDurations(x, y) && !approx &&
+            x.HasPercentiles && y.HasPercentiles && x.OnePercentLow.HasValue && y.OnePercentLow.HasValue;
+        static string Label(string id, GamingSessionView session) =>
+            session.DriverVersion is { } version ? $"{id} ({version})" : id;
+        var left = Label("A", Session);
+        var right = Label("B", Comparison);
+        static int Order(double? a, double? b) => a.HasValue && b.HasValue
+            ? Math.Round(a.Value, 2).CompareTo(Math.Round(b.Value, 2)) : 0;
+        var fps = Math.Sign(Math.Round(x.AverageFps - y.AverageFps, 2));
+        var low = Order(x.OnePercentLow, y.OnePercentLow);
+        var tail = x.HasPercentiles && y.HasPercentiles ? Order(y.P99Milliseconds, x.P99Milliseconds) : 0;
+        var rate = Order(Stutters(b, true), Stutters(a, true));
+        string Leader(int sign) => sign > 0 ? left : right;
+        var title = fps == 0 ? "FPS trung bình ngang nhau" :
+            $"{Leader(fps)} cao hơn {Math.Abs(x.AverageFps - y.AverageFps):0.##} FPS";
+        if (fps != 0 && Math.Min(x.AverageFps, y.AverageFps) > 0)
+        { title += $" ({Math.Abs(x.AverageFps - y.AverageFps) / Math.Min(x.AverageFps, y.AverageFps):0.##%})"; }
+        var rare = Order(a.PointOneLow, b.PointOneLow);
+        var mixed = low * tail < 0 || low * rate < 0 || tail * rate < 0 || rare * (low + tail + rate) < 0;
+        var smooth = mixed ? 0 : Math.Sign(low + tail + rate + rare);
+        if (eligible)
+        {
+            title += mixed ? " · Độ mượt có đánh đổi" : smooth == 0 ? " · Độ mượt tương đương" :
+                $" · {Leader(smooth)} mượt hơn trong lượt này";
+        }
+        else { title += " · Chỉ tham khảo"; }
+        var reasons = new List<string>();
+        if (low != 0) { reasons.Add($"{Leader(low)} giữ 1% Low cao hơn"); }
+        if (rare != 0) { reasons.Add($"{Leader(rare)} có 0,1% Low cao hơn"); }
+        if (tail != 0) { reasons.Add($"{Leader(tail)} có P99 thấp hơn"); }
+        if (rate != 0) { reasons.Add($"{Leader(rate)} ít mốc khựng/phút hơn"); }
+        var why = reasons.Count == 0 ? "Xem số đo của từng phiên bên dưới." : string.Join(" · ", reasons);
+        if (mixed && low * tail < 0)
+        { why += ". P99 là ngưỡng, còn 1% Low phản ánh cả độ dài các khung chậm nhất."; }
+        var caveat = eligible ? "Đo lại cùng cảnh sau khi làm nóng cache shader, chỉ đổi driver để kiểm chứng." :
+            MixedGpuModes ? (Session.Trace.GpuTrackingRequested ? "A bật, B tắt" : "A tắt, B bật") + " GPU Busy/Wait. Đo lại cùng chế độ trước khi chọn driver." :
+            approx ? "Phân vị xấp xỉ. Dùng hai đoạn có dữ liệu từng khung." :
+            !x.HasPercentiles || !y.HasPercentiles ? "Chọn hai đoạn có dữ liệu từng khung." : ComparisonAssessment;
+        var scope = $"{left} · {Session.At:dd/MM HH:mm:ss} · {AnalysisLabel}     /     {right} · {Comparison.At:dd/MM HH:mm:ss} · {ComparisonRangeLabel}";
+        return GamingPair.Create(title, why, caveat, scope, AnalysisSession!, a, ComparisonAnalysisSession!, b,
+            eligible, ComparisonConditionsConfirmed);
     }
 
     public string ComparisonAssessment
@@ -1206,7 +1425,9 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private void SetStatus(string status) { _status = status; Notify(nameof(Status)); }
     private void Notify([CallerMemberName] string? property = null)
     {
+        if (property is nameof(Pair) or nameof(ComparisonAssessment) or nameof(Session) or nameof(Comparison)) { _pair = null; }
         PropertyChanged?.Invoke(this, new(property));
+        if (property is nameof(ComparisonAssessment) or nameof(ComparisonSummary)) { PropertyChanged?.Invoke(this, new(nameof(Pair))); }
         if (property == nameof(GameGpuLabel)) { PropertyChanged?.Invoke(this, new(nameof(GameGpuDetails))); }
         if (property == nameof(ComparisonRows)) { PropertyChanged?.Invoke(this, new(nameof(ComparisonCaption))); }
         if (property == nameof(Diagnosis))
