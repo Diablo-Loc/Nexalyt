@@ -1,5 +1,30 @@
 # Gaming Lab event correlation
 
+## Private qualification result · rc.17 · 29/12/2026
+
+The owner accepted the tested workflow. Two one-minute BH3 recordings
+with and without optional tracing each retained 3,616 intervals at 60.36
+FPS. A manual stop retained 2,085 intervals over 34.81 s. The observed
+switch away from the game at 32.63 s agrees with the player's action.
+The three archives reopened and yielded 9,317 GPU timing pairs in total.
+Independent recomputation agreed with average FPS, 1% low and P99.
+No frame was flagged as a stutter.
+
+Of 949 retained trace peaks, 935 overlapped frame intervals. The other 14
+were outside the first and last measured frames. Both kernel reports
+covered their recording period and flagged partial retention. No game
+frame loss was reported. The traced run used about 0.043 percentage
+points more total CPU and 12.2 MiB more private memory than the control
+for the app and helpers on this machine. Live and SensorHost continued,
+and benchmark helpers exited. A short extra helper start occurred during
+the permissions retry. Independent ETW enumeration was inconclusive.
+
+Keep open for future qualification on a natural stutter, unambiguous
+render-adapter identity on hybrid hardware, service and task attribution,
+independent kernel timing comparison, helper startup cost and other PCs.
+No real model call in these runs. Do not infer a driver or service cause
+from a coincident peak.
+
 Opt-in for a benchmark only. No tracing at startup, on tab navigation or for old
 files. No injection, stack walking, raw paths, window titles or driver install.
 Keep independent Diagnostics locked out while benchmarking. Use installed,

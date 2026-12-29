@@ -1,5 +1,14 @@
 # Nexalyt — current progress
 
+## Gaming Lab · rc.17 accepted for the tested scope · 29/12/2026
+
+The owner closed Gaming Lab after two timed runs and one manual stop on
+the installed 8fdfa3f build. The owner also confirmed normal launch without
+the previous interruption prompt. Reopening the three recordings and
+recomputing average FPS, 1% low and P99 covered 9,317 frame intervals.
+See docs/plans/gaming-event-correlation.md for results and open limits.
+Hardware Monitor is the next review. No publication or tag change.
+
 ## 1.0.7-rc.17 · Startup support journal · private build 87
 
 An observed rc.16 startup dialog reported a missing prior close with no
