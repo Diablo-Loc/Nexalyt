@@ -109,7 +109,7 @@ public partial class MainWindow
         if (!_experienceEnabled || !_loaded || _closing || _supportPromptOpen || _supportPromptsShown.Count >= 3 || !IsActive || !IsEnabled ||
             WindowState == WindowState.Minimized || _maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
             SupportSession.Current is not { } session) { return; }
-        var incident = session.PendingIncident(DateTimeOffset.UtcNow, _supportPromptsShown);
+        var incident = session.PendingIncident(DateTimeOffset.UtcNow, _supportPromptsShown, automatic: true);
         if (incident is null) { return; }
         _supportPromptOpen = true; _supportPromptsShown.Add(incident.Id);
         try

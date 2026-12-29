@@ -409,6 +409,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         AdministrationSession.Close();
+        if (e.ApplicationExitCode == 0) { SupportSession.Current?.Record("closed"); }
         SupportSession.Current?.Dispose();
         _lab?.Dispose();
         base.OnExit(e);

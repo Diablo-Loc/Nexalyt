@@ -1,5 +1,20 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.17 · Startup support journal · private build 87
+
+An observed rc.16 startup dialog reported a missing prior close with no
+recorded exception. The cause of the missing close is unknown. Such markers
+remain in Support without interrupting startup. Keep recorded faults, crashes
+and Live failures eligible for prompts. Track the prior build when known,
+separate detection time from fault evidence and preserve clean exits across
+late delivery callbacks. The only App.xaml.cs change records a clean exit
+before journal disposal. Removing that line reproduces the prior source pin.
+No change to collector permissions, benchmark behavior or support transport.
+Private ReleaseReview passed 2,012 regular cases, 3 recovery-scale cases,
+27 packaging checks and website checks. Excludes power-plan mutation and
+lint. Replayed isolated journal fixtures against installed rc.16 and the
+rc.17 Release assembly. Normal interactive launch remains a user check.
+
 ## 1.0.7-rc.16 · Gaming Lab investigation · private build 86
 
 Enable Truy vết lượt tới in the duration popup, then start the benchmark.
