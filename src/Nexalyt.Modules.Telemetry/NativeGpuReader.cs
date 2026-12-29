@@ -142,6 +142,16 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
             }
         }
         ReadStage?.Invoke(WorkerReadStage.NvidiaSensors);
+        // Some mobile drivers return a successful but stale first sample after
+        // an idle interval. A clock query initiates refresh. Discard its value
+        // and share one cancellable settling interval across all adapters.
+        var primed = false;
+        foreach (var entry in _nvidia)
+        {
+            token.ThrowIfCancellationRequested();
+            if (entry.Handle != 0 && nvmlDeviceGetClockInfo(entry.Handle, 0, out _) == 0) { primed = true; }
+        }
+        if (primed && token.WaitHandle.WaitOne(35)) { token.ThrowIfCancellationRequested(); }
         foreach (var (device, alias, unavailable, maximumPower, name) in _nvidia)
         {
             token.ThrowIfCancellationRequested();
@@ -156,17 +166,13 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
                 continue;
             }
             var firstScalar = result.Count;
-            var status = nvmlDeviceGetMemoryInfo(device, out var memory);
-            Add(result, PerformanceCounterKind.NvidiaMemoryTotal, alias, status == 0 ? memory.Total : null, Reason(status));
-            Add(result, PerformanceCounterKind.NvidiaMemoryUsed, alias,
-                status == 0 && memory.Used <= memory.Total ? memory.Used : null, status == 0 && memory.Used > memory.Total ? "GpuValueInvalid" : Reason(status));
-            status = nvmlDeviceGetTemperature(device, 0, out var temperature);
-            var coreTemperature = TemperatureReading(alias, status, temperature);
+            ReadFramebuffer(device, alias, result);
+            var coreTemperature = ReadCoreTemperature(device, alias);
             var mappedThermals = _nvidiaThermals.GetValueOrDefault(alias);
             var coreFallback = coreTemperature.Value is null ? mappedThermals?.TryReadCore(alias) : null;
             result.Add(coreFallback ?? (coreTemperature.Value is not null ? coreTemperature : coreTemperature with
                 { Reason = mappedThermals?.CoreFailure ?? _nvidiaThermalFailures.GetValueOrDefault(alias) ?? coreTemperature.Reason }));
-            status = nvmlDeviceGetClockInfo(device, 0, out var core);
+            var status = nvmlDeviceGetClockInfo(device, 0, out var core);
             Add(result, PerformanceCounterKind.NvidiaCoreClock, alias, status == 0 ? core : null, Reason(status));
             status = nvmlDeviceGetClockInfo(device, 2, out var clock);
             Add(result, PerformanceCounterKind.NvidiaMemoryClock, alias, status == 0 ? clock : null, Reason(status));
@@ -235,6 +241,86 @@ internal sealed class WindowsNativeGpuApi(bool enableNvidia, bool cardSensors = 
     ];
     private static void Add(List<GpuScalar> result, PerformanceCounterKind kind, string alias, double? value, string? reason = null, string? adapterName = null) =>
         result.Add(new(kind, alias, value, reason ?? (value is null ? "GpuSensorUnsupported" : null), adapterName));
+    private bool _legacyMemoryOnly;
+    private const uint MemoryVersion = 40u | (2u << 24);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NvMemoryV2
+    {
+        public uint Version;
+        public ulong Total, Reserved, Free, Used;
+    }
+
+    [DllImport("nvml.dll", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern uint nvmlDeviceGetMemoryInfo_v2(nint device, ref NvMemoryV2 memory);
+
+    internal static ulong? ActiveFramebufferBytes(ulong total, ulong reserved, ulong free, ulong used)
+    {
+        // NVML documents inclusive used bytes. Some WDDM drivers report
+        // allocations separately. Require one complete accounting identity.
+        if (total is 0 or > 9_007_199_254_740_991UL || free > total || reserved > total - free) { return null; }
+        var allocated = total - free - reserved;
+        return used == total - free || used == allocated ? allocated : null;
+    }
+
+    private void ReadFramebuffer(nint device, string alias, List<GpuScalar> result)
+    {
+        if (!_legacyMemoryOnly)
+        {
+            try
+            {
+                var memory = new NvMemoryV2 { Version = MemoryVersion };
+                var status = nvmlDeviceGetMemoryInfo_v2(device, ref memory);
+                if (status == 0)
+                {
+                    var valid = memory.Version == MemoryVersion && memory.Total is > 0 and <= 9_007_199_254_740_991UL;
+                    var active = valid ? ActiveFramebufferBytes(memory.Total, memory.Reserved, memory.Free, memory.Used) : null;
+                    Add(result, PerformanceCounterKind.NvidiaMemoryTotal, alias, valid ? memory.Total : null, valid ? null : "GpuValueInvalid");
+                    Add(result, PerformanceCounterKind.NvidiaMemoryUsed, alias, active, active.HasValue ? null : "GpuValueInvalid");
+                    return;
+                }
+                if (status is not (3 or 13 or 25)) // unsupported, function not found, argument version mismatch
+                {
+                    Add(result, PerformanceCounterKind.NvidiaMemoryTotal, alias, null, Reason(status));
+                    Add(result, PerformanceCounterKind.NvidiaMemoryUsed, alias, null, Reason(status));
+                    return;
+                }
+            }
+            catch (EntryPointNotFoundException) { _legacyMemoryOnly = true; }
+        }
+        var legacyStatus = nvmlDeviceGetMemoryInfo(device, out var legacy);
+        Add(result, PerformanceCounterKind.NvidiaMemoryTotal, alias, legacyStatus == 0 ? legacy.Total : null, Reason(legacyStatus));
+        Add(result, PerformanceCounterKind.NvidiaMemoryUsed, alias,
+            legacyStatus == 0 && legacy.Used <= legacy.Total ? legacy.Used : null,
+            legacyStatus == 0 && legacy.Used > legacy.Total ? "GpuValueInvalid" : Reason(legacyStatus));
+    }
+
+    private static GpuScalar ReadCoreTemperature(nint device, string alias)
+    {
+        try
+        {
+            var field = new NvFieldValue { FieldId = 308 }; // NVML_FI_DEV_GPU_TEMP, double in Celsius
+            var status = nvmlDeviceGetFieldValues(device, 1, ref field);
+            if (status == 0 && field.Status == 0 && field.FieldId == 308 && field.ScopeId == 0 && field.ValueType == 0)
+            {
+                var precise = PreciseCoreTemperature(alias, field.Timestamp, BitConverter.Int64BitsToDouble((long)field.Value), DateTimeOffset.UtcNow);
+                if (precise.HasValue) { return precise.Value; }
+            }
+        }
+        catch (EntryPointNotFoundException) { }
+        var legacyStatus = nvmlDeviceGetTemperature(device, 0, out var degrees);
+        return TemperatureReading(alias, legacyStatus, degrees);
+    }
+
+    internal static GpuScalar? PreciseCoreTemperature(string alias, long microseconds, double degrees, DateTimeOffset now)
+    {
+        var end = (now.UtcTicks - DateTimeOffset.UnixEpoch.Ticks) / 10;
+        if (microseconds <= 0 || microseconds > end || microseconds < end - 2_000_000 || degrees is not (> 0 and <= 150)) { return null; }
+        return new GpuScalar(PerformanceCounterKind.NvidiaTemperature, alias, degrees,
+            TimestampUtc: DateTimeOffset.UnixEpoch.AddTicks(microseconds * 10));
+    }
+
     internal static GpuScalar TemperatureReading(string alias, uint status, uint degrees)
     {
         // This ambient-cooled Preview treats the observed successful zero as suspect.

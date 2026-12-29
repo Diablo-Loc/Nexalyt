@@ -93,6 +93,37 @@ public sealed class NativeGpuTests
         Assert.AreEqual(0, history.Values.Count);
     }
 
+    [TestMethod]
+    public void NvidiaFramebufferAccountsForInclusiveAndSeparateReservationsWithoutGuessing()
+    {
+        Assert.AreEqual(40, Marshal.SizeOf(typeof(WindowsNativeGpuApi).GetNestedType("NvMemoryV2", System.Reflection.BindingFlags.NonPublic)!));
+        Assert.AreEqual(40, Marshal.SizeOf(typeof(WindowsNativeGpuApi).GetNestedType("NvFieldValue", System.Reflection.BindingFlags.NonPublic)!));
+        Assert.AreEqual(0UL, WindowsNativeGpuApi.ActiveFramebufferBytes(8188, 232, 7956, 0));
+        Assert.AreEqual(100UL, WindowsNativeGpuApi.ActiveFramebufferBytes(4096, 51, 3945, 151));
+        Assert.AreEqual(100UL, WindowsNativeGpuApi.ActiveFramebufferBytes(4096, 51, 3945, 100));
+        Assert.AreEqual(4096UL, WindowsNativeGpuApi.ActiveFramebufferBytes(4096, 0, 0, 4096));
+        Assert.IsNull(WindowsNativeGpuApi.ActiveFramebufferBytes(4096, 51, 3945, 101));
+        Assert.IsNull(WindowsNativeGpuApi.ActiveFramebufferBytes(4096, ulong.MaxValue, 0, 0));
+        Assert.IsNull(WindowsNativeGpuApi.ActiveFramebufferBytes(0, 0, 0, 0));
+        Assert.IsNull(WindowsNativeGpuApi.ActiveFramebufferBytes(1024, 0, 4096, 0));
+    }
+
+    [TestMethod]
+    public void PreciseNvidiaReadingKeepsTheFieldTimeAndRejectsInvalidOrStaleValues()
+    {
+        const string alias = "nvml-gpu-00";
+        var now = DateTimeOffset.UnixEpoch.AddSeconds(8);
+        var sample = WindowsNativeGpuApi.PreciseCoreTemperature(alias, 7_999_800, 50.125, now);
+        Assert.AreEqual(50.125, sample?.Value);
+        Assert.AreEqual(now.AddTicks(-2000), sample?.TimestampUtc);
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 8_000_001, 47, now));
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 5_999_999, 47, now));
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 7_000_000, double.NaN, now));
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 7_000_000, 0, now));
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 7_000_000, 155, now));
+        Assert.IsNull(WindowsNativeGpuApi.PowerReading(alias, 0, 590006, 80000).Value);
+    }
+
     private static readonly string[] TwoGpuNumbers = ["1", "2"];
     [TestMethod]
     public async Task GenericHardwareDoesNotAdvertiseLegacyAcerChannelsOrDuplicateMissingBoardReadings()

@@ -1,5 +1,55 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## NVIDIA readout qualification for rc.18 · 29 December 2026
+
+Owner approved local read-only measurements, the required NVML bindings,
+and updating the private test installation. The scope proposal follows.
+System32 nvml.dll and nvidia-smi were signature and hash checked. The
+public NVIDIA nvidia-settings header nvml.h used for ABI review had SHA-256
+511C746EDAB90132529904E1674EAAA399094C34941B32886E0712BB018B6E98.
+No new driver, service, collector, writes to devices, or changes to the UI.
+
+On a hybrid laptop with NVIDIA 621.01, the first driver read after idle
+often returned a successful stale value, even using the high precision
+temperature field. Some power readings exceeded the validated board limit.
+A temperature read followed by a 32 ms pause did not resolve it. A clock
+query with no pause failed in 7 of 8 pairs. A discarded clock query followed
+by a 35 ms delay matched temperature at the reference precision and clock
+in 8/8 pairs. The worker waits once across devices and honors cancellation.
+Power remains the guarded NVML power usage reading. Do not equate separate
+samples with different averaging periods or claim exact instantaneous parity.
+
+Use existing read-only nvmlDeviceGetFieldValues for field 308, scope 0,
+double in Celsius, valid timestamp up to two seconds old. Retain the original
+integer and mapped core fallback when unsupported. One additional System32
+Cdecl import, nvmlDeviceGetMemoryInfo_v2, uses a versioned 40-byte x64
+structure with four unsigned 64-bit values. The header describes inclusive
+usage but the installed driver reported exclusive usage. Require conservation
+of capacity under one of these conventions before reporting active bytes.
+Do not alter saved reports. Older drivers missing v2 retain legacy reported
+usage which may include reservations. No reserved value assumed. No change
+to handle lifetime or library trust. Exact source pin and ABI allowlist
+reviewed together. 130 focused Release tests passed including existing guard
+checks, ABI size, a stale field, invalid arithmetic and both VRAM conventions.
+
+## NVIDIA accuracy and Live retention proposal · 29 December 2026
+
+Observed on the preceding installed run: NVML legacy fields differed from
+nvidia-smi. Compare paired samples on one verified local adapter at a time.
+Use a separate local, standard-user, bounded, read-only diagnostic probe,
+pinned Windows System32 NVIDIA libraries and signed nvidia-smi. Compare
+the existing NVML temperature, clock, memory and power calls against
+nvmlDeviceGetTemperatureV, nvmlDeviceGetMemoryInfo_v2 and fixed NVML
+field values for GPU temperature, graphics clock and board power
+(instantaneous and average), where supported. No driver install, fan or
+power writes, settings, gaming, load generation or network reporting.
+Only adopt verified bindings needed by the existing reviewed worker,
+keeping per-field validation, API return codes, device identity, cleanup,
+fallback for older drivers and the exact-source guard. Recheck installed
+app with a private integrated build under the existing installer and Live
+guards. Use user-driven tab changes, read process counters and bounded
+local numerical evidence. No UI changes, publication or Windows changes.
+
 ## Hardware Monitor · visibility, measurement and WPF isolation · 29 December 2026
 
 ### Runtime boundary
