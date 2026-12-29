@@ -651,27 +651,54 @@
                     <Expander Header="Đối chiếu từng chỉ số" FontSize="15" x:Name="PairDetails" Foreground="#92D7FF" Margin="0,5,0,0">
                       <StackPanel>
                         <CheckBox Content="Cùng cảnh, thiết lập và điều kiện đo" IsChecked="{Binding ComparisonConditionsConfirmed}" Margin="6,12,0,2" Foreground="#B7CCE6"/>
-                        <Grid Margin="6,12,6,6" TextElement.FontSize="15">
-                          <Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="0.75*"/></Grid.ColumnDefinitions>
-                          <TextBlock Text="Chỉ số" Foreground="#BFD0E6"/>
-                          <TextBlock Grid.Column="1" Text="A · Đang xem" Foreground="#87EEE3" TextWrapping="Wrap"/>
-                          <TextBlock Grid.Column="2" Text="B · Đối chiếu" Foreground="#CBADFF" TextWrapping="Wrap"/>
-                          <TextBlock Grid.Column="3" Text="A − B" Foreground="#BFD0E6"/>
-                        </Grid>
-                        <ItemsControl ItemsSource="{Binding Pair.Rows}" FontSize="15">
-                          <ItemsControl.ItemTemplate><DataTemplate>
-                            <Border BorderBrush="#243F55" BorderThickness="0,1,0,0" Padding="6,5">
-                              <Grid>
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="0.75*"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Label}" TextWrapping="Wrap" Foreground="#DBE9F7"/>
-                                <TextBlock Grid.Column="1" Text="{Binding Current}" TextWrapping="Wrap" Margin="0,0,6,0" Foreground="#87EEE3"/>
-                                <TextBlock Grid.Column="2" Text="{Binding Previous}" TextWrapping="Wrap" Margin="0,0,6,0" Foreground="#CBADFF"/>
-                                <TextBlock Grid.Column="3" Text="{Binding Delta}" TextWrapping="Wrap" Foreground="#DBE9F7"/>
-                              </Grid>
-                            </Border>
-                          </DataTemplate></ItemsControl.ItemTemplate>
+                        <ItemsControl FontSize="15" Margin="0,4,0,0">
+                          <ItemsControl.Style>
+                            <Style TargetType="ItemsControl">
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsExpanded, ElementName=PairDetails}" Value="True">
+                                  <Setter Property="ItemsSource" Value="{Binding Pair.Rows}"/>
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </ItemsControl.Style>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Border x:Name="MeasureLine" BorderBrush="#243F55" BorderThickness="0,1,0,0" Padding="8,4" CornerRadius="5">
+                                <Grid>
+                                  <Grid.ColumnDefinitions><ColumnDefinition Width="1.5*"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="0.8*"/></Grid.ColumnDefinitions>
+                                  <TextBlock x:Name="MetricName" Text="{Binding Label}" Margin="0,2,8,2" TextWrapping="Wrap" Foreground="#DBE9F7"/>
+                                  <Border x:Name="CellA" Grid.Column="1" HorizontalAlignment="Left" CornerRadius="4" Padding="6,2" Margin="0,0,4,0">
+                                    <TextBlock x:Name="ValueA" Text="{Binding Current}" TextWrapping="Wrap" Foreground="#87EEE3"/>
+                                  </Border>
+                                  <Border x:Name="CellB" Grid.Column="2" HorizontalAlignment="Left" CornerRadius="4" Padding="6,2" Margin="0,0,4,0">
+                                    <TextBlock x:Name="ValueB" Text="{Binding Previous}" TextWrapping="Wrap" Foreground="#D1BBFF"/>
+                                  </Border>
+                                  <TextBlock Grid.Column="3" Text="{Binding Delta}" TextWrapping="Wrap" Margin="0,2,4,2" Foreground="#C0D2E5" TextAlignment="Right"/>
+                                </Grid>
+                              </Border>
+                              <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsHeading}" Value="True">
+                                  <Setter TargetName="MeasureLine" Property="Margin" Value="0,10,0,0"/>
+                                  <Setter TargetName="MeasureLine" Property="Background" Value="#203951"/>
+                                  <Setter TargetName="MeasureLine" Property="Padding" Value="8,7"/>
+                                  <Setter TargetName="MeasureLine" Property="TextElement.FontWeight" Value="SemiBold"/>
+                                  <Setter TargetName="MetricName" Property="Foreground" Value="#FFE0A1"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Direction}" Value="1">
+                                  <Setter TargetName="CellA" Property="Background" Value="#15544F"/>
+                                  <Setter TargetName="ValueA" Property="FontWeight" Value="Bold"/>
+                                  <Setter TargetName="ValueA" Property="Foreground" Value="#EEFFFF"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Direction}" Value="-1">
+                                  <Setter TargetName="CellB" Property="Background" Value="#503A7A"/>
+                                  <Setter TargetName="ValueB" Property="FontWeight" Value="Bold"/>
+                                  <Setter TargetName="ValueB" Property="Foreground" Value="#FCF6FF"/>
+                                </DataTrigger>
+                              </DataTemplate.Triggers>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="Cảm biến lấy trung bình các mẫu có số đo, trừ dòng đỉnh. Dấu — khi không có số đo tương ứng. GPU cùng tên chỉ được đặt cạnh nhau để tham khảo. Biểu đồ và mốc bên dưới thuộc A." Style="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                        <TextBlock Text="Ô in đậm là kết quả tốt hơn khi đủ điều kiện so sánh. Chênh lệch tính từ số gốc. Cảm biến hiển thị trung bình hoặc đỉnh. GPU cùng tên chỉ để tham khảo. Biểu đồ bên dưới thuộc A." Style="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                       </StackPanel>
                     </Expander>
                   </StackPanel>
@@ -700,7 +727,7 @@
                   <TextBlock Text="{Binding DiagnosticTitle}" Foreground="#FFBBD0E3" FontSize="14" TextWrapping="Wrap"/>
                 </StackPanel>
               </Border>
-              <ListBox x:Name="DiagnosisSpikes" ItemsSource="{Binding Spikes}" IsSynchronizedWithCurrentItem="True" SelectionChanged="DiagnosisSpikeChanged" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" MaxHeight="104" AutomationProperties.Name="Chọn mốc phân tích">
+              <ListBox x:Name="DiagnosisSpikes" ItemsSource="{Binding Spikes, NotifyOnTargetUpdated=True}" TargetUpdated="SpikesRebound" IsSynchronizedWithCurrentItem="True" SelectionChanged="DiagnosisSpikeChanged" Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" MaxHeight="104" AutomationProperties.Name="Chọn mốc phân tích">
                 <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
                 <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Padding" Value="12,10"/><Setter Property="Margin" Value="0,0,8,8"/><Setter Property="MinWidth" Value="130"/><Setter Property="Background" Value="#FF132438"/><Setter Property="Foreground" Value="#FFDCEBFA"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="Choice" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="7" BorderBrush="#FF355169" BorderThickness="1"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="Choice" Property="Background" Value="#FF174257"/><Setter TargetName="Choice" Property="BorderBrush" Value="#FF78DCE9"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Choice" Property="BorderBrush" Value="#FFDAECFF"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
                 <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Position}" FontSize="14" FontWeight="SemiBold"/><TextBlock Text="{Binding Frametime}" FontSize="13" Foreground="#FFEBC680" TextWrapping="Wrap" Margin="0,4,0,0"/></StackPanel></DataTemplate></ListBox.ItemTemplate>

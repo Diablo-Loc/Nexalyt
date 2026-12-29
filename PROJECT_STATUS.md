@@ -1,5 +1,23 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.14 · Gaming Lab session review · private build 84
+
+Session, stream and range changes publish one coherent comparison. Clear the
+reference with the primary session. Rebind a value-equal spike to the active
+recording. Cache the KPI rows until the pair or range changes and materialize
+the expanded table only while it is open. Group hardware by scope and adapter.
+Emphasize key readings only for eligible comparisons. Removed unused analysis
+properties. Capture, driver access and Google transport remain unchanged.
+
+Offline checks used three existing recordings. Recalculating FPS, 1% Low, P99
+and stutter counts from 14,022 retained intervals matched the displayed metrics.
+Checked selection, range reset, chat focus and the comparison layout in inactive
+WPF at widths 685 and 1190. The reference switch probe observed one pair update
+instead of six and one KPI table update instead of four. Thread allocations
+fell from about 801 to 398 KiB per switch in that probe. This does not measure
+display refresh, in-game overhead or long-session behavior. Prior online Gemini
+and controlled cross-driver qualification items remain open. No public release.
+
 ## 1.0.7-rc.13 · Gaming Lab capture profile · private build 83
 
 New game captures reuse the Overview inventory and read display driver versions

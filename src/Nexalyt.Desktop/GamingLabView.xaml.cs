@@ -316,8 +316,8 @@ public partial class GamingLabView : UserControl
     private bool _gpuChannelPreferred;
     private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(GamingLabViewModel.ComparisonAnalysisStream) or nameof(GamingLabViewModel.AnalysisStream)) { SetComparisonFields(); }
-        if (args.PropertyName is nameof(GamingLabViewModel.ComparisonAnalysisStream) or nameof(GamingLabViewModel.ComparisonConditionsConfirmed))
+        if (args.PropertyName == nameof(GamingLabViewModel.ComparisonAnalysisStream)) { SetComparisonFields(); }
+        if (args.PropertyName == nameof(GamingLabViewModel.ComparisonConditionsConfirmed))
         {
             _questionLifetime?.Cancel();
             SelectConversation();
@@ -334,8 +334,6 @@ public partial class GamingLabView : UserControl
         AnalysisError.Text = string.Empty;
         SetAnalysisFields();
         RefreshWindowsCorrelation();
-        _questionLifetime?.Cancel();
-        SelectConversation();
     }
 
     private void SetAnalysisFields()
@@ -385,7 +383,7 @@ public partial class GamingLabView : UserControl
     }
 
     private void ResetComparisonScopes(object sender, RoutedEventArgs args)
-    { _model?.ClearAnalysisRange(); _model?.ClearComparisonRange(); SetComparisonFields(); }
+    { _model?.ClearAnalysisRange(both: true); }
 
     private void SelectConversation()
     {
@@ -429,6 +427,17 @@ public partial class GamingLabView : UserControl
                     { item.BringIntoView(new Rect(0, 0, 1, 1)); }
                 }, System.Windows.Threading.DispatcherPriority.Loaded);
             }
+        }
+    }
+
+    private void SpikesRebound(object sender, System.Windows.Data.DataTransferEventArgs args)
+    {
+        // The selector can retain a value-equal spike from a different session.
+        if (args.Property == ItemsControl.ItemsSourceProperty && sender is ListBox { Items.Count: > 0 } list &&
+            !ReferenceEquals(list.SelectedItem, list.Items[0]))
+        {
+            list.SelectedIndex = -1;
+            list.SelectedIndex = 0;
         }
     }
 

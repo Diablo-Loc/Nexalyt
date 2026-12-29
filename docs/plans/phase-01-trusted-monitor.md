@@ -1,5 +1,13 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Gaming Lab session review · 1.0.7-rc.14
+
+Keep the frame stream, selected event, chat scope and displayed pair consistent
+when replacing either session. Validate value-equal events, stale selector
+callbacks, independent ranges, clearing A, empty scopes and unsupported ranking.
+Keep the detail rows unloaded when collapsed. Use supplied recordings for WPF
+layout and raw metric checks. No new capture, driver or cloud authorization.
+
 ## Gaming Lab capture profile · 1.0.7-rc.13
 
 Keep the display map read scoped to benchmark start and preserve ambiguous driver

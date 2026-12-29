@@ -76,6 +76,57 @@ public sealed class GamingBenchmarkArchiveTests
     }
 
     [TestMethod]
+    public void SwitchingReferencePublishesOneCoherentComparisonAndDropsOldStream()
+    {
+        var file = Snapshot();
+        var original = file.Trace.Streams[0];
+        var series = original with
+        {
+            RangeFrames = original.Frames.Select((frame, i) => new GamingTimedFrame(i / 60d, frame, false)).ToArray()
+        };
+        file = file with { Trace = file.Trace with { Streams = [series] } };
+        var first = file.ToSession("a.nxbench");
+        var second = file.ToSession("b.nxbench");
+        var third = file.ToSession("c.nxbench");
+        var model = new GamingLabViewModel { Session = first, Comparison = second };
+        Assert.IsNull(model.SetComparisonScopes(1, 12, 2, 15));
+        var oldRows = model.ComparisonRows;
+        var previous = model.Pair;
+        var pairUpdates = 0;
+        var rowUpdates = 0;
+        model.PropertyChanged += (_, args) =>
+        {
+            if (ReferenceEquals(model.Comparison, third))
+            {
+                Assert.AreSame(third.Streams[0], model.ComparisonAnalysisStream);
+                Assert.AreNotSame(previous, model.Pair);
+                Assert.AreNotSame(oldRows, model.ComparisonRows);
+            }
+            if (args.PropertyName == nameof(model.Pair)) { pairUpdates++; }
+            if (args.PropertyName == nameof(model.ComparisonRows)) { rowUpdates++; }
+        };
+        model.Comparison = third;
+        var activeRows = model.ComparisonRows;
+        model.OtherStream = second.Streams[0];
+        model.OtherStream = null;
+        Assert.AreSame(third.Streams[0], model.OtherStream);
+        Assert.AreSame(activeRows, model.ComparisonRows);
+        Assert.AreEqual(1, pairUpdates);
+        Assert.AreEqual(1, rowUpdates);
+        model.Session = third;
+        Assert.IsNull(model.Comparison);
+        Assert.IsNull(model.Pair);
+        Assert.AreSame(third.Streams[0], model.AnalysisStream);
+        Assert.IsTrue(model.ComparisonRows.All(row => row.Delta == "—"));
+        model.Comparison = first;
+        model.Session = null;
+        Assert.IsFalse(model.HasComparison);
+        Assert.IsNull(model.ComparisonAnalysisStream);
+        model.Comparison = second;
+        Assert.IsFalse(model.HasComparison);
+    }
+
+    [TestMethod]
     public async Task DriverPairBalancesSpeedAndStutterWithoutSendingLabels()
     {
         var file = Snapshot() with { Trace = Snapshot().Trace with { OverflowedPresents = 0 } };
@@ -88,6 +139,10 @@ public sealed class GamingBenchmarkArchiveTests
         Assert.IsNotNull(model.Pair);
         StringAssert.Contains(model.Pair.Title, "Chỉ tham khảo");
         model.ComparisonConditionsConfirmed = true;
+        Assert.AreEqual(1, model.Pair.Rows.Single(r => r.Label == "FPS trung bình").Direction);
+        Assert.AreEqual(-1, model.Pair.Rows.Single(r => r.Label == "P99 · ms").Direction);
+        Assert.AreEqual(-1, model.Pair.Rows.Single(r => r.Label == "1% Low · FPS").Direction);
+        Assert.IsTrue(model.Pair.Rows.Where(r => r.IsHeading).All(r => r.Direction == 0));
         StringAssert.Contains(model.Pair.Title, "A (31.0.12345) cao hơn 10 FPS");
         StringAssert.Contains(model.Pair.Title, "B (33.4.99999) mượt hơn");
         StringAssert.Contains(model.Pair.Evidence!, "1% Low: A=20, B=70 · cao hơn tốt hơn · B tốt hơn");
@@ -365,6 +420,8 @@ public sealed class GamingBenchmarkArchiveTests
         StringAssert.Contains(mixed.ComparisonAssessment, "tắt / bật");
         StringAssert.Contains(mixed.ComparisonCaption, "tham khảo");
         Assert.IsTrue(mixed.ComparisonRows.All(row => row.Direction == 0 && row.Delta != "—"));
+        mixed.ComparisonConditionsConfirmed = true;
+        Assert.IsTrue(mixed.Pair.Rows.All(row => row.Direction == 0));
         var missing = stream with { UnlocatedLoss = true };
         mixed.Comparison = reference with { Streams = [missing] };
         Assert.IsNull(mixed.Pair!.Evidence);
