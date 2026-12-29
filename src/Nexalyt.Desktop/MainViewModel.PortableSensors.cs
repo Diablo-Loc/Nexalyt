@@ -10,13 +10,15 @@ public sealed partial class MainViewModel
 
     internal void PresentPortableSensors(PortableSensorFrame? frame, string? status = null)
     {
-        _portableSensors = frame;
-        PortableSensorStatus = status ?? (frame is null ? "Cảm biến phần cứng đã dừng."
+        var nextStatus = status ?? (frame is null ? "Cảm biến phần cứng đã dừng."
             : frame.Status == "Starting" ? "Đang nhận diện cảm biến phần cứng · chưa có số đo mới."
             : frame.FailedGroups is { Length: > 0 } failed ? "Cảm biến một phần · nhóm chưa khởi tạo được: " + string.Join(", ", failed)
             : frame.Status == "Partial" ? "Cảm biến phần cứng · dữ liệu một phần · chỉ đọc"
             : frame.Elevated ? "Cảm biến phần cứng · quyền nâng cao · chỉ đọc"
             : "Cảm biến cơ bản · bật quyền nâng cao để đọc nhiệt CPU và bo mạch khi được hỗ trợ.");
+        if (frame is null && _portableSensors is null && PortableSensorStatus == nextStatus) { return; }
+        _portableSensors = frame;
+        PortableSensorStatus = nextStatus;
         // Keep the last rendered identity until the table consumes the transition.
         // An unavailable source must also invalidate a table with unchanged Live history.
         if (_presentedPortableSensors is not null && PortableSensors is null) { RefreshSensorPage(); }

@@ -10,6 +10,89 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeGpuTests
 {
+    [TestMethod]
+    public async Task HiddenMonitorDropsItsStatisticsAndDoesNotRebroadcastAnUnchangedStop()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        await model.LoadAsync(default);
+        var field = typeof(MainViewModel).GetField("_sensorStatistics",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        model.RefreshSensorPage();
+        Assert.IsNull(field.GetValue(model));
+        model.SetSensorPageVisible(true);
+        Assert.IsNotNull(field.GetValue(model));
+        model.SetSensorPageVisible(false);
+        Assert.IsNull(field.GetValue(model));
+        Assert.AreEqual(0, model.SensorGroups.Count);
+        model.PresentPortableSensors(null);
+        var changes = 0;
+        model.PropertyChanged += (_, _) => changes++;
+        model.PresentPortableSensors(null);
+        Assert.AreEqual(0, changes);
+        model.PresentPortableSensors(null, "source lost");
+        Assert.IsGreaterThan(0, changes);
+        Assert.IsNull(field.GetValue(model));
+    }
+
+    [TestMethod]
+    public void StableSensorLayoutUpdatesInterleavedCategoriesAndRebuildsOnReorder()
+    {
+        var group = new SensorDisplayGroup("fixture");
+        var a = new SensorDisplayRow("core", "40", "°C", "", "", "", "", "", null);
+        var b = a with { Name = "power", Unit = "W" };
+        var c = a with { Name = "board" };
+        group.ReplaceRows([a, b, c]);
+        var categories = group.Categories;
+        group.ReplaceRows([a, b with { Current = "50" }, c with { Current = "43" }]);
+        Assert.AreSame(categories, group.Categories);
+        Assert.AreEqual("43", categories[0].Readings[1].Reading.Current);
+        Assert.AreEqual("50", categories[1].Readings[0].Reading.Current);
+        group.ReplaceRows([b, c, a]);
+        Assert.AreEqual("power", group.Categories[0].Readings[0].Reading.Name);
+        Assert.AreEqual("core", group.Categories[1].Readings[1].Reading.Name);
+    }
+
+    [TestMethod]
+    public void SensorWindowTracksEvictionMixedQualityGapsAndSequenceReuse()
+    {
+        var session = Guid.NewGuid();
+        var origin = DateTimeOffset.UnixEpoch;
+        HistoryFrame Sample(int i, MeasurementQuality quality = MeasurementQuality.Measured)
+        {
+            var value = quality == MeasurementQuality.Unavailable ? (double?)null : i % 101;
+            var item = new MetricObservation(session, "device-1", "1.0", new("cpu.utilization", "%", "FixtureApi", "fixture"),
+                i, i * 100L, i * 100L + 10, 1000, null, 0,
+                new("cpu.utilization", value, "%", origin.AddMilliseconds(i * 100), "fixture/v1", quality,
+                    quality == MeasurementQuality.Unavailable ? "Missing" : null));
+            Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate([item], [item.Capability], out var frame));
+            return frame!;
+        }
+
+        var samples = Enumerable.Range(1, 360).Select(i => Sample(i)).ToArray();
+        samples[28] = Sample(29, MeasurementQuality.Unavailable);
+        var history = new MainViewModel.SensorHistoryStatistics();
+        for (var start = 0; start <= 60; start++)
+        {
+            var window = samples[start..(start + 300)];
+            history.Update(window);
+            var values = window.Select(f => f.Observations[0].Measurement.Value).OfType<double>().ToArray();
+            var stats = history.Values.Values.Single();
+            Assert.AreEqual(values.Min(), stats.Minimum);
+            Assert.AreEqual(values.Max(), stats.Maximum);
+            Assert.AreEqual(values.Average(), stats.Average, 1e-9);
+            Assert.IsFalse(stats.IsMixed);
+        }
+
+        samples[143] = Sample(144, MeasurementQuality.Synthetic);
+        history.Update(samples[60..]);
+        Assert.IsTrue(history.Values.Values.Single().IsMixed);
+        session = Guid.NewGuid();
+        history.Update(Enumerable.Range(1, 40).Select(i => Sample(i)).ToArray());
+        Assert.AreEqual(20.5, history.Values.Values.Single().Average, 1e-9);
+        history.Update([]);
+        Assert.AreEqual(0, history.Values.Count);
+    }
+
     private static readonly string[] TwoGpuNumbers = ["1", "2"];
     [TestMethod]
     public async Task GenericHardwareDoesNotAdvertiseLegacyAcerChannelsOrDuplicateMissingBoardReadings()

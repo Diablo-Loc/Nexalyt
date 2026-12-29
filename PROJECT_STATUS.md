@@ -1,5 +1,29 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · Live cost and visibility after e35f9d1 · 29/12/2026
+
+Hardware Monitor now retains its rolling summaries only while visible.
+Unchanged layouts reuse row bindings, stopped sensors avoid redundant
+notifications and logical processor names are formatted on demand.
+Shared Live sources remain available to other consumers. No layout,
+runtime permissions, source API, driver, guard or installer changes.
+
+The storage binding test now uses one WPF dispatcher with a separate
+stage-aware timeout. The former dispatcher timer could not observe
+hangs on its own thread. The original blocked call is unknown. The
+fixture passed in 73 ms in the full suite. ReleaseReview built with
+zero warnings/errors, passed 2,036 ordinary tests, 3 recovery tests
+and 27 packaging checks. The safe scope excludes real power plan
+mutation and does not run lint. Power transitions were simulated.
+
+Installed rc.17 recorded 0.30%, 0.37%, 0.15% combined CPU before,
+during and after the tab visit. All four processes exited. Private
+bytes were still above the starting level on return. These observations
+predate the code changes. See docs/plans/phase-01-trusted-monitor.md
+for paired readings, algorithm measurements, the NVIDIA discrepancies,
+denied independent NVMe check and remaining hardware qualification.
+No new build installed or published.
+
 ## Hardware Monitor · backend after 6b1a7fc · 29/12/2026
 
 Windows 11 x64. Extended grouped PDH processor detail to 128 logical

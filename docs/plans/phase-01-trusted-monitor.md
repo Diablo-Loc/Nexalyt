@@ -1,5 +1,108 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Hardware Monitor · visibility, measurement and WPF isolation · 29 December 2026
+
+### Runtime boundary
+
+The installed Windows x64 build was 1.0.7-rc.17 (8fdfa3f), verified against
+533 payload files. These readings predate the source changes here and in
+e35f9d1. The owner changed tabs manually. No concurrent benchmark, driver
+installation, stress workload, power change or UI automation was requested.
+
+Live is shared. On normal launch, the basic worker and the optional sensor
+helper can run before the first visit to Hardware Monitor. Overview, recording,
+Gaming Lab and diagnostics can need their readings. Closing the tab must not
+restart them or drop the shared history. Reading a discrete GPU may wake it.
+These measurements do not establish battery drain or GPU residency.
+
+Hardware Monitor builds rows and statistics when visible. Retiring the tab now
+drops the complete block cache, the visible groups and the advanced dictionary
+capacity. On reentry the standard window comes from shared Live history and the
+advanced statistics start over. A block has 20 immutable frames. Reuse requires
+every frame reference in order. The current history cap is 300. A changed frame,
+a partial prefix after eviction, or an incomplete tail cannot reuse an invalid
+aggregate. Preserve source, device, quality, min/max and count-weighted averages.
+No polling, history or actor added outside the tab. Repeated empty stop reports
+do not invalidate the GPU choices again. Per-processor names are lazy. Stable
+row layouts reuse category objects. The portable view-model integrity pin
+covers only the reviewed empty-state notification change.
+
+### Resource observations
+
+Local evidence in artifacts/hw-live-ordinary-01/usage.csv. Input is elapsed
+seconds, per-process cumulative CPU time normalized over 20 logical processors
+and private bytes, sampled approximately once per second. The observer tracked
+two Nexalyt processes, CollectorHost and SensorHost. The first collector sample
+was at 5.08 s, the first SensorHost sample at 14.22 s. Transition intervals are
+excluded. The following times are relative to the first observed process.
+
+| View | Seconds | Combined CPU | Main CPU | Mean private MiB, combined |
+| --- | --- | --- | --- | --- |
+| Overview | 30–105 | 0.301% | 0.138% | 238.7 |
+| Hardware Monitor | 130–235 | 0.371% | 0.303% | 263.05 |
+| Overview again | 270–307 | 0.148% | 0.099% | 275.9 |
+
+All four exited on ordinary close, zero remaining at 315.24 s. The original
+process IDs were stable across views. The final interval retained more private
+memory as the Live window filled. A single pass cannot attribute that increase
+to the tab or rule out long-run growth. Private bytes are not resident RAM.
+Power transitions remain simulated. Existing policy retires the session on
+suspend/resume and requires a fresh launch.
+
+### Paired readings
+
+Separate installed software-rendered evidence profile with NVIDIA enabled,
+without the portable helper. Operator pause, 20 samples, 20 history frames,
+worker and application exited 0, no pending cleanup. Local evidence in
+artifacts/hw-live-review-01. One captured snapshot, not a continuous trace.
+The Windows and NVIDIA observation envelope was 15:33:00.675–15:33:01.220 UTC.
+The app timestamps were 15:33:00.715 for RAM and 15:33:01.113 for GPU.
+
+* Windows visible memory matched at 31.72643 GiB. Available RAM differed
+  by 17.94 MiB. The Windows drive capacity matched at 475.66015 GiB.
+* RTX 4060 Laptop with driver 621.01. Total 8,188 MiB and utilization 0%
+  agreed. NVML v1 reported 232 MiB used. The reference reported 0 MiB of
+  active contexts and a later explicit query gave 232 MiB reserved. These
+  scopes must stay distinct. Never subtract a machine-specific constant.
+* NVIDIA core temperature 65 vs 50.98 °C, graphics clock 2,250 vs 1,335 MHz
+  and power 1.20 vs 15.47 W were not validated. The independent NVAPI hotspot
+  read 59.41 °C. A separate reference query returned average 1.00 vs instant
+  17.99 W with default power.draw 17.99 W. Repeat under matching sampling
+  modes on a second driver. This observation does not prove the reason for
+  the earlier differences. No correction factor or invented fallback.
+* The startup NVMe snapshot at 15:32:54.977 UTC reported 51.85 °C, 100%
+  spare, 2% used endurance, zero critical warning and media errors. Windows
+  denied the independent reliability counter on the uniquely matched drive.
+  No elevation. Battery 80% at capture and 79% in a later Windows query are
+  separate observations. CPU temperature and power lack a paired reference.
+
+### Isolated statistics check
+
+Local harness in artifacts/hw-history-cost-01 used the production statistics
+implementation with 48 supplied metrics per frame and a sliding 300-frame
+window. All 121 windows matched the complete scan for membership, extrema
+and mixed quality, with mean differences below 1e-9. Four alternating Release
+runs of 120 updates each measured 804–828 µs and 9,632 allocated bytes per
+full scan vs 91–116 µs and 1,249 bytes per rolling update. This measures the
+algorithm only. Recheck the integrated application on a future private build.
+
+### Storage binding fixture
+
+The earlier inactive host recorded only the active fixture. It used FakeApi
+and no physical NVMe reads. Its timer started after Close and ran on the same
+dispatcher, so a blocked load, layout or close could bypass the timeout.
+The replacement runs one STA dispatcher for load through disposal, awaits
+Closed without pushing a nested frame, and monitors the stage independently
+from the test thread with a 15 s deadline. Both widths, automation name,
+all eight cards, original timestamp, hidden window, five-second Closed check
+and thread termination remain checked. This removes a confirmed watchdog
+blind spot. There was no historical stack dump to prove which call blocked.
+
+Real AMD CPUs, Radeon, Arc, additional board controllers, multiple sockets,
+sleeping discrete GPUs, SATA and sustained multi-cycle memory checks remain
+outside this machine's evidence. Use the existing matrix below before making
+a hardware-wide accuracy claim.
+
 ## Hardware Monitor backend · Windows 11 x64 · 29 December 2026
 
 This revision supersedes the 64-logical-processor PDH limit below. It uses

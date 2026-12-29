@@ -364,20 +364,51 @@ public sealed class NvmeAcquisitionTests
         }
     }
 
-    [STATestMethod(UseSTASynchronizationContext = true)]
+    [TestMethod]
     public async Task CompiledStoragePanelBindsRealCardsAndOriginalTimestampWithoutShowingWindow()
     {
+        // A single WPF pump owns load, layout, deferred close and disposal.
+        // A watchdog on the same dispatcher cannot detect a blocked STA.
+        var stage = "start";
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+                var check = dispatcher.InvokeAsync(async () =>
+                {
+                    try { await CheckStoragePanelAsync(value => Volatile.Write(ref stage, value)); }
+                    finally { dispatcher.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Background); }
+                }).Task.Unwrap();
+                System.Windows.Threading.Dispatcher.Run();
+                check.GetAwaiter().GetResult();
+                completion.TrySetResult();
+            }
+            catch (Exception error) { completion.TrySetException(error); }
+        }) { IsBackground = true, Name = "Storage panel WPF test" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try { await completion.Task.WaitAsync(TimeSpan.FromSeconds(15)); }
+        catch (TimeoutException) { Assert.Fail($"Storage panel timed out during {Volatile.Read(ref stage)}."); }
+        Assert.IsTrue(thread.Join(TimeSpan.FromSeconds(2)));
+    }
+
+    private static async Task CheckStoragePanelAsync(Action<string> stage)
+    {
+        stage("fixture load");
         using var api = new FakeApi(); await using var model = new MainViewModel(Source(Reader(api)));
         await model.LoadAsync(default); model.FlushGpuPresentation();
-        var window = new MainWindow(model); var closed = false; var frame = new System.Windows.Threading.DispatcherFrame();
-        var timeout = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-        timeout.Tick += (_, _) => frame.Continue = false;
-        window.Closed += (_, _) => { closed = true; frame.Continue = false; };
+        stage("construct window");
+        var window = new MainWindow(model);
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        window.Closed += (_, _) => closed.TrySetResult();
         try
         {
             var content = (System.Windows.FrameworkElement)window.Content;
             foreach (var width in new[] { 560, 960 })
             {
+                stage($"layout and bindings at {width}");
                 content.Measure(new System.Windows.Size(width, 1800)); content.Arrange(new System.Windows.Rect(0, 0, width, 1800)); content.UpdateLayout();
                 Assert.IsFalse(window.IsVisible);
                 var items = (System.Windows.Controls.ItemsControl)window.FindName("StorageHealthItems");
@@ -392,9 +423,11 @@ public sealed class NvmeAcquisitionTests
         }
         finally
         {
+            stage("request close");
             window.DataContext = null; window.Close();
-            if (!closed) { timeout.Start(); System.Windows.Threading.Dispatcher.PushFrame(frame); }
-            timeout.Stop(); Assert.IsTrue(closed);
+            stage("await Closed");
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            stage("dispose and shut down dispatcher");
         }
     }
 

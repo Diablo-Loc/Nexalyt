@@ -52,25 +52,26 @@ public sealed class SensorDisplayGroup(string name) : INotifyPropertyChanged
     public IReadOnlyList<SensorCategoryDisplay> Categories { get; private set; } = [];
     public bool Expanded { get; set; }
 
+    private SensorRowDisplay[] _rowDisplays = [];
+
     internal void ReplaceRows(List<SensorDisplayRow> rows)
     {
         if (Rows.SequenceEqual(rows)) { return; }
-        Rows = rows.AsReadOnly();
-        var groups = rows.GroupBy(row => row.Category).ToArray();
-        if (groups.Length == Categories.Count && groups.Select((group, index) =>
-            group.Key == Categories[index].Name && group.Select(row => (row.Name, row.Unit))
-                .SequenceEqual(Categories[index].Readings.Select(row => (row.Reading.Name, row.Reading.Unit)))).All(equal => equal))
+        var sameLayout = Rows.Count == rows.Count;
+        for (var i = 0; sameLayout && i < rows.Count; i++)
         {
-            for (var index = 0; index < groups.Length; index++)
-            {
-                var rowIndex = 0;
-                foreach (var row in groups[index]) { Categories[index].Readings[rowIndex++].Update(row); }
-            }
+            sameLayout = Rows[i].Name == rows[i].Name && Rows[i].Unit == rows[i].Unit && Rows[i].Category == rows[i].Category;
+        }
+        Rows = rows.AsReadOnly();
+        if (sameLayout)
+        {
+            for (var i = 0; i < rows.Count; i++) { _rowDisplays[i].Update(rows[i]); }
             return;
         }
 
-        Categories = groups.Select(group => new SensorCategoryDisplay(group.Key,
-            Array.AsReadOnly(group.Select(row => new SensorRowDisplay(row)).ToArray()))).ToArray();
+        _rowDisplays = rows.Select(row => new SensorRowDisplay(row)).ToArray();
+        Categories = _rowDisplays.GroupBy(display => display.Reading.Category)
+            .Select(group => new SensorCategoryDisplay(group.Key, Array.AsReadOnly(group.ToArray()))).ToArray();
         PropertyChanged?.Invoke(this, new(nameof(Categories)));
     }
 
@@ -88,7 +89,7 @@ public sealed partial class MainViewModel
     private IReadOnlyList<OverviewDimmReading>? _presentedSpd;
     private IReadOnlyList<MetricObservation>? _presentedIntelGpu;
     private DateTimeOffset? _oldestDisplayedIntelGpuUtc;
-    private readonly Dictionary<(string Metric, string Device, string Source), SensorStatistics> _sensorStatistics = [];
+    private SensorHistoryStatistics? _sensorStatistics;
     private const int MaximumAdvancedStatistics = 320;
     private readonly Dictionary<(string Source, string Device, string Name), (SensorStatistics Values, DateTimeOffset? Timestamp)> _advancedStatistics = [];
     private bool _sensorPageVisible;
@@ -122,8 +123,9 @@ public sealed partial class MainViewModel
         _oldestDisplayedIntelGpuUtc = null;
         _presentedPortableSensors = null;
         _portableSampleQpc = null;
-        _sensorStatistics.Clear();
+        _sensorStatistics = null;
         _advancedStatistics.Clear();
+        _advancedStatistics.TrimExcess();
         if (visible) { RefreshSensorPage(); }
         else
         {
@@ -158,20 +160,9 @@ public sealed partial class MainViewModel
         _presentedSpd = _spdTemperatures;
         _presentedIntelGpu = _intelUhdReadings;
         _oldestDisplayedIntelGpuUtc = null;
-        var stats = _sensorStatistics;
-        if (historyChanged)
-        {
-            stats.Clear();
-            foreach (var frame in _historySnapshot?.Frames ?? Array.Empty<HistoryFrame>())
-            {
-                foreach (var observation in frame.Observations) { AddStatistics(stats, observation.Measurement, observation.DeviceAlias); }
-                if (frame.Sources?.Counters is not { } counters) { continue; }
-                foreach (var reading in counters.Readings)
-                {
-                    if (!PerformanceCounterReading.IsBatterySensor(reading.Kind)) { AddStatistics(stats, reading.Measurement, reading.Alias); }
-                }
-            }
-        }
+        var history = _sensorStatistics ??= new SensorHistoryStatistics();
+        if (historyChanged) { history.Update(_historySnapshot?.Frames ?? Array.Empty<HistoryFrame>()); }
+        var stats = history.Values;
 
         var groups = new Dictionary<string, List<SensorDisplayRow>>(StringComparer.Ordinal);
         var board = Overview.Baseboard is { } boardName ? $"Bo mạch chủ · {boardName}" : "Bo mạch chủ";
@@ -585,7 +576,76 @@ public sealed partial class MainViewModel
         stats[key] = row;
     }
 
-    private struct SensorStatistics
+    // Retain summaries only for complete blocks of immutable frames in the current
+    // window. Never match by sequence alone: a new session can reuse those numbers.
+    internal sealed class SensorHistoryStatistics
+    {
+        private const int BlockSize = 20;
+        private sealed class Block
+        {
+            internal readonly HistoryFrame[] Frames = new HistoryFrame[BlockSize];
+            internal readonly Dictionary<(string Metric, string Device, string Source), SensorStatistics> Values = [];
+
+            internal bool Matches(IReadOnlyList<HistoryFrame> frames, int start)
+            {
+                for (var i = 0; i < BlockSize; i++)
+                {
+                    if (!ReferenceEquals(Frames[i], frames[start + i])) { return false; }
+                }
+                return true;
+            }
+        }
+
+        private Dictionary<HistoryFrame, Block> _blocks = new(ReferenceEqualityComparer.Instance);
+        private Dictionary<HistoryFrame, Block> _next = new(ReferenceEqualityComparer.Instance);
+        internal Dictionary<(string Metric, string Device, string Source), SensorStatistics> Values { get; } = [];
+
+        internal void Update(IReadOnlyList<HistoryFrame> frames)
+        {
+            Values.Clear();
+            var start = 0;
+            // Leave a partial prefix when the rolling buffer evicts the oldest samples.
+            while (start < frames.Count && start < BlockSize && _blocks.Count > 0 && !_blocks.ContainsKey(frames[start]))
+            {
+                AddFrame(Values, frames[start++]);
+            }
+            for (; start <= frames.Count - BlockSize; start += BlockSize)
+            {
+                var first = frames[start];
+                if (!_blocks.TryGetValue(first, out var block) || !block.Matches(frames, start))
+                {
+                    block = new Block();
+                    for (var i = 0; i < BlockSize; i++)
+                    {
+                        block.Frames[i] = frames[start + i];
+                        AddFrame(block.Values, frames[start + i]);
+                    }
+                }
+                _next[first] = block;
+                foreach (var (key, partial) in block.Values)
+                {
+                    Values.TryGetValue(key, out var aggregate);
+                    aggregate.Merge(partial);
+                    Values[key] = aggregate;
+                }
+            }
+            _blocks.Clear();
+            (_blocks, _next) = (_next, _blocks);
+            for (; start < frames.Count; start++) { AddFrame(Values, frames[start]); }
+        }
+
+        private static void AddFrame(Dictionary<(string Metric, string Device, string Source), SensorStatistics> stats, HistoryFrame frame)
+        {
+            foreach (var observation in frame.Observations) { AddStatistics(stats, observation.Measurement, observation.DeviceAlias); }
+            if (frame.Sources?.Counters is not { } counters) { return; }
+            foreach (var reading in counters.Readings)
+            {
+                if (!PerformanceCounterReading.IsBatterySensor(reading.Kind)) { AddStatistics(stats, reading.Measurement, reading.Alias); }
+            }
+        }
+    }
+
+    internal struct SensorStatistics
     {
         private int _count;
         private MeasurementQuality _quality;
@@ -593,6 +653,18 @@ public sealed partial class MainViewModel
         public double Minimum { get; private set; }
         public double Maximum { get; private set; }
         public double Average { get; private set; }
+
+        public void Merge(SensorStatistics other)
+        {
+            if (other._count == 0) { return; }
+            if (_count == 0) { this = other; return; }
+            IsMixed |= other.IsMixed || _quality != other._quality;
+            Minimum = Math.Min(Minimum, other.Minimum);
+            Maximum = Math.Max(Maximum, other.Maximum);
+            var total = _count + other._count;
+            Average = Average * ((double)_count / total) + other.Average * ((double)other._count / total);
+            _count = total;
+        }
 
         public void Add(double value, MeasurementQuality quality)
         {
