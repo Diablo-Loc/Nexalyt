@@ -348,12 +348,13 @@ function Assert-NexalytNativeSource {
         if ($acerHash -cne '37478F8CE0C2B3E3A974A7693DF1E7BD90AAAE84980A0027D054DCE8DBE60BF1') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
         return
     }
-    # Fixed local read-only inventory: cached firmware (including type-2 board labels) only. No sensor or writer authority.
+    # Read-only overview. Explicit benchmark capture additionally reads DriverVersion
+    # beside DriverDesc under the same 32 validated local VIDEO entries. No write or device handle.
     $inventoryBoundary = 'src/Nexalyt.Desktop/WindowsOverviewInventory.cs'
     if ($RelativePath -ceq $inventoryBoundary) {
         $inventoryCanonical = $Content.Replace([string][char]13 + [char]10, [string][char]10)
         $inventoryHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($inventoryCanonical)))
-        if ($inventoryHash -cne 'D796E014AF21B1B0D24B80C8BB02B0511C16093878A4E8A0AA00567207C27135') {
+        if ($inventoryHash -cne 'E09C241C07081434C7505D75B5E96781662C4BDBEBE2D0C9C985252E0FC3476B') {
             throw 'System inventory source drift: review local read-only fields, bounds and exact hash.'
         }
     } elseif ($Content -match '\bRegistry(Key|Hive|View|ValueOptions)\b|Microsoft\.Win32\.Registry|\bRegistry\.(LocalMachine|CurrentUser|SetValue|GetValue)') {
@@ -414,9 +415,9 @@ function Assert-NexalytNativeSource {
         # Transport class unchanged; no UI text, names, PIDs, paths, UTC, auto-send or collector added.
         # Review: artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
         # rc.12: explicit Gaming send only. Google v1beta streamGenerateContent SSE on the same allowlisted host.
-        # 24 KiB numeric evidence, 8 turns, 128 KiB wire and one shared 60s deadline. One retry only
+        # 24 KiB evidence (optional previewed chip IDs & driver versions), 8 turns, 128 KiB wire, 60s. One retry only
         # for 500/502/503 before any answer, never quota, canceled, transport or partial response.
-        if ($geminiHash -cne 'BF53E005BF039ACDEFB26FBA1BD5CFD63E1964022C837A2B5CE35D3E926AC419') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        if ($geminiHash -cne '4CD2A3879240D500D01EB5E0EE258F013250E97F3E8E6883B3ADCF1FA861F55C') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

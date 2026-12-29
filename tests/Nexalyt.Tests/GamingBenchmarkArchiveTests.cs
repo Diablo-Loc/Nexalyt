@@ -19,6 +19,63 @@ public sealed class GamingBenchmarkArchiveTests
     }
 
     [TestMethod]
+    public async Task DriverInventoryRoundTripsWithoutGuessingHistoricalConfiguration()
+    {
+        var setup = GamingMachine.Snapshot(SystemOverview.Unavailable, 22631,
+            [new("Intel UHD Graphics", "30.1"), new("Intel UHD Graphics", "30.1"),
+             new("GeForce RTX 3060 Laptop GPU", "31.2"), new("GeForce RTX 3060 Laptop GPU", "31.3")]);
+        Assert.IsTrue(setup.Valid);
+        Assert.AreEqual(2, setup.Graphics.Length);
+        Assert.AreEqual("30.1", setup.Graphics[0].Version);
+        Assert.IsNull(setup.Graphics[1].Version);
+        var file = Snapshot();
+        Assert.IsNull(file.ToSession("old.nxbench").Machine);
+        var session = file.ToSession("new.nxbench") with { Machine = setup };
+        using var buffer = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(buffer, GamingBenchmarkFile.From(session), CancellationToken.None);
+        var archive = await GamingBenchmarkArchive.ReadAsync(buffer, CancellationToken.None);
+        var replay = archive.ToSession("copy.nxbench");
+        Assert.AreEqual(setup.Description, replay.SetupDescription);
+        Assert.IsNull(replay.DriverVersion);
+        Assert.ThrowsExactly<InvalidDataException>(() =>
+            (archive with { Machine = setup with { Graphics = [new("Adapter", "unsafe")] } }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() =>
+            (archive with { Machine = setup with { Graphics = [new("one", "1"), new("ONE", "2")] } }).Validate());
+        Assert.ThrowsExactly<InvalidDataException>(() =>
+            (archive with { Machine = setup with { Cpu = "private\ninput" } }).Validate());
+    }
+
+    [TestMethod]
+    public void ComparisonSeparatesDriverChangeFromMachineChangeAndPrivateNames()
+    {
+        var file = Snapshot();
+        var setup = new GamingMachine("Intel Core i5-13500HX private", 14, 20, 32L << 30, "DDR5", 4800, 22631,
+            [new("NVIDIA GeForce RTX 4060 Laptop GPU private", "32.0.11111"), new("Intel UHD Graphics", "31.0.1234")]);
+        var other = setup with { Graphics = [setup.Graphics[1], setup.Graphics[0] with { Version = "32.0.22222" }] };
+        Assert.IsFalse(setup.DiffersFrom(other));
+        Assert.AreEqual(1, setup.Changes(other).Length);
+        var model = new GamingLabViewModel { Session = file.ToSession("a") with { Machine = setup },
+            Comparison = file.ToSession("b") with { Machine = other } };
+        Assert.IsFalse(model.LegacyDriverA);
+        Assert.IsFalse(model.LegacyDriverB);
+        StringAssert.Contains(model.Pair!.Scope, "32.0.11111");
+        StringAssert.Contains(model.Pair.Scope, "32.0.22222");
+        var data = GamingDiagnosis.SelectedEvidence(model.Session!, model.Stream!, null, model.Pair);
+        StringAssert.Contains(data, "matched_model_driver_changes=1");
+        Assert.IsFalse(data.Contains("private", StringComparison.Ordinal) || data.Contains("32.0.11111", StringComparison.Ordinal));
+        var preview = GamingDiagnosis.MachineEvidence(setup, other);
+        StringAssert.Contains(preview, "32.0.11111");
+        StringAssert.Contains(preview, "i5-13500HX");
+        StringAssert.Contains(preview, "RTX 4060 Laptop");
+        Assert.IsFalse(preview.Contains("private", StringComparison.Ordinal));
+        Assert.AreEqual("", GamingDiagnosis.MachineEvidence(null, null));
+        model.Comparison = file.ToSession("c") with { Machine = other with { Cpu = "AMD Ryzen 9 7950X" } };
+        model.ComparisonConditionsConfirmed = true;
+        StringAssert.Contains(model.Pair!.Note, "Khác cấu hình");
+        StringAssert.Contains(model.Pair.Evidence!, "rank_allowed=False");
+    }
+
+    [TestMethod]
     public async Task DriverPairBalancesSpeedAndStutterWithoutSendingLabels()
     {
         var file = Snapshot() with { Trace = Snapshot().Trace with { OverflowedPresents = 0 } };
@@ -33,6 +90,12 @@ public sealed class GamingBenchmarkArchiveTests
         model.ComparisonConditionsConfirmed = true;
         StringAssert.Contains(model.Pair.Title, "A (31.0.12345) cao hơn 10 FPS");
         StringAssert.Contains(model.Pair.Title, "B (33.4.99999) mượt hơn");
+        StringAssert.Contains(model.Pair.Evidence!, "1% Low: A=20, B=70 · cao hơn tốt hơn · B tốt hơn");
+        Assert.IsNotNull(GamingDiagnosis.PairConflict(model.Pair, "Phiên A lại có chỉ số 1% Low tốt hơn với 20 so với 70."));
+        Assert.IsNotNull(GamingDiagnosis.PairConflict(model.Pair, "P99 của phiên A thấp hơn."));
+        Assert.IsNotNull(GamingDiagnosis.PairConflict(model.Pair, "Session B has the average FPS higher."));
+        Assert.IsNull(GamingDiagnosis.PairConflict(model.Pair, "A có FPS trung bình cao hơn, nhưng 1% Low của B tốt hơn và P99 của A cao hơn."));
+        Assert.IsNull(GamingDiagnosis.PairConflict(model.Pair, "P99 thấp hơn tốt hơn."));
         Assert.IsTrue(model.Pair.Rows.Any(row => row.Label == "1% Low · FPS" && row.Delta == "-50"));
         var projection = GamingDiagnosis.SelectedEvidence(model.Session!, fast, null, model.Pair);
         StringAssert.Contains(projection, "comparison_included=true");

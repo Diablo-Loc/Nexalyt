@@ -135,6 +135,10 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
     public string? SavedPath { get; set; }
     // Optional user label, never inferred from the host when opening an archive.
     internal string? DriverVersion { get; set; }
+    internal GamingMachine? Machine { get; init; }
+    internal string SetupDescription => Machine?.Description ?? (DriverVersion is not null
+        ? $"Driver {DriverVersion} · nhãn tự nhập từ phiên cũ"
+        : "Tệp này không lưu cấu hình lúc đo. Phiên đo mới sẽ tự lưu.");
     internal static bool ValidVersion(string? version) => version is null ||
         version.Length is > 0 and <= 32 && version.Split('.').All(s => s.Length != 0 && s.All(char.IsAsciiDigit));
     public string? AnalysisRange { get; init; }
@@ -160,6 +164,16 @@ internal sealed record GamingTraceFile(string Name, string Path);
 // Comparison uses only the two selected ranges. Never pair device IDs from separate recordings.
 internal sealed record GamingPair(string Title, string Why, string Note, string Scope, GamingComparisonRow[] Rows, string? Evidence)
 {
+    internal sealed record Reading(string Name, double A, double B, bool Higher)
+    {
+        internal int Order => Math.Round(A - B, 2).CompareTo(0d);
+        internal string Leader => Order == 0 ? "=" : (Order > 0) == Higher ? "A" : "B";
+        internal string Statement => FormattableString.Invariant($"{Name}: A={A:0.##}, B={B:0.##} · {(Higher ? "cao hơn tốt hơn" : "thấp hơn tốt hơn")} · {(Leader == "=" ? "ngang nhau" : Leader + " tốt hơn")}");
+    }
+    internal Reading[] Readings { get; init; } = [];
+    internal string MeasurementText => string.Join("\n", Readings.Select(r => r.Statement));
+    internal string LocalReport => $"{Title}\n\n{Why}\n\n{Note}";
+
     internal static GamingPair Create(string title, string why, string note, string scope, GamingSessionView first,
         GamingStreamView current, GamingSessionView second, GamingStreamView reference, bool eligible, bool confirmed)
     {
@@ -167,6 +181,11 @@ internal sealed record GamingPair(string Title, string Why, string Note, string 
         var context = new System.Text.StringBuilder();
         context.Append(System.Globalization.CultureInfo.InvariantCulture, $"A=current B=reference; same_scene_settings_user_confirmed={confirmed}; rank_allowed={eligible}; ");
         context.Append(System.Globalization.CultureInfo.InvariantCulture, $"GPU_tracking_A/B={first.Trace.GpuTrackingRequested}/{second.Trace.GpuTrackingRequested}; ");
+        if (first.Machine is { } leftProfile && second.Machine is { } rightProfile)
+        {
+            context.Append(System.Globalization.CultureInfo.InvariantCulture, $"machine_config_diff={leftProfile.DiffersFrom(rightProfile)}; matched_model_driver_changes={leftProfile.Changes(rightProfile).Length}; ");
+        }
+        else { context.Append("historical_driver_change=unknown; "); }
         context.Append("A/B numeric pairs, - means missing. ");
         void Row(string label, string code, double? a, double? b, bool approximate = false)
         {
@@ -285,7 +304,27 @@ internal sealed record GamingPair(string Title, string Why, string Note, string 
             }
             foreach (var r in devicesB.Where(g => !used.Contains(g))) { Device([], r); }
         }
-        return new(title, why, note, scope, rows.ToArray(), context.ToString());
+        var readings = new List<Reading>();
+        void Record(string name, double? left, double? right, bool higher)
+        {
+            if (left.HasValue && right.HasValue) { readings.Add(new(name, left.Value, right.Value, higher)); }
+        }
+        Record("FPS trung bình", x.AverageFps, y.AverageFps, true);
+        Record("1% Low", x.OnePercentLow, y.OnePercentLow, true);
+        Record("0,1% Low", current.PointOneLow, reference.PointOneLow, true);
+        if (x.HasPercentiles && y.HasPercentiles) { Record("P99", x.P99Milliseconds, y.P99Milliseconds, false); }
+        Record("Khựng/phút", Rate(x), Rate(y), false);
+        Record("Khung dài nhất (ms)", Peak(current.Stream), Peak(reference.Stream), false);
+        context.Append("\nĐối chiếu Nexalyt đã tính từ số gốc, không tính lại từ số làm tròn.\n");
+        context.AppendJoin("\n", readings.Select(r => r.Statement));
+        if (x.AverageFps != y.AverageFps && Math.Min(x.AverageFps, y.AverageFps) is > 0 and var lower)
+        {
+            var difference = Math.Abs(x.AverageFps - y.AverageFps);
+            context.Append(System.Globalization.CultureInfo.InvariantCulture, $"\nChênh trung bình {difference:0.##} FPS ({100 * difference / lower:0.##}%).");
+        }
+        if (first.Trace.GpuTrackingRequested != second.Trace.GpuTrackingRequested)
+        { context.Append("\nBắt buộc nêu A và B khác chế độ GPU Busy/Wait. Giữ cùng chế độ trước khi chọn driver."); }
+        return new(title, why, note, scope, rows.ToArray(), context.ToString()) { Readings = readings.ToArray() };
     }
 }
 
@@ -701,7 +740,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             if (ReferenceEquals(_session, value)) { return; }
             _session = value;
-            Notify(nameof(CurrentDriver));
+            Notify(nameof(CurrentDriver)); Notify(nameof(LegacyDriverA)); Notify(nameof(MachineSummary)); Notify(nameof(SetupCaption));
             if (ReferenceEquals(_comparison, value)) { Comparison = null; }
             Notify();
             Stream = ChooseStream(value);
@@ -742,7 +781,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             if (ReferenceEquals(_comparison, value) || value is not null && ReferenceEquals(Session, value)) { return; }
             _comparison = value;
-            Notify(nameof(ReferenceDriver));
+            Notify(nameof(ReferenceDriver)); Notify(nameof(LegacyDriverB)); Notify(nameof(ReferenceSummary));
             ClearComparisonRange();
             Notify();
             OtherStream = ChooseStream(value, Stream?.Stream.Application);
@@ -766,6 +805,15 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         }
     }
 
+    internal SystemOverview Overview { get; init; } = SystemOverview.Unavailable;
+    public bool LegacyDriverA => Session is { Machine: null };
+    public bool LegacyDriverB => Comparison is { Machine: null };
+    public string MachineSummary => Session is null ? "" : "A · " + Session.SetupDescription;
+    public string ReferenceSummary => Comparison is null ? "" : "B · " + Comparison.SetupDescription;
+    public string SetupCaption => Session?.Machine is { } setup
+        ? $"Cấu hình lúc đo · {setup.Graphics.Count(g => g.Version is not null)} driver GPU"
+        : "Cấu hình và driver";
+    // Preserve labels on older user exports without treating them as Windows readings.
     public string CurrentDriver
     {
         get => Session?.DriverVersion ?? "";
@@ -780,7 +828,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
 
     private void SetDriver(GamingSessionView? session, string value, string property)
     {
-        if (!CanOperate || session is null) { return; }
+        if (!CanOperate || session is null || session.Machine is not null) { return; }
         var version = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         if (!GamingSessionView.ValidVersion(version)) { throw new ArgumentException("Chỉ nhập phiên bản bằng số và dấu chấm."); }
         if (version == session.DriverVersion) { return; }
@@ -788,6 +836,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         session.SavedPath = null;
         Notify(nameof(SessionStorage));
         Notify(property);
+        Notify(nameof(MachineSummary)); Notify(nameof(ReferenceSummary));
         Notify(nameof(Pair));
     }
 
@@ -802,15 +851,18 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         var x = a.Metrics!;
         var y = b.Metrics!;
         var approx = x.PercentilesAreApproximate || y.PercentilesAreApproximate;
-        bool eligible = ComparableStreams && ComparisonConditionsConfirmed && LossKnown(Session) && LossKnown(Comparison) &&
+        var both = Session.Machine is not null && Comparison.Machine is not null;
+        var different = both && Session.Machine!.DiffersFrom(Comparison.Machine!);
+        var changes = both ? Session.Machine!.Changes(Comparison.Machine!) : [];
+        bool eligible = !different && ComparableStreams && ComparisonConditionsConfirmed && LossKnown(Session) && LossKnown(Comparison) &&
             Math.Min(x.Intervals, y.Intervals) >= 1000 && !UnequalDurations(x, y) && !approx &&
             x.HasPercentiles && y.HasPercentiles && x.OnePercentLow.HasValue && y.OnePercentLow.HasValue;
         static string Label(string id, GamingSessionView session) =>
             session.DriverVersion is { } version ? $"{id} ({version})" : id;
-        var left = Label("A", Session);
-        var right = Label("B", Comparison);
+        var left = changes.Length == 1 ? $"A ({changes[0].A.Version})" : Label("A", Session);
+        var right = changes.Length == 1 ? $"B ({changes[0].B.Version})" : Label("B", Comparison);
         static int Order(double? a, double? b) => a.HasValue && b.HasValue
-            ? Math.Round(a.Value, 2).CompareTo(Math.Round(b.Value, 2)) : 0;
+            ? Math.Sign(Math.Round(a.Value - b.Value, 2)) : 0;
         var fps = Math.Sign(Math.Round(x.AverageFps - y.AverageFps, 2));
         var low = Order(x.OnePercentLow, y.OnePercentLow);
         var tail = x.HasPercentiles && y.HasPercentiles ? Order(y.P99Milliseconds, x.P99Milliseconds) : 0;
@@ -837,10 +889,16 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         var why = reasons.Count == 0 ? "Xem số đo của từng phiên bên dưới." : string.Join(" · ", reasons);
         if (mixed && low * tail < 0)
         { why += ". P99 là ngưỡng, còn 1% Low phản ánh cả độ dài các khung chậm nhất."; }
-        var caveat = eligible ? "Đo lại cùng cảnh sau khi làm nóng cache shader, chỉ đổi driver để kiểm chứng." :
+        var caveat = different ? "Khác cấu hình hoặc bản dựng Windows. Không thể tách riêng tác động của driver." :
+            eligible ? "Đo lại cùng cảnh sau khi làm nóng cache shader, chỉ đổi driver để kiểm chứng." :
             MixedGpuModes ? (Session.Trace.GpuTrackingRequested ? "A bật, B tắt" : "A tắt, B bật") + " GPU Busy/Wait. Đo lại cùng chế độ trước khi chọn driver." :
             approx ? "Phân vị xấp xỉ. Dùng hai đoạn có dữ liệu từng khung." :
             !x.HasPercentiles || !y.HasPercentiles ? "Chọn hai đoạn có dữ liệu từng khung." : ComparisonAssessment;
+        if (changes.Length > 0)
+        {
+            caveat = (changes.Length == 1 ? $"Driver khác nhau trên {changes[0].A.Model}. " :
+                "Nhiều driver thay đổi cùng lúc. ") + caveat;
+        }
         var scope = $"{left} · {Session.At:dd/MM HH:mm:ss} · {AnalysisLabel}     /     {right} · {Comparison.At:dd/MM HH:mm:ss} · {ComparisonRangeLabel}";
         return GamingPair.Create(title, why, caveat, scope, AnalysisSession!, a, ComparisonAnalysisSession!, b,
             eligible, ComparisonConditionsConfirmed);
@@ -857,6 +915,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 var modes = Session!.Trace.GpuTrackingRequested ? "bật / tắt" : "tắt / bật";
                 return $"Khác chế độ GPU Busy/Wait ({modes}) · chỉ tham khảo";
             }
+            if (Session?.Machine is { } a && Comparison?.Machine is { } b && a.DiffersFrom(b))
+            { return "Khác cấu hình hoặc bản dựng Windows · chỉ tham khảo"; }
             if (!LossKnown(Session!) || !LossKnown(Comparison!)) { return "Thiếu bộ đếm mất dữ liệu; chỉ xem chênh lệch."; }
             if (!ComparisonConditionsConfirmed) { return "Chưa xác nhận cùng cảnh và điều kiện đo."; }
             var left = AnalysisStream!.Metrics!; var right = ComparisonAnalysisStream!.Metrics!;
@@ -1087,6 +1147,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         await BeginAsync(async () =>
         {
             SetStatus("Đang bắt đầu thu khung hình cho " + target.Name + "…");
+            var machine = await Task.Run(() => WindowsOverviewInventory.CaptureGaming(Overview));
+            if (signal.IsCompleted || _closing) { SetStatus("Đã dừng trước khi đo."); return; }
             var captured = await Task.Run(() => GamingCapture.RunAsync(target, duration, signal, elevated, started, gpuTiming));
             SetPermissionMissing(false);
             var endClockQpc = Stopwatch.GetTimestamp(); var endClockUtc = DateTimeOffset.UtcNow;
@@ -1121,6 +1183,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                     .ToArray();
                 if (!Publish(session with
                 {
+                    Machine = machine.Valid ? machine : null,
                     CaptureStart = captured.StartedAt,
                     CaptureStartUtc = mappedClock.Utc,
                     ClockUncertaintySeconds = mappedClock.Error,

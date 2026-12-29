@@ -676,17 +676,21 @@
                     </Expander>
                   </StackPanel>
                 </Border>
-                <Expander Header="Ghi phiên bản driver" IsEnabled="{Binding CanOperate}" Foreground="#ADCAE5" Margin="0,0,0,15">
-                  <StackPanel>
-                    <WrapPanel Margin="0,8,0,0">
-                      <TextBlock Text="A" Foreground="#87EEE3" VerticalAlignment="Center"/>
-                      <TextBox Text="{Binding CurrentDriver, ValidatesOnExceptions=True}" Width="155" MaxLength="32" Margin="8,0,18,0" Style="{StaticResource GamingField}" AutomationProperties.Name="Driver phiên đang xem"/>
-                      <StackPanel Orientation="Horizontal" Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}">
-                        <TextBlock Text="B" Foreground="#CBADFF" VerticalAlignment="Center"/>
-                        <TextBox Text="{Binding ReferenceDriver, ValidatesOnExceptions=True}" Width="155" MaxLength="32" Margin="8,0,18,0" Style="{StaticResource GamingField}" AutomationProperties.Name="Driver phiên đối chiếu"/>
+                <Expander Header="{Binding SetupCaption}" Foreground="#ADCAE5" Margin="0,0,0,15">
+                  <StackPanel Margin="10,6,0,0">
+                    <TextBlock Text="{Binding MachineSummary}" TextWrapping="Wrap" Foreground="#92ECDB" FontSize="15" LineHeight="23"/>
+                    <TextBlock Text="{Binding ReferenceSummary}" TextWrapping="Wrap" Foreground="#CEB6FF" FontSize="15" LineHeight="23" Margin="0,6,0,0"
+                               Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}"/>
+                    <WrapPanel IsEnabled="{Binding CanOperate}" Margin="0,4,0,0">
+                      <StackPanel Orientation="Horizontal" Visibility="{Binding LegacyDriverA, Converter={StaticResource LabVisibility}}">
+                        <TextBlock Text="Nhãn A (tùy chọn)" Foreground="#ADCAE5" VerticalAlignment="Center"/>
+                        <TextBox Text="{Binding CurrentDriver, ValidatesOnExceptions=True}" Width="132" MaxLength="32" Margin="8,0,18,0" Style="{StaticResource GamingField}" AutomationProperties.Name="Driver phiên cũ A"/>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Visibility="{Binding LegacyDriverB, Converter={StaticResource LabVisibility}}">
+                        <TextBlock Text="Nhãn B (tùy chọn)" Foreground="#ADCAE5" VerticalAlignment="Center"/>
+                        <TextBox Text="{Binding ReferenceDriver, ValidatesOnExceptions=True}" Width="132" MaxLength="32" Margin="8,0,18,0" Style="{StaticResource GamingField}" AutomationProperties.Name="Driver phiên cũ B"/>
                       </StackPanel>
                     </WrapPanel>
-                    <TextBlock Text="Nhãn tự nhập bằng số và dấu chấm. Lưu mỗi phiên thành tệp mới để giữ nhãn. Gemini chỉ nhận ký hiệu A/B." Style="{StaticResource LabMuted}" Margin="0,5,0,0" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Expander>
               </StackPanel>
@@ -856,7 +860,7 @@
                     <WrapPanel>
                       <Button Content="Vì sao bị khựng?" Tag="Điều gì có khả năng gây khựng nhất ở mốc này? Đối chiếu với lúc chơi bình thường và chỉ rõ bằng chứng nào khiến bạn nghiêng về hướng đó." Click="UseGeminiSuggestion" Style="{StaticResource ChatPrompt}"/>
                       <Button Content="Cách xử lý" Tag="Với các số đo của tôi, tôi nên làm gì trước để game mượt hơn? Hướng dẫn cụ thể cách tự kiểm tra và khi nào nên giữ nguyên thiết lập." Click="UseGeminiSuggestion" Style="{StaticResource ChatPrompt}"/>
-                      <Button Content="So sánh A/B" Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}, FallbackValue=Collapsed}" Tag="Phiên A hay B cho FPS tốt hơn, phiên nào mượt hơn? Tôi nên chọn bản driver nào và vì sao? Phân biệt kết quả đo với nguyên nhân." Click="UseGeminiSuggestion" Style="{StaticResource ChatPrompt}"/>
+                      <Button Content="So sánh A/B" x:Name="AskComparison" Visibility="Collapsed" Tag="Phiên A hay B cho FPS tốt hơn, phiên nào mượt hơn? Tôi nên chọn bản driver nào và vì sao? Phân biệt kết quả đo với nguyên nhân." Click="UseGeminiSuggestion" Style="{StaticResource ChatPrompt}"/>
                       <Button Content="Xem toàn phiên" Tag="Phân tích toàn phiên đang xem. Đâu là vấn đề làm trải nghiệm chơi tệ nhất? Phân biệt các lần gián đoạn dài với nhịp khung hình lúc chơi." Click="UseGeminiSuggestion" Style="{StaticResource ChatPrompt}"/>
                     </WrapPanel>
                   </StackPanel>
@@ -892,6 +896,9 @@
                     <Button Style="{StaticResource ChatIcon}" x:Name="LogToggle" Click="ToggleLogDrawer" ToolTip="Đối chiếu nhật ký Windows tại máy" AutomationProperties.Name="Đối chiếu nhật ký Windows">
                       <Path Stroke="#BFD4EE" StrokeThickness="1.6" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 5,1 H 13 L 18,6 V 18 Q 18,20 16,20 H 5 Q 3,20 3,18 V 3 Q 3,1 5,1 M 12,1 V 7 H 18 M 6,12 H 15 M 6,16 H 12"/>
                     </Button>
+                    <CheckBox x:Name="IncludeMachine" DockPanel.Dock="Right" Content="Kèm cấu hình" Visibility="Collapsed" Margin="4,0,9,0"
+                              Foreground="#A6E5DB" FontSize="13" VerticalAlignment="Center" ToolTipService.ShowDuration="20000"
+                              AutomationProperties.Name="Gửi kèm cấu hình phiên này cho Google"/>
                     <ComboBox x:Name="GeminiModel" Style="{DynamicResource Nexalyt.MetricSelector}" SelectedValuePath="Id" SelectionChanged="ChooseGeminiModel"
                               Height="34" MinHeight="34" MaxWidth="280" HorizontalAlignment="Left" FontSize="14" Margin="6,0" AutomationProperties.Name="Chọn model Gemini" ToolTip="Chọn model cho hội thoại">
                       <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" ToolTip="{Binding Id}" TextTrimming="CharacterEllipsis" MaxWidth="235"/></DataTemplate></ComboBox.ItemTemplate>
@@ -899,7 +906,7 @@
                   </DockPanel>
                 </Grid>
               </Border>
-              <TextBlock Grid.Row="5" Text="Google · Số đo ẩn danh và tối đa 8 lượt chat · Có thể tính phí" ToolTip="Khi gửi, Google nhận câu hỏi, số đo mốc A và chỉ số A/B nếu đang so sánh. Nếu dịch vụ bận, thử lại tối đa một lần. Bấm Dừng để hủy."
+              <TextBlock Grid.Row="5" Text="Google · Số đo, tùy chọn cấu hình và tối đa 8 lượt chat · Có thể tính phí" ToolTip="Khi gửi, Google nhận câu hỏi, số đo mốc A và chỉ số A/B nếu đang so sánh. Nếu dịch vụ bận, thử lại tối đa một lần. Bấm Dừng để hủy."
                          TextWrapping="Wrap" FontSize="12" Foreground="#96AFCB" TextAlignment="Center" Margin="18,7,18,10"/>
             </Grid>
           </Border>

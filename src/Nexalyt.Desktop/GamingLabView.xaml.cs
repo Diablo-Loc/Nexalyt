@@ -100,6 +100,7 @@ public partial class GamingLabView : UserControl
     {
         internal System.Collections.ObjectModel.ObservableCollection<ChatEntry> Messages { get; } = [];
         internal List<GamingGemini.Turn> History { get; } = [];
+        internal bool HistoryHasConfiguration { get; set; }
         internal string Draft { get; set; } = "";
         internal string? RetryQuestion { get; set; }
         internal long LastUsed { get; set; }
@@ -169,7 +170,7 @@ public partial class GamingLabView : UserControl
     internal void Connect(MainViewModel sources)
     {
         _sources = sources;
-        _model = new() { ConfirmUnsavedEviction = ConfirmSessionEvictionAsync };
+        _model = new() { ConfirmUnsavedEviction = ConfirmSessionEvictionAsync, Overview = sources.Overview };
         sources.GamingHardwareSampled += ObserveGamingHardware;
         sources.ProcessResourcesSampled += _model.ObserveProcesses;
         sources.IntelCpuSampled += _model.ObserveIntelCpu;
@@ -282,6 +283,11 @@ public partial class GamingLabView : UserControl
         ChatContext.Text = focus?.StartSeconds is { } time ? $"Gaming Lab  /  {time:0.##} s" : ChatScope;
         if (_model?.Pair?.Evidence is not null) { ChatContext.Text += "  ·  So sánh A/B"; }
         ChatContext.ToolTip = ChatScope;
+        AskComparison.Visibility = _model?.Pair?.Evidence is null ? Visibility.Collapsed : Visibility.Visible;
+        IncludeMachine.IsChecked = false;
+        var setup = MachineProjection();
+        IncludeMachine.Visibility = setup.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        IncludeMachine.ToolTip = "Gửi cho Google cùng câu hỏi này khi được chọn\n" + setup;
         WelcomeHeadline.Text = focus?.DisplayTitle ?? "Phân tích phiên game";
         WelcomeData.Text = focus is { DurationMilliseconds: not null, PatternKind: null, StartSeconds: not null }
             ? GamingDiagnosis.FrameCaption(focus) : _model?.DiagnosticTitle ?? "Mở một phiên để bắt đầu.";
@@ -470,6 +476,9 @@ public partial class GamingLabView : UserControl
         AskGemini(sender, args);
     }
 
+    private string MachineProjection() => GamingDiagnosis.MachineEvidence(_model?.AnalysisSession?.Machine,
+        _model?.Pair?.Evidence is null ? null : _model.ComparisonAnalysisSession?.Machine);
+
     private async void AskGemini(object sender, RoutedEventArgs args)
     {
         if (_closing || _questionLifetime is not null || _model is not { AnalysisSession: { } session, AnalysisStream: { Metrics: not null } stream }) { return; }
@@ -483,6 +492,11 @@ public partial class GamingLabView : UserControl
         var focus = FocusedEvent;
         var key = GeminiPreferences.Key;
         var pair = _model.Pair;
+        var machine = IncludeMachine.IsChecked == true ? MachineProjection() : "";
+        IncludeMachine.IsEnabled = false;
+        // A user who deselects sharing must not re-send specs echoed in previous answers.
+        if (machine.Length == 0 && conversation.HistoryHasConfiguration)
+        { conversation.History.Clear(); conversation.HistoryHasConfiguration = false; }
         _questionLifetime = cancellation;
         GeminiSend.Visibility = Visibility.Collapsed;
         GeminiCancel.Visibility = Visibility.Visible;
@@ -501,12 +515,20 @@ public partial class GamingLabView : UserControl
         conversation.RetryQuestion = question;
         var answer = new ChatEntry("Gemini", "Đang đọc phiên đo…");
         AddChat(conversation, answer);
+        void Unavailable(string message)
+        {
+            if (pair is { Readings.Length: > 0 } && !cancellation.IsCancellationRequested)
+            { answer.Update("Nexalyt · So sánh tại máy", pair.LocalReport, message, pair.MeasurementText, retry: true); }
+            else { answer.Update("Gemini", message, retry: true); }
+        }
         var progress = new Progress<GamingGemini.ChatProgress>(part =>
         {
             if (_questionLifetime != cancellation || cancellation.IsCancellationRequested || conversation != _conversation) { return; }
             var viewer = FindChatScroller(ChatMessages);
             var follow = viewer is not null && viewer.ScrollableHeight - viewer.VerticalOffset < 32 && _scrollingChat is null;
-            answer.Update("Gemini", part.Retrying ? "Google đang bận. Đang thử lại một lần…" : part.Draft ?? "");
+            if (pair is not null && part.Draft is { } draft && GamingDiagnosis.PairConflict(pair, FormatReply(draft)) is not null)
+            { answer.Update("Nexalyt", pair.LocalReport, "Đang kiểm tra nhận định của Gemini…"); }
+            else { answer.Update("Gemini", part.Retrying ? "Google đang bận. Đang thử lại một lần…" : part.Draft ?? ""); }
             if (follow)
             {
                 // Reveal the growing reply until its first line reaches the top. Leave manual scrolling alone.
@@ -527,9 +549,18 @@ public partial class GamingLabView : UserControl
             // Project immutable saved data off the dispatcher. Do not collect anything on send.
             var evidence = await Task.Run(() => GamingDiagnosis.SelectedEvidence(session, stream, focus, pair), cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
+            if (machine.Length > 0)
+            { evidence += "\nCấu hình lúc đo, không xác định GPU render.\n" + machine; }
             var reply = await _gemini.AskAsync(selectedModel, key, evidence, question, null, null, cancellation.Token,
                 gameHistory: conversation.History, progress: progress);
             cancellation.Token.ThrowIfCancellationRequested();
+            if (pair is not null && GamingDiagnosis.PairConflict(pair, FormatReply(reply)) is { } conflict)
+            {
+                answer.Update("Nexalyt", pair.LocalReport,
+                    "Gemini nhận định ngược số đo. " + conflict, pair.MeasurementText);
+                conversation.RetryQuestion = null;
+                return;
+            }
             string? discrepancy = null;
             string? measuredContext = null;
             if (focus is { PatternKind: null, DurationMilliseconds: not null, StartSeconds: not null })
@@ -542,28 +573,34 @@ public partial class GamingLabView : UserControl
             {
                 if (conversation.History.Count >= 8) { conversation.History.RemoveAt(0); }
                 conversation.History.Add(new(question, reply));
+                conversation.HistoryHasConfiguration |= machine.Length > 0;
             }
             conversation.RetryQuestion = null;
+            if (pair is { Readings.Length: > 0 })
+            { measuredContext = pair.MeasurementText + (measuredContext is null ? "" : "\n\nMốc của A · " + measuredContext); }
             answer.Update("Gemini", reply, discrepancy, measuredContext);
         }
         catch (OperationCanceledException)
         {
-            answer.Update("Gemini", cancellation.IsCancellationRequested ? "Đã dừng." : "Google chưa phản hồi sau 60 giây.", retry: true);
+            Unavailable(cancellation.IsCancellationRequested ? "Đã dừng." : "Google chưa phản hồi sau 60 giây.");
         }
         catch (GeminiIncompleteException error)
         {
-            answer.Update("Gemini", error.PartialText, "Phản hồi bị ngắt trước khi hoàn tất.", retry: true);
+            if (pair is { Readings.Length: > 0 }) { Unavailable("Phản hồi Gemini bị ngắt."); }
+            else { answer.Update("Gemini", error.PartialText, "Phản hồi bị ngắt trước khi hoàn tất.", retry: true); }
         }
         catch (Exception error) when (error is ArgumentException or InvalidDataException or HttpRequestException or IOException or JsonException or InvalidOperationException)
         {
             var message = error is ArgumentException or InvalidDataException ? error.Message
                 : error is HttpRequestException ? "Không kết nối được Google. Kiểm tra mạng rồi thử lại."
                 : "Phản hồi bị gián đoạn.";
-            answer.Update("Gemini", message, retry: true);
+            Unavailable(message);
         }
         finally
         {
             _questionLifetime = null;
+            IncludeMachine.IsChecked = false;
+            IncludeMachine.IsEnabled = true;
             GeminiModel.IsEnabled = GeminiPreferences.HasKey;
             GeminiSend.Visibility = Visibility.Visible;
             GeminiCancel.Visibility = Visibility.Collapsed;

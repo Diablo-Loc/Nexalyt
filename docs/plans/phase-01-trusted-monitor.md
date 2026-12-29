@@ -1,5 +1,15 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Gaming Lab capture profile · 1.0.7-rc.13
+
+Keep the display map read scoped to benchmark start and preserve ambiguous driver
+versions as unknown. Validate saved profiles and compare matching GPU models.
+Verify legacy files without backfilling the current machine. Share selected
+configuration fields only by explicit per-question opt-in. Test contradictory
+answers and temporary outages offline. For driver attribution, repeat the same
+scene, capture mode and game settings with each driver. A single run per mode
+can describe the readings but cannot isolate the driver effect.
+
 ## Gaming Lab comparison and chat · 1.0.7-rc.12
 
 Private verification. Reuse recorded monitor samples, no new polling, elevation

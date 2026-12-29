@@ -66,7 +66,7 @@
         <TextBlock Text="Trên máy" Foreground="#77DDB9" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4"/>
         <TextBlock Text="Windows mã hóa khóa cho tài khoản này. Kết nối chỉ dùng khóa để tải danh sách mô hình." Style="{StaticResource Hint}"/>
         <TextBlock Text="Khi gửi trong Gaming Lab" Foreground="#91C7FF" FontSize="14" FontWeight="SemiBold" Margin="0,14,0,4"/>
-        <TextBlock Text="Google nhận câu hỏi, số đo ẩn danh (cả A/B khi so sánh) và tối đa 8 lượt chat. Nếu Google bận, ứng dụng thử lại một lần. Có thể tính phí API." Style="{StaticResource Hint}"/>
+        <TextBlock Text="Google nhận câu hỏi, số đo và tối đa 8 lượt chat. Chỉ gửi mẫu CPU, GPU và driver khi tích Kèm cấu hình. Thử lại một lần nếu bận. Có thể tính phí API." Style="{StaticResource Hint}"/>
         <Button Content="←  Quay lại" Click="BackToGaming" Foreground="#C9C0FF" Background="#282946" Margin="0,18,0,0"
                 HorizontalAlignment="Left" Style="{StaticResource ConnectButton}"/>
       </StackPanel>

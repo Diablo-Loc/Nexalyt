@@ -544,6 +544,38 @@ internal static class GamingDiagnosis
         return (times[(times.Length - 1) / 2] + times[times.Length / 2]) / 2;
     }
 
+    // Only unambiguous comparative claims. A free-form explanation is never ground truth.
+    internal static string? PairConflict(GamingPair pair, string text)
+    {
+        const string metric = @"(?<metric>0[.,]1\s*%\s*low|1\s*%\s*low|FPS trung bình|average FPS|P99|khựng/phút)";
+        const string side = @"(?:phiên |session |bản )?(?<id>[AB])\b";
+        const string relation = @"\s+(?<relation>tốt hơn|cao hơn|thấp hơn|kém hơn|nhỉnh hơn|better|higher|lower|worse)\b";
+        const string pattern = @"\b(?:" + side + @"\s+(?:(?:lại|có|cho|giữ|với|chỉ số|mức|đạt|has|had|is|the)\s+)*" + metric +
+            "|" + metric + @"\s+(?:(?:của|ở|trên|in|of|for)\s+)?" + side + ")" + relation;
+        foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(text, pattern,
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant |
+            System.Text.RegularExpressions.RegexOptions.NonBacktracking))
+        {
+            var name = match.Groups["metric"].Value.ToLowerInvariant();
+            var reading = pair.Readings.FirstOrDefault(r => r.Name == (name switch
+            {
+                "p99" => "P99", "khựng/phút" => "Khựng/phút", "fps trung bình" or "average fps" => "FPS trung bình",
+                _ when name.StartsWith('0') => "0,1% Low", _ => "1% Low",
+            }));
+            if (reading is null || reading.Order == 0) { continue; }
+            bool saysBetter = match.Groups["relation"].Value.ToLowerInvariant() switch
+            {
+                "cao hơn" or "higher" => reading.Higher,
+                "thấp hơn" or "lower" => !reading.Higher,
+                "kém hơn" or "worse" => false,
+                _ => true
+            };
+            if (string.Equals(match.Groups["id"].Value, reading.Leader, StringComparison.OrdinalIgnoreCase) != saysBetter)
+            { return reading.Statement; }
+        }
+        return null;
+    }
+
     internal static string? CheckClaim(GamingSpike frame, string answer)
     {
         var mismatch = FrameDiscrepancy(frame, answer);
@@ -908,6 +940,34 @@ internal static class GamingDiagnosis
         return experiment + " So cùng khoảng gameplay: thời lượng khung tại mốc, P99, 1% Low và số spike. Không tự bỏ frame chậm.";
     }
 
+    // Optional, shown before sending. Archive text is untrusted. Extract chip identifiers only,
+    // never interpolate arbitrary descriptions, user labels or other inventory fields into the prompt.
+    internal static string MachineEvidence(GamingMachine? current, GamingMachine? reference)
+    {
+        static string Project(string id, GamingMachine? machine)
+        {
+            if (machine is not { Valid: true } setup) { return ""; }
+            var fields = new List<string> { $"Windows build {setup.WindowsBuild}" };
+            static string Chip(string value, string pattern) =>
+                System.Text.RegularExpressions.Regex.Match(value, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+                    System.Text.RegularExpressions.RegexOptions.CultureInvariant | System.Text.RegularExpressions.RegexOptions.NonBacktracking).Value;
+            var cpu = Chip(setup.Cpu ?? "", @"\b(?:i[3579]-\d{3,5}[A-Z]{0,3}|Core (?:Ultra )?[3579] \d{3,5}[A-Z]{0,3}|Ryzen (?:AI )?[3579] (?:PRO |HX )?\d{3,5}[A-Z0-9]{0,5}|Xeon (?:[WE]-)?\d{4,5}[A-Z]{0,2}|Snapdragon X (?:Elite|Plus))\b");
+            if (cpu.Length > 0) { fields.Add("CPU " + cpu); }
+            if (setup.Cores is { } cores) { fields.Add($"{cores} nhân"); }
+            if (setup.Threads is { } threads) { fields.Add($"{threads} luồng"); }
+            if (setup.RamBytes is { } bytes) { fields.Add(FormattableString.Invariant($"RAM {bytes / 1073741824d:0.##} GiB")); }
+            if (setup.MemoryType is { } kind) { fields.Add(kind); }
+            if (setup.Speed is { } speed) { fields.Add($"{speed} MT/s"); }
+            foreach (var graphics in setup.Graphics)
+            {
+                var model = Chip(graphics.Model, @"\b(?:(?:RTX|GTX|GT|MX|RX) ?\d{3,5}[A-Z]{0,2}(?: (?:XT|XTX|Ti|SUPER|Laptop)){0,2}|(?:UHD|HD)(?: Graphics)?(?: \d{3,4})?|Iris Xe|Arc(?: [AB]\d{3,4}[A-Z]?)?|Radeon (?:\d{3,4}M|Graphics))\b");
+                if (model.Length > 0) { fields.Add("GPU " + model + (graphics.Version is null ? "" : " · driver " + graphics.Version)); }
+            }
+            return id + " · " + string.Join(" · ", fields);
+        }
+        return string.Join("\n", new[] { Project("A", current), Project("B", reference) }.Where(s => s.Length > 0));
+    }
+
     internal static string SelectedEvidence(GamingSessionView session, GamingStreamView stream, GamingSpike? selected, GamingPair? comparison = null)
     {
         var spikes = Spikes(session, stream);
@@ -915,7 +975,7 @@ internal static class GamingDiagnosis
         if (comparison?.Evidence is { } data)
         {
             evidence = evidence.Replace("comparison_included=false", "comparison_included=true", StringComparison.Ordinal) +
-                "\nPAIR " + data + "\nKhi so sánh, phân biệt tốc độ và độ mượt bằng số A/B. Nếu rank_allowed=False, chỉ mô tả chênh lệch, nêu điều kiện khác. Không gán chênh lệch cho driver. FOCUS chỉ thuộc A.";
+                "\nPAIR " + data + "\nKhi so sánh, ưu tiên số cả hai đoạn A/B thay vì mốc FOCUS chỉ của A. Dùng đúng so sánh Nexalyt đã tính. FPS trung bình và 1% Low đều tính bằng FPS, số lớn hơn tốt hơn. P99, khựng/phút và khung dài nhất tính theo hướng ngược lại, càng thấp càng tốt. Nêu mức chênh FPS tuyệt đối và phần trăm. Nếu trái chiều, giải thích bằng số liệu. Nếu rank_allowed=False chỉ mô tả chênh lệch và chỉ ra điều kiện cần giữ giống nhau. Không gán chênh lệch cho driver từ một cặp đo. Không đoán phiên bản từ máy hiện tại. Không tự gán thời gian GPU cho một thiết bị.";
         }
         // Resolve a fresh canonical event in this scope. Never trust stale UI text or an event from another report.
         var canonical = selected?.StartSeconds is { } selectedStart ? CombineEvents(session, stream, spikes).FirstOrDefault(p =>

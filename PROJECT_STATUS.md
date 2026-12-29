@@ -1,5 +1,20 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.13 · Gaming Lab capture profile · private build 83
+
+New game captures reuse the Overview inventory and read display driver versions
+once at start. Benchmarks retain that snapshot on save and reopen. Older files
+keep their historical labels. A model match alone cannot identify the renderer.
+The optional chat attachment previews selected configuration fields for one send.
+
+Checked two saved sessions, both driver versions from a read-only host inventory
+and an in-memory archive round trip. A real anonymous A/B answer reversed the
+1% Low winner. Local calculations now supply direction for each comparable KPI.
+Offline replay detected that contradiction. The approved follow-up returned busy.
+A simulated pair of 503s showed the local comparison after one automatic retry.
+Online answer quality after the change and a controlled game test across driver
+versions remain unverified. No public release.
+
 ## 1.0.7-rc.12 · Gaming Lab comparison and chat · private build 82
 
 Gaming chat streams replies on an explicit send. The same message can retry once
