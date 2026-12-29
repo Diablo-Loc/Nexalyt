@@ -665,8 +665,31 @@ public partial class GamingLabView : UserControl
     private async void RefreshTargets(object sender, RoutedEventArgs args)
     { if (_model is { } model) { await model.RefreshTargetsAsync(); } }
 
+    private void ToggleSessions(object sender, RoutedEventArgs args)
+    {
+        if (sender is ToggleButton { IsChecked: true }) { ShowSessions(); }
+        else { SessionPopup.IsOpen = false; }
+    }
+
+    private void ShowSessions()
+    {
+        if (_closing || !IsVisible) { return; }
+        var anchor = DiagnosisTab.IsSelected ? AnalysisSessions : TraceTools;
+        SessionPopup.PlacementTarget = anchor;
+        SessionPopup.DataContext = DataContext;
+        anchor.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+        SessionPopup.IsOpen = true;
+    }
+
+    private void OnSessionPopupClosed(object? sender, EventArgs args)
+    {
+        if (SessionPopup.PlacementTarget is ToggleButton anchor)
+        { anchor.SetCurrentValue(ToggleButton.IsCheckedProperty, false); }
+    }
+
     private void OnSessionPopupOpened(object? sender, EventArgs args)
     {
+        SessionScroll.ScrollToHome();
         SetComparisonFields();
         FrameOptions.IsExpanded = false;
         ImportSessionButton.Focus();
@@ -694,14 +717,17 @@ public partial class GamingLabView : UserControl
 
     private void CloseSessions(object sender, RoutedEventArgs args)
     {
-        TraceTools.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
-        TraceTools.Focus();
+        SessionPopup.IsOpen = false;
+        SessionPopup.PlacementTarget?.Focus();
     }
 
     private void OnViewSession(object sender, SelectionChangedEventArgs args)
     {
         if (_model is { } model && sender is ComboBox { SelectedItem: GamingSessionView session } selector && (selector.IsDropDownOpen || selector.IsKeyboardFocusWithin))
-        { model.Session = session; }
+        {
+            if (ReferenceEquals(session, model.Comparison)) { model.SwapSessions(); }
+            else { model.Session = session; }
+        }
     }
 
     private void OnCompareSession(object sender, SelectionChangedEventArgs args)
@@ -716,36 +742,54 @@ public partial class GamingLabView : UserControl
     private async void ImportTrace(object sender, RoutedEventArgs args)
     {
         if (_model is not { CanOperate: true } model) { return; }
+        var reference = sender is Button { Tag: "B" };
+        SessionPopup.IsOpen = false;
         var dialog = new OpenFileDialog
         {
-            Title = "Mở phiên benchmark hoặc trace",
+            Title = reference ? "Mở tệp đối chiếu B" : "Mở tệp phiên A",
             Filter = "Phiên Nexalyt / CSV (*.nxbench;*.csv)|*.nxbench;*.csv|Phiên Nexalyt (*.nxbench)|*.nxbench|CSV PresentMon (*.csv)|*.csv",
             CheckFileExists = true,
             InitialDirectory = model.BenchmarkFolder()
         };
-        if (dialog.ShowDialog(Window.GetWindow(this)) != true) { return; }
-        var previous = model.Session;
-        await model.ImportAsync(dialog.FileName);
-        if (ReferenceEquals(previous, model.Session) && IsVisible)
-        { TraceTools.SetCurrentValue(ToggleButton.IsCheckedProperty, true); }
-        else { CloseSessions(sender, args); }
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) { ShowSessions(); return; }
+        await OpenSessionAsync(model, dialog.FileName, reference);
     }
+
+    private async Task OpenSessionAsync(GamingLabViewModel model, string path, bool reference)
+    {
+        var previous = reference ? model.Comparison : model.Session;
+        await model.ImportAsync(path, reference);
+        if (!ReferenceEquals(_model, model) || !IsVisible || _closing) { return; }
+        if (ReferenceEquals(previous, reference ? model.Comparison : model.Session)) { ShowSessions(); }
+        else { SessionPopup.IsOpen = false; }
+    }
+
+    private async void ReloadSession(object sender, RoutedEventArgs args)
+    {
+        if (_model is not { CanOperate: true } model) { return; }
+        var reference = sender is Button { Tag: "B" };
+        if ((reference ? model.Comparison : model.Session)?.ReloadPath is { } path)
+        { await OpenSessionAsync(model, path, reference); }
+    }
+
+    private void SwapSessions(object sender, RoutedEventArgs args) => _model?.SwapSessions();
 
     private async void ChooseTraceFolder(object sender, RoutedEventArgs args)
     {
         if (_model is not { CanOperate: true } model) { return; }
+        SessionPopup.IsOpen = false;
         var picker = new OpenFolderDialog { Title = "Chọn thư mục chứa phiên benchmark hoặc CSV", InitialDirectory = model.BenchmarkFolder() };
-        if (picker.ShowDialog(Window.GetWindow(this)) != true) { return; }
-        await model.LoadTraceFolderAsync(picker.FolderName);
-        if (IsVisible) { TraceTools.SetCurrentValue(ToggleButton.IsCheckedProperty, true); }
+        if (picker.ShowDialog(Window.GetWindow(this)) == true) { await model.LoadTraceFolderAsync(picker.FolderName); }
+        ShowSessions();
     }
+
+    private async void RefreshFolder(object sender, RoutedEventArgs args)
+    { if (_model is { CanOperate: true } model) { await model.RefreshFolderAsync(); } }
 
     private async void OpenSelectedTrace(object sender, RoutedEventArgs args)
     {
         if (_model is not { CanOperate: true, SelectedTrace: { } trace } model) { return; }
-        var previous = model.Session;
-        await model.ImportAsync(trace.Path);
-        if (!ReferenceEquals(previous, model.Session)) { CloseSessions(sender, args); }
+        await OpenSessionAsync(model, trace.Path, sender is Button { Tag: "B" });
     }
 
     private void ChooseDuration(object sender, RoutedEventArgs args)
@@ -1337,6 +1381,24 @@ public sealed class GamingFrameChart : FrameworkElement
         DrawSeries(frames, _times, lowIndex, highIndex, 0, CurrentPen);
 
         var marker = 0;
+        // Mark every event. Reserve text space in severity order so nearby labels stay legible.
+        List<Rect>? labels = null;
+        void Mark(Point position)
+        {
+            drawingContext.DrawEllipse(MarkerPen.Brush, null, position, 3, 3);
+            var text = Format($"S{marker}", MarkerPen.Brush);
+            if (plot.Width < text.Width) { return; }
+            var left = Math.Clamp(position.X - text.Width / 2, plot.Left, plot.Right - text.Width);
+            var top = position.Y - text.Height - 5;
+            if (top < plot.Top) { top = position.Y + 5; }
+            if (top + text.Height > plot.Bottom) { return; }
+            var bounds = new Rect(left - 3, top - 2, text.Width + 6, text.Height + 4);
+            labels ??= [];
+            foreach (var taken in labels) { if (taken.IntersectsWith(bounds)) { return; } }
+            labels.Add(bounds);
+            drawingContext.DrawText(text, new(left, top));
+        }
+
         if (Spikes is { Count: > 0 } && Series?.Summary is { TimedSpikes.Count: > 0 } summary)
         {
             foreach (var spike in summary.TimedSpikes)
@@ -1344,9 +1406,7 @@ public sealed class GamingFrameChart : FrameworkElement
                 marker++;
                 if (!IncludeAllSpikeMarkers && !Spikes.Contains(spike.Frame)) { continue; }
                 if (spike.Seconds < start || spike.Seconds > end) { continue; }
-                var position = new Point(X(spike.Seconds), Y(spike.Frame));
-                drawingContext.DrawEllipse(MarkerPen.Brush, null, position, 3, 3);
-                Center(drawingContext, $"S{marker}", position.X, Math.Max(plot.Top, position.Y - 18), MarkerPen.Brush);
+                Mark(new(X(spike.Seconds), Y(spike.Frame)));
             }
         }
         else if (Spikes is { } spikes)
@@ -1356,9 +1416,7 @@ public sealed class GamingFrameChart : FrameworkElement
                 marker++;
                 var index = Array.BinarySearch(frames, spike, FrameClockComparer.Instance);
                 if (index < lowIndex || index >= highIndex || frames[index] != spike) { continue; }
-                var position = new Point(X(_times[index]), Y(spike));
-                drawingContext.DrawEllipse(MarkerPen.Brush, null, position, 3, 3);
-                Center(drawingContext, $"S{marker}", position.X, Math.Max(plot.Top, position.Y - 18), MarkerPen.Brush);
+                Mark(new(X(_times[index]), Y(spike)));
             }
         }
 
@@ -1421,9 +1479,9 @@ public sealed class GamingFrameChart : FrameworkElement
 
     private void Write(DrawingContext drawingContext, string label, Point point) => drawingContext.DrawText(Format(label, Muted), point);
 
-    private void Center(DrawingContext drawingContext, string label, double x, double y, Brush? color = null)
+    private void Center(DrawingContext drawingContext, string label, double x, double y)
     {
-        var text = Format(label, color ?? Muted);
+        var text = Format(label, Muted);
         drawingContext.DrawText(text, new(x - text.Width / 2, y));
     }
 }

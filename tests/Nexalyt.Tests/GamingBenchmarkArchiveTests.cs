@@ -139,6 +139,7 @@ public sealed class GamingBenchmarkArchiveTests
         Assert.IsNotNull(model.Pair);
         StringAssert.Contains(model.Pair.Title, "Chỉ tham khảo");
         model.ComparisonConditionsConfirmed = true;
+        CollectionAssert.AreEqual(new[] { 1, -1, -1, -1 }, model.ComparisonRows.Take(4).Select(r => r.Trend).ToArray());
         Assert.AreEqual(1, model.Pair.Rows.Single(r => r.Label == "FPS trung bình").Direction);
         Assert.AreEqual(-1, model.Pair.Rows.Single(r => r.Label == "P99 · ms").Direction);
         Assert.AreEqual(-1, model.Pair.Rows.Single(r => r.Label == "1% Low · FPS").Direction);
@@ -151,6 +152,9 @@ public sealed class GamingBenchmarkArchiveTests
         Assert.IsNotNull(GamingDiagnosis.PairConflict(model.Pair, "Session B has the average FPS higher."));
         Assert.IsNull(GamingDiagnosis.PairConflict(model.Pair, "A có FPS trung bình cao hơn, nhưng 1% Low của B tốt hơn và P99 của A cao hơn."));
         Assert.IsNull(GamingDiagnosis.PairConflict(model.Pair, "P99 thấp hơn tốt hơn."));
+        model.SwapSessions();
+        CollectionAssert.AreEqual(new[] { -1, 1, 1, 1 }, model.ComparisonRows.Take(4).Select(r => r.Trend).ToArray());
+        model.SwapSessions();
         Assert.IsTrue(model.Pair.Rows.Any(row => row.Label == "1% Low · FPS" && row.Delta == "-50"));
         var projection = GamingDiagnosis.SelectedEvidence(model.Session!, fast, null, model.Pair);
         StringAssert.Contains(projection, "comparison_included=true");
@@ -314,6 +318,61 @@ public sealed class GamingBenchmarkArchiveTests
     }
 
     [TestMethod]
+    public async Task ExplicitFileDestinationsReloadAndSwapWithoutLosingTheOtherSide()
+    {
+        var directory = Directory.CreateTempSubdirectory("Nexalyt-Pair-").FullName;
+        var files = Enumerable.Range(0, 5).Select(i => Path.Combine(directory, $"session{i}.nxbench")).ToArray();
+        var model = new GamingLabViewModel();
+        try
+        {
+            foreach (var path in files)
+            {
+                await using var stream = File.Create(path);
+                await GamingBenchmarkArchive.WriteAsync(stream, Snapshot(), TestContext.CancellationToken);
+            }
+            await model.LoadTraceFolderAsync(directory);
+            Assert.IsTrue(model.HasTraceFolder);
+            model.SelectedTrace = model.FolderTraces[2];
+            await model.RefreshFolderAsync();
+            Assert.AreEqual(files[2], model.SelectedTrace?.Path);
+            await model.ImportAsync(files[0], false);
+            var original = model.Session;
+            Assert.IsNotNull(original);
+            Assert.IsNull(model.Comparison);
+            await model.ImportAsync(files[1], true);
+            var other = model.Comparison;
+            Assert.IsNotNull(other);
+            Assert.IsTrue(model.CanReloadA && model.CanReloadB);
+            await model.ImportAsync(files[0], true);
+            Assert.AreSame(other, model.Comparison);
+            await model.ImportAsync(files[1], true);
+            Assert.AreNotSame(other, model.Comparison);
+            Assert.AreEqual(2, model.Sessions.Count);
+            foreach (var path in files.Skip(2)) { await model.ImportAsync(path, true); }
+            Assert.AreEqual(4, model.Sessions.Count);
+            Assert.AreSame(original, model.Session);
+            Assert.AreEqual(files[4], model.Comparison?.ReloadPath);
+            model.SwapSessions();
+            Assert.AreSame(original, model.Comparison);
+            var selected = model.Session;
+            await File.WriteAllTextAsync(files[4], "broken", TestContext.CancellationToken);
+            await model.ImportAsync(files[4], false);
+            Assert.AreSame(selected, model.Session);
+            Assert.AreSame(original, model.Comparison);
+            await model.ImportAsync(files[2], false);
+            Assert.AreEqual(files[2], model.Session?.ReloadPath);
+            Assert.AreSame(original, model.Comparison);
+            Assert.AreEqual(4, model.Sessions.Count);
+        }
+        finally
+        {
+            await model.CloseAsync();
+            foreach (var path in files) { File.Delete(path); }
+            Directory.Delete(directory);
+        }
+    }
+
+    [TestMethod]
     public async Task UnsavedFifthSessionNeedsSpecificConsentAndSavedOldestCanBeRestored()
     {
         var directory = Path.Combine(Path.GetTempPath(), "Nexalyt-Gaming-Retention-" + Guid.NewGuid().ToString("N"));
@@ -419,7 +478,7 @@ public sealed class GamingBenchmarkArchiveTests
         Assert.IsNull(mixed.ResourceComparison);
         StringAssert.Contains(mixed.ComparisonAssessment, "tắt / bật");
         StringAssert.Contains(mixed.ComparisonCaption, "tham khảo");
-        Assert.IsTrue(mixed.ComparisonRows.All(row => row.Direction == 0 && row.Delta != "—"));
+        Assert.IsTrue(mixed.ComparisonRows.All(row => row.Trend == 0 && row.Direction == 0 && row.Delta != "—"));
         mixed.ComparisonConditionsConfirmed = true;
         Assert.IsTrue(mixed.Pair.Rows.All(row => row.Direction == 0));
         var missing = stream with { UnlocatedLoss = true };
@@ -432,6 +491,11 @@ public sealed class GamingBenchmarkArchiveTests
         Assert.AreEqual(5d, model.AnalysisStream!.Stream.AnalysisStartSeconds);
         Assert.AreEqual(10d, model.ComparisonAnalysisStream!.Stream.AnalysisStartSeconds);
         Assert.AreEqual(-5d, model.ComparisonTimeOffset);
+        model.SwapSessions();
+        Assert.AreEqual(5d, model.ComparisonTimeOffset);
+        Assert.AreEqual(10d, model.AnalysisStream!.Stream.AnalysisStartSeconds);
+        Assert.AreEqual(5d, model.ComparisonAnalysisStream!.Stream.AnalysisStartSeconds);
+        model.SwapSessions();
         Assert.AreEqual(10d, model.ResourceComparison!.Timeline[0].Seconds);
         Assert.AreSame(session, model.Session); Assert.AreSame(reference, model.Comparison);
         StringAssert.Contains(model.ComparisonAssessment, "Chưa xác nhận");

@@ -1,5 +1,22 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.15 · Gaming Lab file selection and comparison · private build 85
+
+Both Gaming Lab tabs share a file picker for A and B. Opening or reloading
+one side preserves the other. A failed read leaves the previous pair intact.
+Swapping sides keeps each stream and range with its session. File imports
+retain the four-session limit and the existing consent for unsaved eviction.
+
+Signed changes describe A minus B. Green favors A and red favors B on key
+performance readings. Lower P99 and fewer stutters are improvements. Show
+rates for unequal periods and keep the stricter ranking eligibility check.
+Avoid overlapping labels while retaining all plotted stutter markers.
+
+Offline WPF review used saved recordings including the full and manual-stop
+pair. Verified both directions, file reload, range changes and folder refresh.
+Different durations and a menu or window switch preclude a driver verdict.
+No new capture, external chat request or public release.
+
 ## 1.0.7-rc.14 · Gaming Lab session review · private build 84
 
 Session, stream and range changes publish one coherent comparison. Clear the

@@ -67,9 +67,12 @@
     </Style>
     <Style x:Key="LabDelta" TargetType="TextBlock" BasedOn="{StaticResource LabCaption}">
       <Setter Property="Foreground" Value="#FFA9B9D1" />
+      <Setter Property="ToolTip" Value="{Binding ComparisonHint}" />
+      <Setter Property="Padding" Value="3,1" />
+      <Setter Property="TextTrimming" Value="CharacterEllipsis" />
       <Style.Triggers>
-        <DataTrigger Binding="{Binding Direction}" Value="1"><Setter Property="Foreground" Value="#FF86F18A" /><Setter Property="Background" Value="#FF10392B" /></DataTrigger>
-        <DataTrigger Binding="{Binding Direction}" Value="-1"><Setter Property="Foreground" Value="#FFFFA2AC" /><Setter Property="Background" Value="#FF482538" /></DataTrigger>
+        <DataTrigger Binding="{Binding Trend}" Value="1"><Setter Property="Foreground" Value="#66F2B2" /><Setter Property="Background" Value="#10392B" /></DataTrigger>
+        <DataTrigger Binding="{Binding Trend}" Value="-1"><Setter Property="Foreground" Value="#FFA0A9" /><Setter Property="Background" Value="#482538" /></DataTrigger>
       </Style.Triggers>
     </Style>
     <Style x:Key="LabChartMode" TargetType="RadioButton">
@@ -102,17 +105,6 @@
 
 
     <BooleanToVisibilityConverter x:Key="LabVisibility" />
-    <Style x:Key="LabEmptySession" TargetType="Border">
-      <Setter Property="Visibility" Value="Visible" />
-      <Style.Triggers><DataTrigger Binding="{Binding HasSession}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
-    </Style>
-    <Style x:Key="LabNoComparison" TargetType="TextBlock" BasedOn="{StaticResource LabMuted}">
-      <Style.Triggers><DataTrigger Binding="{Binding HasOtherSessions}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
-    </Style>
-    <Style x:Key="LabComparisonHint" TargetType="TextBlock" BasedOn="{StaticResource LabMuted}">
-      <Setter Property="Visibility" Value="Collapsed" />
-      <Style.Triggers><MultiDataTrigger><MultiDataTrigger.Conditions><Condition Binding="{Binding HasOtherSessions}" Value="True" /><Condition Binding="{Binding HasComparison}" Value="False" /></MultiDataTrigger.Conditions><Setter Property="Visibility" Value="Visible" /></MultiDataTrigger></Style.Triggers>
-    </Style>
     <Style x:Key="LabSurfaceToggle" TargetType="ToggleButton">
       <Setter Property="Background" Value="#FF172D48" /><Setter Property="Foreground" Value="#FFF0F6FF" />
       <Setter Property="BorderBrush" Value="#FF3A608C" /><Setter Property="Padding" Value="10,4" />
@@ -161,6 +153,102 @@
       <TextBlock Grid.Column="3" Text="Đo hiệu năng game, độ ổn định frametime và phân tích nguyên nhân có thể gây giảm FPS."
                  FontSize="14" Foreground="#FFBCCAE3" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
     </Grid>
+    <Popup x:Name="SessionPopup" DockPanel.Dock="Top" Placement="Bottom" VerticalOffset="7" StaysOpen="False"
+           AllowsTransparency="True" Opened="OnSessionPopupOpened" Closed="OnSessionPopupClosed">
+      <Border Width="456" Style="{StaticResource LabPanel}" BorderBrush="#395C88" Background="#0E1C30" Padding="16"
+              PreviewKeyDown="OnPopupKeyDown" KeyboardNavigation.TabNavigation="Cycle">
+        <ScrollViewer x:Name="SessionScroll" MaxHeight="560" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,10">
+              <Button DockPanel.Dock="Right" Content="×" Click="CloseSessions" Width="30" Height="28" Style="{StaticResource LabCompact}" AutomationProperties.Name="Đóng quản lý phiên" />
+              <TextBlock Text="Mở &amp; so sánh phiên" FontSize="18" FontWeight="SemiBold" Foreground="#F1F6FF" VerticalAlignment="Center" />
+            </DockPanel>
+            <StackPanel IsEnabled="{Binding CanOperate}">
+              <DockPanel Margin="0,0,0,4">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                  <Button Content="Lưu…" Click="SaveSession" IsEnabled="{Binding CanSaveSession}" Visibility="{Binding HasSession, Converter={StaticResource LabVisibility}}" Style="{StaticResource LabChoice}" />
+                  <Button Content="Tải lại" Tag="A" Click="ReloadSession" Visibility="{Binding CanReloadA, Converter={StaticResource LabVisibility}}" Style="{StaticResource LabChoice}" AutomationProperties.Name="Tải lại tệp A" />
+                  <Button x:Name="ImportSessionButton" Content="Mở tệp…" Tag="A" Click="ImportTrace" Background="#13564F" BorderBrush="#39867C" Style="{StaticResource LabChoice}" AutomationProperties.Name="Mở tệp phiên A" />
+                </StackPanel>
+                <TextBlock Text="A  ·  Đang xem" Foreground="#7BE8D2" Style="{StaticResource LabHeading}" VerticalAlignment="Center" />
+              </DockPanel>
+              <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="34" MaxDropDownHeight="156" ItemsSource="{Binding Sessions}"
+                        SelectedItem="{Binding Session, Mode=OneWay}" SelectionChanged="OnViewSession" DisplayMemberPath="Label"
+                        Visibility="{Binding HasSession, Converter={StaticResource LabVisibility}}" AutomationProperties.Name="Phiên benchmark đang xem" />
+              <TextBlock Text="{Binding SessionStorage}" TextTrimming="CharacterEllipsis" Margin="0,4,0,0">
+                <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource LabMuted}">
+                  <Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed" /></Trigger></Style.Triggers>
+                </Style></TextBlock.Style>
+              </TextBlock>
+              <StackPanel Visibility="{Binding HasSession, Converter={StaticResource LabVisibility}}">
+                <Border Height="1" Background="#2A4265" Margin="0,12,0,8" />
+                <DockPanel Margin="0,0,0,4">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button Content="Tải lại" Tag="B" Click="ReloadSession" Visibility="{Binding CanReloadB, Converter={StaticResource LabVisibility}}" Style="{StaticResource LabChoice}" AutomationProperties.Name="Tải lại tệp B" />
+                    <Button Content="Mở tệp…" Tag="B" Click="ImportTrace" Background="#483967" BorderBrush="#79659A" Style="{StaticResource LabChoice}" AutomationProperties.Name="Mở tệp đối chiếu B" />
+                  </StackPanel>
+                  <TextBlock Text="B  ·  Đối chiếu" Foreground="#CFB6FF" Style="{StaticResource LabHeading}" VerticalAlignment="Center" />
+                </DockPanel>
+                <Grid Visibility="{Binding HasOtherSessions, Converter={StaticResource LabVisibility}}">
+                  <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="34" MaxDropDownHeight="156" ItemsSource="{Binding OtherSessions}"
+                            SelectedItem="{Binding Comparison, Mode=OneWay}" SelectionChanged="OnCompareSession" DisplayMemberPath="Label" AutomationProperties.Name="Phiên đối chiếu B" />
+                  <TextBlock Text="Chọn phiên đã mở" Margin="12,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource LabMuted}">
+                      <Style.Triggers><DataTrigger Binding="{Binding HasComparison}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger></Style.Triggers>
+                    </Style></TextBlock.Style>
+                  </TextBlock>
+                </Grid>
+                <UniformGrid Columns="2" Margin="-3,6,-3,0" Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}">
+                  <Button Content="Đổi A/B" Click="SwapSessions" Style="{StaticResource LabChoice}" />
+                  <Button Content="Bỏ so sánh" Click="ClearComparison" Style="{StaticResource LabChoice}" />
+                </UniformGrid>
+              </StackPanel>
+              <Expander Header="Hai khoảng gameplay &amp; điều kiện đo" Foreground="#FFADC5E4" Margin="0,10,0,0"
+                        Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}">
+                <StackPanel Margin="2,6,0,0" IsEnabled="{Binding CanOperate}">
+                  <WrapPanel><TextBlock Text="Đang xem" Width="85" VerticalAlignment="Center" Style="{StaticResource LabCaption}" /><TextBox x:Name="CompareCurrentFrom" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Bắt đầu gameplay đang xem" /><TextBlock Text=" → " VerticalAlignment="Center" /><TextBox x:Name="CompareCurrentTo" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Kết thúc gameplay đang xem" /><TextBlock Text=" giây" VerticalAlignment="Center" /></WrapPanel>
+                  <WrapPanel Margin="0,5,0,0"><TextBlock Text="Đối chiếu" Width="85" VerticalAlignment="Center" Style="{StaticResource LabCaption}" /><TextBox x:Name="CompareReferenceFrom" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Bắt đầu gameplay đối chiếu" /><TextBlock Text=" → " VerticalAlignment="Center" /><TextBox x:Name="CompareReferenceTo" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Kết thúc gameplay đối chiếu" /><TextBlock Text=" giây" VerticalAlignment="Center" /></WrapPanel>
+                  <WrapPanel Margin="0,6,0,0"><Button Content="Áp dụng hai khoảng" Click="ApplyComparisonScopes" Style="{StaticResource LabCompact}" /><Button Content="Hai phiên đầy đủ" Click="ResetComparisonScopes" Style="{StaticResource LabCompact}" Margin="6,0,0,0" /></WrapPanel>
+                  <CheckBox Content="Tôi đã giữ cùng cảnh, thiết lập và điều kiện đo" IsChecked="{Binding ComparisonConditionsConfirmed}" Margin="0,9,0,6" Foreground="#FFAFC4DF" />
+                  <TextBlock x:Name="ComparisonError" Foreground="#FFFFA2AC" TextWrapping="Wrap" FontSize="12" />
+                  <TextBlock Text="{Binding ComparisonSummary}" Foreground="#FFAFC4DF" TextWrapping="Wrap" FontSize="12" LineHeight="18" />
+                </StackPanel>
+              </Expander>
+              <Expander x:Name="FrameOptions" Header="Luồng khung hình · nâng cao" Foreground="#FFADC5E4" Margin="0,10,0,0"
+                        Visibility="{Binding HasFrameChoices, Converter={StaticResource LabVisibility}}">
+                <StackPanel Margin="2,5,0,0">
+                  <StackPanel Visibility="{Binding HasCurrentFrameChoices, Converter={StaticResource LabVisibility}}">
+                    <TextBlock Text="Luồng phiên đang xem" Style="{StaticResource LabCaption}" Margin="0,0,0,3" />
+                    <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding Session.Streams}" SelectedItem="{Binding Stream}"
+                              DisplayMemberPath="Label" AutomationProperties.Name="Luồng phiên đang xem" />
+                  </StackPanel>
+                  <StackPanel Visibility="{Binding HasComparisonFrameChoices, Converter={StaticResource LabVisibility}}" Margin="0,5,0,0">
+                    <TextBlock Text="Luồng phiên đối chiếu" Style="{StaticResource LabCaption}" Margin="0,0,0,3" />
+                    <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding Comparison.Streams}" SelectedItem="{Binding OtherStream}"
+                              DisplayMemberPath="Label" AutomationProperties.Name="Luồng phiên đối chiếu" />
+                  </StackPanel>
+                </StackPanel>
+              </Expander>
+              <Border Height="1" Background="#2A4265" Margin="0,12,0,8" />
+              <DockPanel>
+                <Button DockPanel.Dock="Left" Content="Chọn thư mục…" Click="ChooseTraceFolder" Style="{StaticResource LabChoice}" Margin="0,3,3,3" />
+                <Button DockPanel.Dock="Right" Content="Làm mới" Click="RefreshFolder" Visibility="{Binding HasTraceFolder, Converter={StaticResource LabVisibility}}" Style="{StaticResource LabChoice}" />
+                <TextBlock Text="{Binding TraceFolderName}" Margin="6,0" VerticalAlignment="Center" Style="{StaticResource LabMuted}" TextTrimming="CharacterEllipsis" />
+              </DockPanel>
+              <DockPanel Visibility="{Binding HasFolderTraces, Converter={StaticResource LabVisibility}}" Margin="0,5,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsEnabled="{Binding CanOpenSelectedTrace}">
+                  <Button Content="Mở A" Tag="A" Click="OpenSelectedTrace" Style="{StaticResource LabChoice}" />
+                  <Button Content="Mở B" Tag="B" Click="OpenSelectedTrace" Style="{StaticResource LabChoice}" IsEnabled="{Binding HasSession}" />
+                </StackPanel>
+                <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding FolderTraces}" SelectedItem="{Binding SelectedTrace}"
+                          DisplayMemberPath="Name" MaxDropDownHeight="180" AutomationProperties.Name="Chọn phiên hoặc CSV trong thư mục" />
+              </DockPanel>
+            </StackPanel>
+            <TextBlock Text="{Binding Status}" Style="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Popup>
     <TabControl x:Name="LabTabs" AutomationProperties.Name="Gaming Lab" Background="Transparent" BorderThickness="0" Padding="0">
       <TabItem AutomationProperties.Name="Đo hiệu năng"><TabItem.Header><StackPanel Orientation="Horizontal"><Path Width="21" Height="21" Data="{StaticResource LabIconBars}" Stroke="#FF24E9FF" StrokeThickness="1.55" Stretch="Uniform" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Margin="0,0,13,0" VerticalAlignment="Center" /><TextBlock Text="Đo hiệu năng" FontSize="15" VerticalAlignment="Center" /></StackPanel></TabItem.Header>
         <Viewbox Stretch="Uniform" HorizontalAlignment="Stretch" VerticalAlignment="Top" Margin="0,10,0,0">
@@ -191,108 +279,20 @@
                 <Border Grid.Column="1" Width="1" Height="40" Background="#FF344C70" VerticalAlignment="Center" />
 
                 <Grid Grid.Column="2" Margin="14,0" VerticalAlignment="Center">
-                  <ToggleButton x:Name="TraceTools" Style="{StaticResource LabSurfaceToggle}" AutomationProperties.Name="Quản lý phiên benchmark"
+                  <ToggleButton x:Name="TraceTools" Click="ToggleSessions" Style="{StaticResource LabSurfaceToggle}" AutomationProperties.Name="Quản lý phiên benchmark"
                                 ToolTip="Chọn, lưu hoặc mở lại phiên benchmark; so sánh hai phiên và nhập CSV PresentMon.">
                     <Grid>
                       <Grid.ColumnDefinitions><ColumnDefinition Width="31" /><ColumnDefinition Width="*" /><ColumnDefinition Width="14" /></Grid.ColumnDefinitions>
                       <Path Data="{StaticResource LabIconList}" Stroke="#FF70D8FF" StrokeThickness="1.6" Width="18" Height="18" Stretch="Uniform" VerticalAlignment="Center" />
                       <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="Quản lý phiên benchmark" Style="{StaticResource LabHeading}" />
-                        <TextBlock Text="{Binding SessionButtonLabel}" ToolTip="{Binding SessionButtonLabel}" Foreground="#FFB5C9E3" FontSize="12" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Text="{Binding ComparisonButtonLabel}" ToolTip="{Binding ComparisonButtonLabel}" Foreground="#FF96D9FF"
+                        <TextBlock Text="Mở &amp; so sánh phiên" Style="{StaticResource LabHeading}" />
+                        <TextBlock Text="{Binding SessionButtonLabel}" ToolTip="{Binding SessionButtonLabel}" Foreground="#7BE8D2" FontSize="12" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding ComparisonButtonLabel}" ToolTip="{Binding ComparisonButtonLabel}" Foreground="#CFB6FF"
                                    FontSize="12" Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}" TextTrimming="CharacterEllipsis" />
                       </StackPanel>
                       <Path Grid.Column="2" Data="M1,2 L5,6 L9,2" Stroke="#FF9EBDDF" StrokeThickness="1.5" VerticalAlignment="Center" />
                     </Grid>
                   </ToggleButton>
-                  <Popup x:Name="SessionPopup" PlacementTarget="{Binding ElementName=TraceTools}" Placement="Bottom" VerticalOffset="7"
-                         StaysOpen="False" AllowsTransparency="True" Opened="OnSessionPopupOpened"
-                         IsOpen="{Binding IsChecked, ElementName=TraceTools, Mode=TwoWay}">
-                    <Border Style="{StaticResource LabPanel}" Width="378" BorderBrush="#FF395C88" Padding="16"
-                            DataContext="{Binding DataContext, ElementName=TraceTools}" PreviewKeyDown="OnPopupKeyDown"
-                            KeyboardNavigation.TabNavigation="Cycle">
-                      <ScrollViewer MaxHeight="620" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
-                        <DockPanel Margin="0,0,0,7">
-                          <Button x:Name="CloseSessionButton" DockPanel.Dock="Right" Content="×" Click="CloseSessions" Width="29" Height="28"
-                                  Style="{StaticResource LabCompact}" AutomationProperties.Name="Đóng quản lý phiên" />
-                          <TextBlock Text="Quản lý phiên benchmark" FontSize="17" FontWeight="SemiBold"
-                                     Foreground="#FFF1F6FF" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <TextBlock Text="{Binding SessionStorage}" Style="{StaticResource LabMuted}" Margin="0,0,0,12" />
-                        <Border Background="#FF152841" BorderBrush="#FF263E60" BorderThickness="1" CornerRadius="8" Padding="10" Style="{StaticResource LabEmptySession}">
-                          <StackPanel>
-                            <TextBlock Text="Chưa có phiên benchmark" Style="{StaticResource LabHeading}" />
-                            <TextBlock Text="Bắt đầu một lượt đo hoặc mở phiên / CSV đã ghi." Style="{StaticResource LabMuted}" Margin="0,4,0,0" />
-                          </StackPanel>
-                        </Border>
-                        <StackPanel Visibility="{Binding HasSession, Converter={StaticResource LabVisibility}}">
-                          <DockPanel Margin="0,0,0,5">
-                            <Button DockPanel.Dock="Right" Content="Lưu phiên…" Click="SaveSession" IsEnabled="{Binding CanSaveSession}" Style="{StaticResource LabCompact}" />
-                            <TextBlock Text="Phiên đang xem" Style="{StaticResource LabHeading}" VerticalAlignment="Center" />
-                          </DockPanel>
-                          <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding Sessions}"
-                                    SelectedItem="{Binding Session, Mode=OneWay}" SelectionChanged="OnViewSession" DisplayMemberPath="Label"
-                                    AutomationProperties.Name="Phiên benchmark đang xem" />
-                          <DockPanel Margin="0,12,0,5">
-                            <Button DockPanel.Dock="Right" Content="Bỏ so sánh" Style="{StaticResource LabCompact}" Click="ClearComparison"
-                                    Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}" Padding="7,2" />
-                            <TextBlock Text="So sánh với phiên khác" Style="{StaticResource LabHeading}" VerticalAlignment="Center" />
-                          </DockPanel>
-                          <TextBlock Text="Cần thêm một phiên để so sánh." Style="{StaticResource LabNoComparison}" />
-                          <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding OtherSessions}"
-                                    SelectedItem="{Binding Comparison, Mode=OneWay}" SelectionChanged="OnCompareSession" DisplayMemberPath="Label"
-                                    Visibility="{Binding HasOtherSessions, Converter={StaticResource LabVisibility}}"
-                                    AutomationProperties.Name="Chọn phiên để so sánh" />
-                          <TextBlock Text="Chọn phiên đối chiếu ở ô trên. Cùng game và điều kiện đo sẽ dễ so sánh hơn."
-                                     Style="{StaticResource LabComparisonHint}" Margin="0,5,0,0" TextWrapping="Wrap" />
-                          <Expander Header="Hai khoảng gameplay &amp; điều kiện đo" Foreground="#FFADC5E4" Margin="0,10,0,0"
-                                    Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}">
-                            <StackPanel Margin="2,6,0,0" IsEnabled="{Binding CanOperate}">
-                              <WrapPanel><TextBlock Text="Đang xem" Width="85" VerticalAlignment="Center" Style="{StaticResource LabCaption}" /><TextBox x:Name="CompareCurrentFrom" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Bắt đầu gameplay đang xem" /><TextBlock Text=" → " VerticalAlignment="Center" /><TextBox x:Name="CompareCurrentTo" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Kết thúc gameplay đang xem" /><TextBlock Text=" giây" VerticalAlignment="Center" /></WrapPanel>
-                              <WrapPanel Margin="0,5,0,0"><TextBlock Text="Đối chiếu" Width="85" VerticalAlignment="Center" Style="{StaticResource LabCaption}" /><TextBox x:Name="CompareReferenceFrom" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Bắt đầu gameplay đối chiếu" /><TextBlock Text=" → " VerticalAlignment="Center" /><TextBox x:Name="CompareReferenceTo" Width="70" MaxLength="12" Style="{StaticResource GamingField}" AutomationProperties.Name="Kết thúc gameplay đối chiếu" /><TextBlock Text=" giây" VerticalAlignment="Center" /></WrapPanel>
-                              <WrapPanel Margin="0,6,0,0"><Button Content="Áp dụng hai khoảng" Click="ApplyComparisonScopes" Style="{StaticResource LabCompact}" /><Button Content="Hai phiên đầy đủ" Click="ResetComparisonScopes" Style="{StaticResource LabCompact}" Margin="6,0,0,0" /></WrapPanel>
-                              <CheckBox Content="Tôi đã giữ cùng cảnh, thiết lập và điều kiện đo" IsChecked="{Binding ComparisonConditionsConfirmed}" Margin="0,9,0,6" Foreground="#FFAFC4DF" />
-                              <TextBlock x:Name="ComparisonError" Foreground="#FFFFA2AC" TextWrapping="Wrap" FontSize="12" />
-                              <TextBlock Text="{Binding ComparisonSummary}" Foreground="#FFAFC4DF" TextWrapping="Wrap" FontSize="12" LineHeight="18" />
-                            </StackPanel>
-                          </Expander>
-                          <Expander x:Name="FrameOptions" Header="Luồng khung hình · nâng cao" Foreground="#FFADC5E4" Margin="0,10,0,0"
-                                    Visibility="{Binding HasFrameChoices, Converter={StaticResource LabVisibility}}">
-                            <StackPanel Margin="2,5,0,0">
-                              <StackPanel Visibility="{Binding HasCurrentFrameChoices, Converter={StaticResource LabVisibility}}">
-                                <TextBlock Text="Luồng phiên đang xem" Style="{StaticResource LabCaption}" Margin="0,0,0,3" />
-                                <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding Session.Streams}" SelectedItem="{Binding Stream}"
-                                          DisplayMemberPath="Label" AutomationProperties.Name="Luồng phiên đang xem" />
-                              </StackPanel>
-                              <StackPanel Visibility="{Binding HasComparisonFrameChoices, Converter={StaticResource LabVisibility}}" Margin="0,5,0,0">
-                                <TextBlock Text="Luồng phiên đối chiếu" Style="{StaticResource LabCaption}" Margin="0,0,0,3" />
-                                <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" MinHeight="32" MaxDropDownHeight="156" ItemsSource="{Binding Comparison.Streams}" SelectedItem="{Binding OtherStream}"
-                                          DisplayMemberPath="Label" AutomationProperties.Name="Luồng phiên đối chiếu" />
-                              </StackPanel>
-                            </StackPanel>
-                          </Expander>
-                        </StackPanel>
-                        <Border Height="1" Background="#FF2A4265" Margin="0,13,0,10" />
-                        <StackPanel Visibility="{Binding HasFolderTraces, Converter={StaticResource LabVisibility}}" Margin="0,0,0,8">
-                          <TextBlock Text="{Binding TraceFolderName, StringFormat=Tệp trong {0}}" Style="{StaticResource LabCaption}" TextTrimming="CharacterEllipsis" />
-                          <DockPanel Margin="0,5,0,0">
-                            <Button DockPanel.Dock="Right" Content="Mở tệp" Click="OpenSelectedTrace" IsEnabled="{Binding CanOpenSelectedTrace}"
-                                    Style="{StaticResource LabChoice}" Margin="7,0,0,0" />
-                            <ComboBox Style="{DynamicResource Nexalyt.MetricSelector}" ItemsSource="{Binding FolderTraces}"
-                                      SelectedItem="{Binding SelectedTrace}" DisplayMemberPath="Name" MaxDropDownHeight="180"
-                                      IsEnabled="{Binding CanOperate}" AutomationProperties.Name="Chọn phiên hoặc CSV trong thư mục" />
-                          </DockPanel>
-                        </StackPanel>
-                        <UniformGrid Columns="2">
-                          <Button Content="Chọn thư mục…" Click="ChooseTraceFolder" IsEnabled="{Binding CanOperate}" Style="{StaticResource LabChoice}" Margin="0,0,4,0" />
-                          <Button x:Name="ImportSessionButton" Content="Nhập từng tệp…" Click="ImportTrace" IsEnabled="{Binding CanOperate}"
-                                Style="{StaticResource LabChoice}" Margin="4,0,0,0" HorizontalAlignment="Stretch" />
-                        </UniformGrid>
-                        <TextBlock Text="{Binding Status}" Style="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,8,0,0"
-                                   AutomationProperties.LiveSetting="Polite" />
-                      </StackPanel></ScrollViewer>
-                    </Border>
-                  </Popup>
                 </Grid>
 
                 <Border Grid.Column="3" Width="1" Height="40" Background="#FF344C70" VerticalAlignment="Center" />
@@ -382,7 +382,7 @@
                 </StackPanel>
               </Grid>
             </Border>
-            <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width=".95*" /></Grid.ColumnDefinitions>
+            <Grid x:Name="GamingCards" Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width="*" /><ColumnDefinition Width="16" /><ColumnDefinition Width=".95*" /></Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Style="{StaticResource LabPanel}" BorderBrush="#FF00C9F3" Padding="23,11,14,10">
                   <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF005277" Offset="0" /><GradientStop Color="#FF0A2038" Offset=".38" /><GradientStop Color="#FF07172C" Offset="1" /></LinearGradientBrush></Border.Background>
                   <Grid><Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="46" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
@@ -571,7 +571,7 @@
                   <TextBlock Text="{Binding ComparisonAssessment}" TextTrimming="CharacterEllipsis" Style="{StaticResource LabMuted}" Margin="0,3,0,0" ToolTip="{Binding ComparisonSummary}" />
                   <Border Background="#FF16253F" CornerRadius="6" Margin="0,7,0,2" Height="33" Padding="8,0">
                     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.1*" /><ColumnDefinition Width=".90*" /><ColumnDefinition Width=".85*" /><ColumnDefinition Width="1.30*" /></Grid.ColumnDefinitions>
-                      <TextBlock Grid.Column="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Chỉ số" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Đang xem" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Đối chiếu" ToolTip="{Binding ComparisonButtonLabel}" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Chênh lệch" Style="{StaticResource LabCaption}" />
+                      <TextBlock Grid.Column="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="Chỉ số" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="1" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="A · Đang xem" Foreground="#7BE8D2" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="B · Đối chiếu" Foreground="#CFB6FF" ToolTip="{Binding ComparisonButtonLabel}" Style="{StaticResource LabCaption}" /><TextBlock Grid.Column="3" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="A − B" Style="{StaticResource LabCaption}" />
                     </Grid>
                   </Border>
                   <ItemsControl ItemsSource="{Binding ComparisonRows}">
@@ -630,7 +630,14 @@
         <Grid x:Name="DiagnosisRoot" Margin="0,12,0,0" SizeChanged="DiagnosisLayoutChanged">
           <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="0,0,8,74">
-              <TextBlock Text="{Binding AnalysisSession.Label, TargetNullValue='Chọn phiên ở tab Đo', FallbackValue='Chọn phiên ở tab Đo'}" FontSize="14" Foreground="#FFB1C7DD" TextWrapping="Wrap"/>
+              <DockPanel>
+                <ToggleButton DockPanel.Dock="Left" x:Name="AnalysisSessions" Click="ToggleSessions" Style="{StaticResource LabSurfaceToggle}"
+                              Height="36" Margin="0,0,12,0" Content="Mở &amp; so sánh phiên  ▾" AutomationProperties.Name="Mở và so sánh phiên" />
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding SessionButtonLabel}" ToolTip="{Binding SessionButtonLabel}" FontSize="14" Foreground="#7BE8D2" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Text="{Binding ComparisonButtonLabel}" ToolTip="{Binding ComparisonButtonLabel}" Visibility="{Binding HasComparison, Converter={StaticResource LabVisibility}}" FontSize="14" Foreground="#CFB6FF" TextTrimming="CharacterEllipsis"/>
+                </StackPanel>
+              </DockPanel>
               <WrapPanel Margin="0,12,0,16" IsEnabled="{Binding CanChooseAnalysisRange}">
                 <TextBlock Text="Khoảng phân tích" Style="{StaticResource LabMuted}" VerticalAlignment="Center" Margin="0,0,10,8"/>
                 <TextBox x:Name="AnalysisFrom" Text="0" Width="66" MaxLength="12" Style="{StaticResource GamingField}" Margin="0,0,4,8" AutomationProperties.Name="Giây bắt đầu phân tích"/>
@@ -651,7 +658,7 @@
                     <Expander Header="Đối chiếu từng chỉ số" FontSize="15" x:Name="PairDetails" Foreground="#92D7FF" Margin="0,5,0,0">
                       <StackPanel>
                         <CheckBox Content="Cùng cảnh, thiết lập và điều kiện đo" IsChecked="{Binding ComparisonConditionsConfirmed}" Margin="6,12,0,2" Foreground="#B7CCE6"/>
-                        <ItemsControl FontSize="15" Margin="0,4,0,0">
+                        <ItemsControl FontSize="15" Margin="0,4,50,0">
                           <ItemsControl.Style>
                             <Style TargetType="ItemsControl">
                               <Style.Triggers>
@@ -673,7 +680,7 @@
                                   <Border x:Name="CellB" Grid.Column="2" HorizontalAlignment="Left" CornerRadius="4" Padding="6,2" Margin="0,0,4,0">
                                     <TextBlock x:Name="ValueB" Text="{Binding Previous}" TextWrapping="Wrap" Foreground="#D1BBFF"/>
                                   </Border>
-                                  <TextBlock Grid.Column="3" Text="{Binding Delta}" TextWrapping="Wrap" Margin="0,2,4,2" Foreground="#C0D2E5" TextAlignment="Right"/>
+                                  <TextBlock Grid.Column="3" Text="{Binding Delta}" TextWrapping="Wrap" Margin="0,2,4,2" Style="{StaticResource LabDelta}" HorizontalAlignment="Right" FontSize="14" TextAlignment="Right"/>
                                 </Grid>
                               </Border>
                               <DataTemplate.Triggers>
@@ -698,7 +705,7 @@
                             </DataTemplate>
                           </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <TextBlock Text="Ô in đậm là kết quả tốt hơn khi đủ điều kiện so sánh. Chênh lệch tính từ số gốc. Cảm biến hiển thị trung bình hoặc đỉnh. GPU cùng tên chỉ để tham khảo. Biểu đồ bên dưới thuộc A." Style="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+                        <TextBlock Text="Xanh khi A tốt hơn, đỏ khi A kém hơn ở từng chỉ số. Ô in đậm khi đủ điều kiện so sánh. Chênh lệch tính từ số gốc. Cảm biến hiển thị trung bình hoặc đỉnh. GPU cùng tên chỉ để tham khảo. Biểu đồ bên dưới thuộc A." Style="{StaticResource LabMuted}" TextWrapping="Wrap" Margin="0,10,0,0"/>
                       </StackPanel>
                     </Expander>
                   </StackPanel>

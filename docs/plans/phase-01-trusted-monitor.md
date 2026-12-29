@@ -1,5 +1,14 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Gaming Lab A/B usability · 1.0.7-rc.15
+
+Exercise both destinations, same-file refresh, opposite-file rejection,
+failed reads and the fifth import with a pinned session. Reverse the pair
+and verify selected ranges, delta signs, per-minute stutter and color.
+Keep mixed tracking neutral and prevent ranking mismatched runs. Review
+compact and wide WPF layouts, including clustered spikes. Offline rendering
+does not exercise native dialogs or measure display refresh.
+
 ## Gaming Lab session review · 1.0.7-rc.14
 
 Keep the frame stream, selected event, chat scope and displayed pair consistent

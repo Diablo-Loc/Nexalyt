@@ -133,6 +133,8 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
     public string? EndEvent { get; init; }
     public string? ImportName { get; init; }
     public string? SavedPath { get; set; }
+    internal string? CsvSource { get; set; }
+    internal string? ReloadPath => SavedPath ?? CsvSource;
     // Optional user label, never inferred from the host when opening an archive.
     internal string? DriverVersion { get; set; }
     internal GamingMachine? Machine { get; init; }
@@ -143,7 +145,7 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
         version.Length is > 0 and <= 32 && version.Split('.').All(s => s.Length != 0 && s.All(char.IsAsciiDigit));
     public string? AnalysisRange { get; init; }
     public string DisplayName => ImportName ?? Name;
-    public string Label => $"{At:HH:mm:ss} · {DisplayName} · {Source}";
+    public string Label => $"{At:dd/MM HH:mm:ss} · {Path.GetFileName(SavedPath) ?? DisplayName}";
     public string LossLabel => Trace.HasKnownLoss ? "Có mất dữ liệu"
         : Trace.HasPreStopEtwSnapshot ? "ETW 0 trước Stop"
         : Trace.EventsLost is not null && Trace.BuffersLost is not null && Trace.OverflowedPresents is not null ? "Không báo mất" : "Thiếu bộ đếm";
@@ -157,7 +159,17 @@ internal sealed record GamingSessionView(string Name, string Source, GamingTrace
     private static string LossCount(uint? count) => count?.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) ?? "N/A";
 }
 
-internal sealed record GamingComparisonRow(string Label, string Current, string Previous, string Delta, int Direction, bool IsHeading = false);
+internal sealed record GamingComparisonRow(string Label, string Current, string Previous, string Delta, int Direction, bool IsHeading = false)
+{
+    // A movement in a single measure is descriptive. Ranking the pair has stricter requirements.
+    public int Trend { get; init; } = Direction;
+    public string ComparisonHint => $"{Label}  ·  A {Current}   /   B {Previous}\nA − B   {Delta}" + (Trend switch
+    {
+        1 => "  ·  A tốt hơn ở chỉ số này",
+        -1 => "  ·  B tốt hơn ở chỉ số này",
+        _ => ""
+    });
+}
 
 internal sealed record GamingTraceFile(string Name, string Path);
 
@@ -198,19 +210,20 @@ internal sealed record GamingPair(string Title, string Why, string Note, string 
                 rows.Add(new(section, "A · Đang xem", "B · Đối chiếu", "A − B", 0, IsHeading: true));
                 section = null;
             }
-            var direction = 0;
+            var trend = 0;
             if (keyMetric is not null && a.HasValue && b.HasValue)
             {
                 var reading = new Reading(keyMetric, a.Value, b.Value, higher);
                 readings.Add(reading);
-                if (eligible && !approximate) { direction = higher ? reading.Order : -reading.Order; }
+                if (!approximate && first.Trace.GpuTrackingRequested == second.Trace.GpuTrackingRequested)
+                { trend = higher ? reading.Order : -reading.Order; }
             }
             var prefix = approximate ? "≈ " : "";
             var delta = a - b;
             // Show another digit when rounding both cells would hide a visible difference.
             var precise = delta is { } d && Math.Round(d, 2) != 0 && $"{a:0.##}" == $"{b:0.##}";
             string Format(double? value) => value is null ? "—" : precise ? $"{prefix}{value:0.###}" : $"{prefix}{value:0.##}";
-            rows.Add(new(label, Format(a), Format(b), delta.HasValue ? $"{prefix}{delta:+0.##;-0.##;0}" : "—", direction));
+            rows.Add(new(label, Format(a), Format(b), delta.HasValue ? $"{prefix}{delta:+0.##;-0.##;0}" : "—", eligible ? trend : 0) { Trend = trend });
             static string Number(double? value) => value?.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) ?? "-";
             context.Append(System.Globalization.CultureInfo.InvariantCulture, $"{code}={Number(a)}/{Number(b)}; ");
         }
@@ -346,10 +359,13 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     internal Func<GamingSessionView, Task<bool>>? ConfirmUnsavedEviction { get; set; }
     private static bool HasSavedCopy(GamingSessionView session) => session.SavedPath is { } path && File.Exists(path);
     internal bool HasUnsavedSessions => Sessions.Any(session => !HasSavedCopy(session));
-    private async Task<(bool Allowed, GamingSessionView? Eviction)> PrepareSessionAdmissionAsync()
+    private GamingSessionView? EvictionCandidate(GamingSessionView? keep) =>
+        Sessions.Count >= RetainedSessions ? Sessions.Last(s => !ReferenceEquals(s, keep)) : null;
+
+    private async Task<(bool Allowed, GamingSessionView? Eviction)> PrepareSessionAdmissionAsync(GamingSessionView? keep = null)
     {
         if (!CanOperate || _admittingSession) { return (false, null); }
-        var oldest = Sessions.Count >= RetainedSessions ? Sessions[^1] : null;
+        var oldest = EvictionCandidate(keep);
         // A file present now may disappear before publication. Only an explicit discard survives that change.
         if (oldest is null || HasSavedCopy(oldest)) { return (true, null); }
         _admittingSession = true;
@@ -357,7 +373,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         {
             if (ConfirmUnsavedEviction is null || !await ConfirmUnsavedEviction(oldest))
             { SetStatus("Chưa mở phiên mới: giữ nguyên phiên chưa lưu. Lưu hoặc xác nhận bỏ phiên cũ trước."); return (false, null); }
-            return (CanOperate && Sessions.Count == RetainedSessions && ReferenceEquals(Sessions[^1], oldest),
+            return (CanOperate && Sessions.Count == RetainedSessions && ReferenceEquals(EvictionCandidate(keep), oldest),
                 HasSavedCopy(oldest) ? null : oldest);
         }
         finally { _admittingSession = false; }
@@ -372,7 +388,10 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     private string? _stopEvent;
     private long? _captureStarted;
     public bool CanSaveSession => CanOperate && Session is not null;
-    public string SessionStorage => Session is { SavedPath: { } path } session && HasSavedCopy(session) ? "Đã lưu · " + Path.GetFileName(path) : "Lưu tạm trong RAM · mất khi đóng Nexalyt";
+    public bool CanReloadA => Session?.ReloadPath is not null;
+    public bool CanReloadB => Comparison?.ReloadPath is not null;
+    public string SessionStorage => Session is null ? "Chọn tệp .nxbench hoặc CSV PresentMon." :
+        HasSavedCopy(Session) ? "" : "Lưu tạm trong RAM · mất khi đóng Nexalyt";
     private string? _liveGpuDetails;
     private IEnumerable<GamingHardwarePoint> GpuPoints => IsCapturing
         ? _hardwareSamples.Count == 0 ? [] : [_hardwareSamples[^1].Point]
@@ -394,15 +413,18 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             };
         }
     }
-    public string ComparisonCaption => !HasComparison ? "Chưa chọn phiên đối chiếu" : !SameGameStreams
-        ? "Không thể đối chiếu" : MixedGpuModes ? "Chỉ tham khảo" : "so với phiên đối chiếu";
+    public string ComparisonCaption => !HasComparison ? "Chưa chọn B" : !SameGameStreams
+        ? "Không thể đối chiếu" : CanRankPair ? "A so với B" : "A so với B · Chỉ tham khảo";
     public string CaptureTime => IsCapturing && CaptureDuration == 0 && _captureStarted is { } manual ? $"Đang thu {Stopwatch.GetElapsedTime(manual):hh\\:mm\\:ss} · dừng thủ công" : IsCapturing ? _captureStarted is { } started
         ? $"Đang thu {Stopwatch.GetElapsedTime(started):hh\\:mm\\:ss} / {TimeSpan.FromSeconds(CaptureDuration):hh\\:mm\\:ss}" : "Đang chuẩn bị…"
         : Session is { DurationSeconds: > 0 } session ? $"Đã thu {TimeSpan.FromSeconds(session.DurationSeconds):hh\\:mm\\:ss}" : "Chưa bắt đầu";
     internal void UpdateCaptureTime() => Notify(nameof(CaptureTime));
     private GamingTraceFile? _selectedTrace;
     public IReadOnlyList<GamingTraceFile> FolderTraces { get; private set; } = [];
+    private string? _traceFolder;
     public string? TraceFolderName { get; private set; }
+    public bool HasTraceFolder => _traceFolder is not null;
+    internal Task RefreshFolderAsync() => _traceFolder is { } path ? LoadTraceFolderAsync(path) : Task.CompletedTask;
     public bool HasFolderTraces => FolderTraces.Count > 0;
     public GamingTraceFile? SelectedTrace
     {
@@ -450,7 +472,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             if (!CanOperate || _comparisonConditionsConfirmed == value) { return; }
             _comparisonConditionsConfirmed = value;
             _pair = null;
-            Notify(); Notify(nameof(ComparisonAssessment)); Notify(nameof(ComparisonSummary)); Notify(nameof(Pair));
+            Notify(); Notify(nameof(ComparisonAssessment)); Notify(nameof(ComparisonSummary)); Notify(nameof(ComparisonCaption)); Notify(nameof(Pair));
         }
     }
     public double ComparisonTimeOffset => (AnalysisStream?.Stream.AnalysisStartSeconds ?? 0) - (ComparisonAnalysisStream?.Stream.AnalysisStartSeconds ?? 0);
@@ -577,8 +599,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
     public bool HasCurrentFrameChoices => (Session?.Streams.Length ?? 0) > 1;
     public bool HasComparisonFrameChoices => (Comparison?.Streams.Length ?? 0) > 1;
     public bool HasComparison => Comparison is not null;
-    public string ComparisonButtonLabel => Comparison is { } comparison ? $"So với {comparison.DisplayName} · {comparison.At:HH:mm:ss}" : "";
-    public string SessionButtonLabel => Session is { } session ? $"{session.DisplayName} · {session.At:HH:mm:ss}" : "Chọn, so sánh hoặc nhập trace";
+    public string ComparisonButtonLabel => Comparison is { } comparison ? $"B  ·  {comparison.Label}" : "";
+    public string SessionButtonLabel => Session is { } session ? $"A  ·  {session.Label}" : "Mở tệp .nxbench hoặc CSV";
     public bool HasSession => Session is not null;
     internal bool IsCapturing => _captureStop is not null;
     public GamingHardwareSummary? ResourceComparison => ChartReference is not null ? ComparisonAnalysisSession?.Hardware : null;
@@ -668,8 +690,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             [
                 Compare("FPS trung bình", current?.Metrics?.AverageFps, previous?.Metrics?.AverageFps, "FPS", comparable),
                 Compare("1% Low", current?.Metrics?.OnePercentLow, previous?.Metrics?.OnePercentLow, "FPS", comparable, approximate),
-                Compare("P99 Frametime", current?.Metrics is { HasPercentiles: true } stats ? stats.P99Milliseconds : null, previous?.Metrics is { HasPercentiles: true } priorStats ? priorStats.P99Milliseconds : null, "ms", comparable, approximate),
-                Compare("Stutter", Stutters(current, perMinute), Stutters(previous, perMinute), perMinute ? "lần/phút" : "lần", comparable),
+                Compare("P99 Frametime", current?.Metrics is { HasPercentiles: true } stats ? stats.P99Milliseconds : null, previous?.Metrics is { HasPercentiles: true } priorStats ? priorStats.P99Milliseconds : null, "ms", comparable, approximate, lowerIsBetter: true),
+                Compare("Stutter", Stutters(current, perMinute), Stutters(previous, perMinute), perMinute ? "lần/phút" : "lần", comparable, lowerIsBetter: true),
                 .. (current?.PointOneLow is not null && previous?.PointOneLow is not null
                     ? new[] { Compare("0,1% Low", current.PointOneLow, previous.PointOneLow, "FPS", comparable) }
                     : Array.Empty<GamingComparisonRow>()),
@@ -686,15 +708,18 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         return perMinute ? metrics.StutterCandidates * 60d / metrics.DurationSeconds : metrics.StutterCandidates;
     }
 
-    private GamingComparisonRow Compare(string label, double? current, double? previous, string unit, bool comparable, bool approximate = false)
+    private GamingComparisonRow Compare(string label, double? current, double? previous, string unit, bool comparable, bool approximate = false, bool lowerIsBetter = false)
     {
         var change = comparable ? current - previous : null;
-        var percent = !MixedGpuModes && previous is > 0 && change is { } value ? $" ({value / previous.Value:+0.0%;-0.0%;0%})" : "";
+        var trend = !MixedGpuModes && !approximate && change is { } observed
+            ? Math.Sign(Math.Round(observed, 2)) * (lowerIsBetter ? -1 : 1) : 0;
+        var percent = !MixedGpuModes && previous is > 0 && change is { } value && Math.Round(value, 2) != 0
+            ? $" ({value / previous.Value:+0.##%;-0.##%;0%})" : "";
         var prefix = approximate ? "≈ " : "";
         return new(label, current is { } left ? $"{prefix}{left:0.##} {unit}" : "N/A",
             previous is { } right ? $"{prefix}{right:0.##} {unit}" : "N/A",
             change is { } delta ? $"{prefix}{delta:+0.##;-0.##;0} {unit}{percent}" : "—",
-            0);
+            0) { Trend = trend };
     }
 
     public string SystemEvents => Session?.EndEvent ?? "Phiên này không có sự kiện vòng đời. Nhật ký Windows chưa được thu.";
@@ -771,18 +796,20 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         }
         InvalidateComparison();
         if (clearReference) { NotifyReferenceSession(); }
-        if (sessionChanged)
-        {
-            Notify(nameof(Session));
-            Notify(nameof(CurrentDriver)); Notify(nameof(LegacyDriverA)); Notify(nameof(MachineSummary)); Notify(nameof(SetupCaption));
-            Notify(nameof(HasSession)); Notify(nameof(CanSaveSession)); Notify(nameof(SessionStorage));
-            UpdateCaptureTime();
-            Notify(nameof(SessionButtonLabel)); Notify(nameof(SystemEvents));
-            NotifySessionChoices();
-        }
+        if (sessionChanged) { NotifyPrimarySession(); }
         Notify(nameof(Stream));
         if (referenceChanged) { Notify(nameof(OtherStream)); }
         NotifyAnalysis();
+    }
+
+    private void NotifyPrimarySession()
+    {
+        Notify(nameof(Session)); Notify(nameof(CanReloadA));
+        Notify(nameof(CurrentDriver)); Notify(nameof(LegacyDriverA)); Notify(nameof(MachineSummary)); Notify(nameof(SetupCaption));
+        Notify(nameof(HasSession)); Notify(nameof(CanSaveSession)); Notify(nameof(SessionStorage));
+        UpdateCaptureTime();
+        Notify(nameof(SessionButtonLabel)); Notify(nameof(SystemEvents));
+        NotifySessionChoices();
     }
 
     public GamingSessionView? Comparison
@@ -802,9 +829,24 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         }
     }
 
+    internal void SwapSessions()
+    {
+        if (!CanOperate || Session is null || Comparison is null) { return; }
+        (_session, _comparison) = (_comparison, _session);
+        (_stream, _otherStream) = (_otherStream, _stream);
+        (_selectedRange, _comparisonRange) = (_comparisonRange, _selectedRange);
+        (_rangeSession, _comparisonRangeSession) = (_comparisonRangeSession, _rangeSession);
+        InvalidateComparison();
+        NotifyPrimarySession();
+        NotifyReferenceSession();
+        Notify(nameof(Stream)); Notify(nameof(OtherStream));
+        NotifyAnalysis();
+        SetStatus("Đã đổi A và B.");
+    }
+
     private void NotifyReferenceSession()
     {
-        Notify(nameof(Comparison));
+        Notify(nameof(Comparison)); Notify(nameof(CanReloadB));
         Notify(nameof(ReferenceDriver)); Notify(nameof(LegacyDriverB)); Notify(nameof(ReferenceSummary));
         Notify(nameof(HasComparison)); Notify(nameof(ComparisonButtonLabel));
     }
@@ -850,6 +892,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         if (version == session.DriverVersion) { return; }
         session.DriverVersion = version;
         session.SavedPath = null;
+        session.CsvSource = null;
+        Notify(nameof(CanReloadA)); Notify(nameof(CanReloadB));
         Notify(nameof(SessionStorage));
         Notify(property);
         Notify(nameof(MachineSummary)); Notify(nameof(ReferenceSummary));
@@ -859,6 +903,13 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
 
     private GamingPair? _pair;
     public GamingPair? Pair => _pair ??= CompareSessions();
+    private bool CanRankPair => ComparableStreams && ComparisonConditionsConfirmed &&
+        LossKnown(Session!) && LossKnown(Comparison!) &&
+        !(Session?.Machine is { } a && Comparison?.Machine is { } b && a.DiffersFrom(b)) &&
+        AnalysisStream?.Metrics is { Intervals: >= 1000, HasPercentiles: true, PercentilesAreApproximate: false, OnePercentLow: not null } x &&
+        ComparisonAnalysisStream?.Metrics is { Intervals: >= 1000, HasPercentiles: true, PercentilesAreApproximate: false, OnePercentLow: not null } y &&
+        !UnequalDurations(x, y);
+
     private GamingPair? CompareSessions()
     {
         if (Session is null || Comparison is null) { return null; }
@@ -871,9 +922,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         var both = Session.Machine is not null && Comparison.Machine is not null;
         var different = both && Session.Machine!.DiffersFrom(Comparison.Machine!);
         var changes = both ? Session.Machine!.Changes(Comparison.Machine!) : [];
-        bool eligible = !different && ComparableStreams && ComparisonConditionsConfirmed && LossKnown(Session) && LossKnown(Comparison) &&
-            Math.Min(x.Intervals, y.Intervals) >= 1000 && !UnequalDurations(x, y) && !approx &&
-            x.HasPercentiles && y.HasPercentiles && x.OnePercentLow.HasValue && y.OnePercentLow.HasValue;
+        var eligible = CanRankPair;
         static string Label(string id, GamingSessionView session) =>
             session.DriverVersion is { } version ? $"{id} ({version})" : id;
         var left = changes.Length == 1 ? $"A ({changes[0].A.Version})" : Label("A", Session);
@@ -935,11 +984,11 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             if (Session?.Machine is { } a && Comparison?.Machine is { } b && a.DiffersFrom(b))
             { return "Khác cấu hình hoặc bản dựng Windows · chỉ tham khảo"; }
             if (!LossKnown(Session!) || !LossKnown(Comparison!)) { return "Thiếu bộ đếm mất dữ liệu; chỉ xem chênh lệch."; }
-            if (!ComparisonConditionsConfirmed) { return "Chưa xác nhận cùng cảnh và điều kiện đo."; }
             var left = AnalysisStream!.Metrics!; var right = ComparisonAnalysisStream!.Metrics!;
-            if (left.Intervals < 1000 || right.Intervals < 1000) { return "Mẫu ít; chưa đủ đánh giá phần đuôi frametime."; }
             if (UnequalDurations(left, right))
-            { return "Thời lượng hợp lệ lệch trên 10%; chọn hai đoạn tương đương."; }
+            { return $"Thời lượng A {left.DurationSeconds:0.#} s · B {right.DurationSeconds:0.#} s. Chọn hai đoạn cùng độ dài."; }
+            if (!ComparisonConditionsConfirmed) { return "Chưa xác nhận cùng cảnh và điều kiện đo."; }
+            if (left.Intervals < 1000 || right.Intervals < 1000) { return "Mẫu ít; chưa đủ đánh giá phần đuôi frametime."; }
             if (!left.HasPercentiles || !right.HasPercentiles || left.PercentilesAreApproximate || right.PercentilesAreApproximate ||
                 !left.OnePercentLow.HasValue || !right.OnePercentLow.HasValue) { return "Chỉ tham khảo · chọn hai đoạn có dữ liệu từng khung."; }
             return "Cặp đo có thể đối chiếu; chưa chứng minh cải thiện lặp lại được.";
@@ -1047,14 +1096,18 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                     .Select(file => new GamingTraceFile(Path.GetFileName(file), file)).ToArray();
             });
             if (_closing) { return; }
+            _traceFolder = path;
+            Notify(nameof(HasTraceFolder));
             TraceFolderName = new DirectoryInfo(path).Name;
+            var selectedPath = SelectedTrace?.Path;
             FolderTraces = traces.Take(500).ToArray();
             Notify(nameof(TraceFolderName));
             Notify(nameof(FolderTraces));
             Notify(nameof(HasFolderTraces));
-            SelectedTrace = FolderTraces.Count == 1 ? FolderTraces[0] : null;
+            SelectedTrace = FolderTraces.FirstOrDefault(file => string.Equals(file.Path, selectedPath, StringComparison.OrdinalIgnoreCase))
+                ?? (FolderTraces.Count > 0 ? FolderTraces[0] : null);
             SetStatus(traces.Length == 0 ? "Thư mục này không có tệp phiên / CSV."
-                : traces.Length > 500 ? "Hiện tối đa 500 tệp. Với tệp khác, dùng Nhập từng tệp."
+                : traces.Length > 500 ? "Hiện tối đa 500 tệp. Dùng Mở tệp để chọn tệp khác."
                 : $"{traces.Length:N0} tệp phiên / CSV · chọn tệp để mở.");
         });
     }
@@ -1071,15 +1124,29 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         }
     }
 
-    internal async Task ImportAsync(string path)
+    private GamingSessionView? PinnedSession(bool? asReference) =>
+        asReference switch { true => Session, false => Comparison, _ => null };
+
+    // Unspecified destination keeps the automatic previous-session behavior of batch imports.
+    internal async Task ImportAsync(string path, bool? asReference = null)
     {
-        var admission = await PrepareSessionAdmissionAsync();
+        if (!CanOperate || _admittingSession || asReference == true && Session is null) { return; }
+        var keep = PinnedSession(asReference);
+        static bool SameFile(GamingSessionView? s, string file) =>
+            s?.ReloadPath is { } source && string.Equals(file, source, StringComparison.OrdinalIgnoreCase);
+        if (SameFile(keep, path))
+        {
+            SetStatus("Tệp này đã nằm ở phía còn lại. Chọn tệp khác hoặc đổi A/B.");
+            return;
+        }
+        var existing = asReference.HasValue ? Sessions.FirstOrDefault(s => SameFile(s, path)) : null;
+        var admission = existing is null ? await PrepareSessionAdmissionAsync(keep) : (Allowed: true, Eviction: (GamingSessionView?)null);
         if (!admission.Allowed || !CanOperate) { return; }
         await BeginAsync(async () =>
         {
             using var cancellation = new CancellationTokenSource();
             _import = cancellation;
-            SetStatus("Đang đọc trace…");
+            SetStatus("Đang đọc tệp…");
             var session = await Task.Run(async () =>
             {
                 var fullPath = Path.GetFullPath(path);
@@ -1099,9 +1166,26 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 }
                 using var reader = new StreamReader(file);
                 var trace = await GamingTraceReader.ReadAsync(reader, null, null, cancellation.Token).ConfigureAwait(false);
-                return BuildSession(trace, "Trace nhập", new(0, null, null, null)) with { ImportName = Path.GetFileName(fullPath) };
+                return BuildSession(trace, "Trace nhập", new(0, null, null, null)) with { ImportName = Path.GetFileName(fullPath), CsvSource = fullPath };
             }, cancellation.Token);
-            Publish(session, admission.Eviction);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (_closing || asReference.HasValue && !ReferenceEquals(keep, asReference.Value ? Session : Comparison)) { return; }
+            if (existing is null)
+            {
+                Publish(session, admission.Eviction, asReference);
+            }
+            else
+            {
+                // Replace only after validation. A failed read leaves both sides untouched.
+                var index = Sessions.IndexOf(existing);
+                if (index < 0 || !SameFile(existing, path)) { return; }
+                Sessions[index] = session;
+                if (asReference == true) { Comparison = session; }
+                else { Session = session; }
+                NotifySessionChoices();
+                SetStatus(asReference == true ? "Đã tải lại phiên B." : "Đã tải lại phiên A.");
+            }
+            _lastBenchmarkFolder = Path.GetDirectoryName(path);
         });
     }
 
@@ -1133,6 +1217,8 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
                 File.Move(partial, destination, overwrite: false);
             });
             session.SavedPath = destination;
+            Notify(nameof(CanReloadA)); Notify(nameof(CanReloadB));
+            Notify(nameof(SessionButtonLabel)); Notify(nameof(ComparisonButtonLabel)); NotifySessionChoices();
             _lastBenchmarkFolder = Path.GetDirectoryName(destination);
             Notify(nameof(SessionStorage));
             SetStatus("Đã lưu và xác minh · " + Path.GetFileName(destination));
@@ -1457,19 +1543,25 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
         return new(streams[0].Stream.Application, source, trace, streams, hardware, DateTimeOffset.Now);
     }
 
-    private bool Publish(GamingSessionView session, GamingSessionView? approvedEviction = null)
+    private bool Publish(GamingSessionView session, GamingSessionView? approvedEviction = null, bool? asReference = null)
     {
         if (_closing) { return false; }
-        if (Sessions.Count >= RetainedSessions && Sessions[^1] is { } oldest && !HasSavedCopy(oldest) && !ReferenceEquals(oldest, approvedEviction))
+        var oldest = EvictionCandidate(PinnedSession(asReference));
+        if (oldest is not null && !HasSavedCopy(oldest) && !ReferenceEquals(oldest, approvedEviction))
         { SetStatus("Đã giữ phiên cũ chưa lưu trong RAM. Phiên mới chưa được giữ lại. Hãy lưu phiên cũ trước khi thử lại."); return false; }
         var previous = Session;
         Sessions.Insert(0, session);
-        Session = session;
-        if (Comparison is null && previous is not null && ChooseStream(previous, Stream?.Stream.Application, matchingOnly: true) is not null) { Comparison = previous; }
-        if (Sessions.Count > RetainedSessions)
+        if (asReference == true) { Comparison = session; }
+        else
         {
-            if (ReferenceEquals(Comparison, Sessions[^1])) { Comparison = null; }
-            Sessions.RemoveAt(Sessions.Count - 1);
+            Session = session;
+            if (asReference is null && Comparison is null && previous is not null &&
+                ChooseStream(previous, Stream?.Stream.Application, matchingOnly: true) is not null) { Comparison = previous; }
+        }
+        if (oldest is not null)
+        {
+            if (ReferenceEquals(Comparison, oldest)) { Comparison = null; }
+            Sessions.RemoveAt(Sessions.IndexOf(oldest));
         }
         NotifySessionChoices();
         SetStatus(session.SavedPath is null ? "Đã mở phiên · lưu tạm trong RAM." : "Đã mở phiên đã lưu · " + Path.GetFileName(session.SavedPath));
