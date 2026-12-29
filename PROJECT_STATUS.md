@@ -1,5 +1,28 @@
 # Nexalyt — current progress
 
+## Gaming Lab chat review after rc.15 · source only
+
+Gaming chat now prioritizes the player's question and whole-scope recurrence
+over the default selected event. Removed mandatory external-tool advice.
+Derive long-frame counts from complete measured intervals, including selected
+ranges. Keep CPU windows crossing the event separate from in-frame samples.
+Summarize adapters independently by anonymous ID and align window boundaries.
+No new sensors, background work, raw identifiers, logs or transport changes.
+
+Offline review covered 115 Gaming Lab tests and 100 projections across six
+saved recordings, including A/B and optional configuration. Largest tested
+evidence was 13,379 bytes against 24 KiB. The native boundary source pin was
+reviewed against 7d93094. The safe Release review passed 2,008 tests before
+the final prompt refinements. The 115 Gaming Lab tests passed again afterward.
+
+Owner-approved checks used the Gaming Lab API with an anonymous session
+summary and the player's question, without chat history or machine details.
+Early replies over-attributed the stall and confused seconds with minutes.
+Added checks for those errors. The last reply correctly distinguished one
+long interruption from six shorter frames and avoided attributing a cause.
+It still predicted future stutters too strongly. A single session cannot
+predict recurrence or identify per-process disk activity. No installer or release.
+
 ## 1.0.7-rc.15 · Gaming Lab file selection and comparison · private build 85
 
 Both Gaming Lab tabs share a file picker for A and B. Opening or reloading

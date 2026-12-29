@@ -417,7 +417,10 @@ function Assert-NexalytNativeSource {
         # rc.12: explicit Gaming send only. Google v1beta streamGenerateContent SSE on the same allowlisted host.
         # 24 KiB evidence (optional previewed chip IDs & driver versions), 8 turns, 128 KiB wire, 60s. One retry only
         # for 500/502/503 before any answer, never quota, canceled, transport or partial response.
-        if ($geminiHash -cne '4CD2A3879240D500D01EB5E0EE258F013250E97F3E8E6883B3ADCF1FA861F55C') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # Gaming chat review after rc.15: answer-first instruction, anonymous counts from the selected
+        # range, CPU window overlaps and per-adapter summaries. No process, service, path or adapter names.
+        # Compared from MaxQuestion to EOF with 7d93094: identical transport, limits and consent path.
+        if ($geminiHash -cne 'CF774C3D28B01F699779D9CF18C9E84E448CE2C5BE9E5EF6867CB0A1E88477B3') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

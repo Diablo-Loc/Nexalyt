@@ -109,6 +109,7 @@ internal sealed record GamingHardwareSummary(int Count, double? CpuMean, double?
 
 internal sealed record GamingStreamView(GameFrameSeries Stream, GameFrameMetrics? Metrics, bool UnlocatedLoss)
 {
+    internal IReadOnlyList<GamingTimedFrame>? SourceFrames { get; init; }
     public string Label => Stream.Label;
     public string Fps => Metrics is { } m ? $"{m.AverageFps:0.##}" : "N/A";
     public string OnePercentLow => Metrics?.OnePercentLow is { } value ? $"{(Metrics.PercentilesAreApproximate ? "≈ " : "")}{value:0.##}" : "N/A";
@@ -496,7 +497,7 @@ internal sealed class GamingLabViewModel : INotifyPropertyChanged
             AnalysisRange = $"{start:0.##}–{end:0.##} giây" + (metrics is { HasPercentiles: false } ? " · Theo cụm thời gian; không có phân vị" : expanded ? " · Mở rộng đến hết khung gián đoạn" : ""),
             Hardware = new(points.Length, points.Average(p => p.Cpu), points.Average(p => p.Ram), points.Average(p => p.Gpu)) { Timeline = points },
             Processes = session.Processes.Where(p => p.Seconds >= start && p.Seconds < end).ToArray(),
-        }, new(selected, metrics, stream.UnlocatedLoss));
+        }, new(selected, metrics, stream.UnlocatedLoss) { SourceFrames = stream.Stream.RangeFrames });
     }
 
     internal string? SetAnalysisRange(double start, double end)

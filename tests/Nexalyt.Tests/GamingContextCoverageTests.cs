@@ -35,6 +35,10 @@ public sealed class GamingContextCoverageTests
         StringAssert.Contains(hw.RamDetails, "2 GiB VRAM (8/10)");
         Assert.IsFalse(hw.GpuDetails.Contains("0/10 mẫu", StringComparison.Ordinal));
         var text = GamingDiagnosis.Context(session, session.Streams[0], 5, 9).Text;
+        // The sample at 9s belongs to the next interval. Recheck the full five samples separately.
+        StringAssert.Contains(text, "privateGpuA · 21% (3/4)");
+        StringAssert.Contains(text, "64°C (2/4)");
+        text = GamingDiagnosis.Context(session, session.Streams[0], 5, 10).Text;
         StringAssert.Contains(text, "privateGpuA · 21% (4/5)");
         StringAssert.Contains(text, "64°C (3/5)");
         Assert.IsFalse(text.Contains("GPU đúng adapter (0/5)", StringComparison.Ordinal));
@@ -53,6 +57,8 @@ public sealed class GamingContextCoverageTests
             { GpuIdentityVerified = true, GpuAdapterKey = "test" }).ToArray();
         var session = Session(samples);
         var text = GamingDiagnosis.Context(session, session.Streams[0], 5, 9).Text;
+        StringAssert.Contains(text, "(1/4)");
+        text = GamingDiagnosis.Context(session, session.Streams[0], 5, 10).Text;
         StringAssert.Contains(text, "(1/5)");
         StringAssert.Contains(text, "70°C");
         Assert.IsFalse(text.Contains("97%", StringComparison.Ordinal));

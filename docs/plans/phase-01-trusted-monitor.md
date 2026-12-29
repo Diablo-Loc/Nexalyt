@@ -1,5 +1,26 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Gaming Lab attribution audit after rc.15
+
+Covered offline: scope-limited recurrence, missing intervals, adjacent time
+windows, partial CPU overlaps, anonymous adapter metrics and claim checks.
+Keep the current limits and explicit opt-in for machine configuration.
+An owner-approved online replay used anonymous measurements only. Treat
+answers as advisory. Check time units and distinguish observed recurrence
+from predictions. Never promote a system-wide read peak to game asset I/O.
+
+Open work in priority order:
+- Mark host provenance, stale log reads and clock uncertainty before interpreting
+  local Windows events alongside imported sessions. Keep names and paths local.
+- Show sampled process groups at the selected event separately from the last
+  sample. Keep coverage, PID lifetime and shared-service ambiguity explicit.
+- Future opt-in captures need timed disk requests and latency, process lifetime,
+  service mappings, task start/stop and focus changes. Avoid attributing shared
+  host activity to one service or deriving network latency from frame times.
+- Evaluate synchronized DPC/ISR, page faults and display events with a bounded
+  shared tracing design. Preserve mutual exclusion until overhead, timing,
+  lost events, cancellation and cleanup are verified on real hardware.
+
 ## Gaming Lab A/B usability · 1.0.7-rc.15
 
 Exercise both destinations, same-file refresh, opposite-file rejection,

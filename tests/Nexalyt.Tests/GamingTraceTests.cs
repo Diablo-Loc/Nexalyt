@@ -258,6 +258,14 @@ public sealed class GamingTraceTests
         StringAssert.Contains(data, "whole_frames=90,median_ms=16.000,max_frame_ms=16.000");
         StringAssert.Contains(data, "after=[");
         Assert.IsFalse(data.Contains("private-", StringComparison.Ordinal));
+        StringAssert.Contains(data, "frames_ge_100ms=1,of_which_ge_1s=0");
+        StringAssert.Contains(data, "last_ge_100ms_at_s=1.440,last_ge_100ms_duration_ms=100.00");
+        StringAssert.Contains(data, "observed_after_focus_s=0.624");
+        var model = new GamingLabViewModel { Session = session with { Streams = [updated] } };
+        Assert.IsNull(model.SetAnalysisRange(0, 1));
+        var slice = GamingDiagnosis.SelectedEvidence(model.AnalysisSession!, model.AnalysisStream!, null);
+        StringAssert.Contains(slice, "frame_recurrence=complete,frames_ge_100ms=0");
+        Assert.IsFalse(slice.Contains("stream_generated=", StringComparison.Ordinal));
     }
 
     [TestMethod]
@@ -275,6 +283,9 @@ public sealed class GamingTraceTests
             Assert.AreEqual("a9", history[15].GetProperty("parts")[0].GetProperty("text").GetString());
             var instruction = root.GetProperty("systemInstruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
             Assert.IsFalse(instruction.Contains("120 từ", StringComparison.Ordinal));
+            Assert.IsFalse(instruction.Contains("Resource Monitor", StringComparison.Ordinal));
+            StringAssert.Contains(instruction, "Trả lời thẳng");
+            StringAssert.Contains(instruction, "Xét toàn phạm vi");
             Assert.IsFalse(root.GetProperty("generationConfig").TryGetProperty("thinkingConfig", out _));
             return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
             { Content = new System.Net.Http.StringContent("{\"candidates\":[{\"finishReason\":\"STOP\",\"content\":{\"parts\":[{\"text\":\"" + response + "\"}]}}]}") };
@@ -284,6 +295,69 @@ public sealed class GamingTraceTests
         Assert.AreEqual(response, await client.AskAsync("gemini-test", "fixture-key", "fixture", new string('x', 1700),
             null, null, TestContext.CancellationToken, gameHistory: turns));
         Assert.AreEqual(1, transport.Requests);
+    }
+
+    [TestMethod]
+    public void ChatCountsActualLongFramesOutsideFocusAndDoesNotInventRecurrenceFromPeaks()
+    {
+        var (session, stream) = AnalysisFixture();
+        var frames = Enumerable.Range(0, 42).Select(i =>
+            new GamingTimedFrame(i, new GameFrame(i * Stopwatch.Frequency, i == 41 ? 99 : 1000, i == 0), false)).ToArray();
+        var series = stream.Stream with
+        {
+            Frames = frames.Select(f => f.Frame).ToArray(), RangeFrames = frames, Timeline = [],
+            Generated = 4, NotDisplayed = 8,
+        };
+        var view = new GamingStreamView(series, series.Calculate(), false);
+        var projected = GamingDiagnosis.SelectedEvidence(session, view, null);
+        StringAssert.Contains(projected, "frames_ge_100ms=41,of_which_ge_1s=41");
+        StringAssert.Contains(projected, "frames_ge_100ms_starting_in_first_15s=15,last_ge_100ms_at_s=40.000");
+        Assert.IsFalse(projected.Contains("observed_after_focus_s", StringComparison.Ordinal));
+        StringAssert.Contains(projected, "stream_generated=4");
+        Assert.IsFalse(projected.Contains("outside_focus", StringComparison.Ordinal));
+        var partial = view with { Stream = series with { RangeFrames = frames[..20] } };
+        StringAssert.Contains(GamingDiagnosis.SelectedEvidence(session, partial, null), "frame_recurrence=unknown");
+        var loss = session with { Trace = session.Trace with { BuffersLost = 1 } };
+        StringAssert.Contains(GamingDiagnosis.SelectedEvidence(loss, view, null), "frame_recurrence=unknown");
+        var gap = frames.ToArray();
+        gap[12] = gap[12] with { Frame = gap[12].Frame with { GapBefore = true } };
+        var broken = view with { Stream = series with { RangeFrames = gap } };
+        StringAssert.Contains(GamingDiagnosis.SelectedEvidence(session, broken, null), "frame_recurrence=unknown");
+        var range = view with { Stream = series with { AnalysisStartSeconds = 0, AnalysisEndSeconds = 41.099 } };
+        Assert.IsFalse(GamingDiagnosis.SelectedEvidence(session, range, null).Contains("stream_generated=", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void ChatSeparatesEdgeWindowsFromInFrameCpuAndKeepsBoundarySampleInAfterOnly()
+    {
+        var (session, stream) = AnalysisFixture();
+        var spike = GamingDiagnosis.Events(session, stream)[0];
+        var at = spike.StartSeconds!.Value;
+        var end = spike.EndSeconds!.Value;
+        var samples = new[] { session.Hardware.Timeline[0] with { Seconds = at, Cpu = 17 },
+            session.Hardware.Timeline[0] with { Seconds = end, Cpu = 91 } };
+        static long Clock(double s) => (long)Math.Round(s * Stopwatch.Frequency);
+        var game = new ProcessResourceRow("private-game", 1, 0, 12, 1)
+            { IsGameTarget = true, CpuWindowStartQpc = Clock(at - .5), CpuWindowEndQpc = Clock(at + .03) };
+        var background = game with { Name = "private-app", IsGameTarget = false, CpuPercent = 8 };
+        session = session with
+        {
+            Hardware = session.Hardware with { Timeline = samples, Count = samples.Length },
+            Processes = [new(at + .04, [game, background, background with { Name = "partial", CpuSampleCount = 0, CpuPercent = 99 }]),
+                new(end + .1, [game with { CpuWindowStartQpc = Clock(at + .03), CpuWindowEndQpc = Clock(end + .09), CpuPercent = 14 }])]
+        };
+        var data = GamingDiagnosis.SelectedEvidence(session, stream, spike);
+        StringAssert.Contains(data, "game_cpu_windows=0,game_cpu_mean_pct=,");
+        StringAssert.Contains(data, "partial_overlap_cpu_windows_not_frame_load=[group=game");
+        StringAssert.Contains(data, "mean_pct=12.00 | group=game");
+        StringAssert.Contains(data, "mean_pct=14.00 | group=highest_observed_background");
+        StringAssert.Contains(data, "mean_pct=8.00]");
+        StringAssert.Contains(data, "selected_inside=[samples=1");
+        StringAssert.Contains(data, "selected_after_5s=[samples=1");
+        Assert.IsFalse(data.Contains("private-", StringComparison.Ordinal));
+        var local = GamingDiagnosis.Context(session, stream, at, end).Text;
+        StringAssert.Contains(local, "Trong: 1 mẫu");
+        StringAssert.Contains(local, "Sau (tối đa 5 s): 1 mẫu");
     }
 
     [TestMethod]
@@ -302,6 +376,8 @@ public sealed class GamingTraceTests
         StringAssert.Contains(data, "nearest_system_sample=[samples=1");
         StringAssert.Contains(data, "device=1,load_pct=10.00,temperature_c=,");
         StringAssert.Contains(data, "device=2,load_pct=42.00,temperature_c=61.00");
+        StringAssert.Contains(data, "system_adapters_not_render_identity");
+        StringAssert.Contains(data, "device=2 load_pct=42(");
         Assert.IsFalse(data.Contains("secret-", StringComparison.Ordinal));
         Assert.IsFalse(data.Contains("private-", StringComparison.Ordinal));
         Assert.IsFalse(GamingDiagnosis.SelectedEvidence(session, stream, null).Contains("nearest_devices_", StringComparison.Ordinal));
@@ -532,6 +608,12 @@ public sealed class GamingTraceTests
     {
         var frame = new GamingSpike("test", "", "") { DurationMilliseconds = 3350, FrameTiming = new(3349.5, .5, 268, 2777) };
         Assert.IsNotNull(GamingDiagnosis.CheckClaim(frame, "Do phía CPU bị quá tải đột ngột."));
+        Assert.IsNotNull(GamingDiagnosis.CheckClaim(frame, "Đây chỉ là hiện tượng đơn lẻ do game tải dữ liệu."));
+        Assert.IsNull(GamingDiagnosis.CheckClaim(frame, "Chưa thể kết luận do game tải dữ liệu."));
+        Assert.IsNull(GamingDiagnosis.CheckClaim(frame, "Có thể do game tải dữ liệu."));
+        var early = frame with { StartSeconds = 6.527 };
+        Assert.IsNotNull(GamingDiagnosis.CheckClaim(early, "Từ phút thứ 6 (đúng mốc 6.5s đang xem)"));
+        Assert.IsNull(GamingDiagnosis.CheckClaim(early, "Trong phút thứ 1 (mốc 6,5 giây)"));
         Assert.IsNull(GamingDiagnosis.CheckClaim(frame, "Thời gian trôi qua chứ không chứng minh CPU bị quá tải hay tính toán liên tục."));
         Assert.IsNotNull(GamingDiagnosis.CheckClaim(frame, "Chưa thể kết luận CPU bị quá tải. Nguyên nhân do CPU."));
         Assert.IsNull(GamingDiagnosis.CheckClaim(frame, "CPU Busy 3349,50 ms không phải phần trăm tải."));
