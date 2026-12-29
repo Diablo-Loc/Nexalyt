@@ -28,14 +28,29 @@ function Assert-NexalytNativeSource {
         if ($actual -cne $diagnosticsDepthPins[$RelativePath]) { throw "Diagnostics workload/inspection drift: $RelativePath. Review consent, exact child identity, thermal/watchdog, ABI, files and cleanup before repinning." }
         return
     }
+    # rc.16 explicit one-benchmark mode only. See docs/plans/gaming-event-correlation.md.
+    # New GAME command on existing authenticated transport, DiskIO+Init on owned ETW.
+    # 300s / 1M events / 96KiB. UI reads foreground PID, local active SCM status
+    # and bounded task events. No elevation of the UI, injection or service control.
     $latencyPins = @{
+        'src/Nexalyt.Desktop/GamingObservation.cs' = '61686EA7B59A150354C3C46D08F908B04DBD74754730DFC440EE55384B8B137C'
         'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs' = '2BB6A3CF226217134A1A652D500A3AA64697B567375E6F058813E490D658F256'
         'src/Nexalyt.LatencyHost/LatencyCpuSampler.cs' = '396F2A02DC3A530BBB9E33CDD5CAD8FB5F94B5FE29F379C7355053E2FEFCEBCF'
-        'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '4BE24162AF93A17C44D8C9A2A153B6B43DB07E36280AE213CFB291E38A64062F'
-        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = '742B866B492B18008AED6430DE509D707CECFE7B65DB3105E4FBA0A4DAF072BA'
-        'src/Nexalyt.LatencyHost/Program.cs' = '1C427290C3B189E42177A79C5B89B8B887CF4656D5BE0D5AED4922884E83BE07'
+        'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '7E03009E9E683294965B264F2B0D54A3DF1B85286B8333E55D767976C128C8DA'
+        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = '65BA6180C145D0BF200392C1A832C99FF9F44BB4E1E3E635D7D38D2805C77C7D'
+        'src/Nexalyt.LatencyHost/Program.cs' = 'F80C7DCFC4375E3817D0731814E730B5A61AEC943774DC9E785081EFF21EA693'
         'src/Nexalyt.LatencyHost/LatencyTrust.cs' = 'A87798971891F8B7E1891B81F5708DD8082A2EB9EB6E20C873BE4AFAE49D7AEC'
-        'src/Nexalyt.Desktop/LatencyCapture.cs' = '8F82599E4A1B71A0EEC9A87CB81D12A919B22CFE297A57E6CDA0F24C137D0D8A'
+        'src/Nexalyt.Desktop/LatencyCapture.cs' = '5D773F35BDABB08E9B31AB1699B0AA1BC907E845D9033C9EF38643F52C8828D6'
+    }
+    # Aggregate and projection files also retain normal repository checks.
+    $correlationPins = @{
+        'src/Nexalyt.Desktop/GamingCorrelation.cs' = '9F34F8FABA2B3B14BD46D6880D6FB34B61142A44E8A6F6DD79DB2762B1FFC29E'
+        'src/Nexalyt.LatencyHost/LatencyAccumulator.cs' = 'E3A2A5A9B6AAD4D1637D2EEA47866BCAB0D72CCAF47874A949FCF51276F091E9'
+        'src/Nexalyt.Contracts/LatencyReport.cs' = '04683CEA64F6CDF25ACAF652EE0E23A2F226343D0EBEB2C907DFF1A505C7C2CD'
+    }
+    if ($correlationPins.ContainsKey($RelativePath)) {
+        $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
+        if ($actual -cne $correlationPins[$RelativePath]) { throw "Review attribution bounds, event ownership and privacy: $RelativePath" }
     }
     if ($latencyPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
@@ -419,8 +434,9 @@ function Assert-NexalytNativeSource {
         # for 500/502/503 before any answer, never quota, canceled, transport or partial response.
         # Gaming chat review after rc.15: answer-first instruction, anonymous counts from the selected
         # range, CPU window overlaps and per-adapter summaries. No process, service, path or adapter names.
-        # Compared from MaxQuestion to EOF with 7d93094: identical transport, limits and consent path.
-        if ($geminiHash -cne 'CF774C3D28B01F699779D9CF18C9E84E448CE2C5BE9E5EF6867CB0A1E88477B3') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # rc.16 anonymous times, categories and counts only. Checked against cc4d2e3
+        # from MaxQuestion to EOF: identical transport, limits and consent path.
+        if ($geminiHash -cne '3A54B25619AD77B5A01FC02AA43A4A377415AD7BAF7FB03F5FE94E43A7AFDF98') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

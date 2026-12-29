@@ -1,5 +1,24 @@
 namespace Nexalyt.Contracts;
 
+// EndQpc is a completion timestamp, not the point when an operation began.
+public enum StallSource { Dpc, Isr, HardFault, Read, Write }
+public sealed record StallPeak(StallSource Kind, long EndQpc, double Milliseconds, string? Name, int Pid, int Bytes);
+public sealed record StallTrace(long StartQpc, long Frequency, StallPeak[] Peaks, bool Partial)
+{
+    public const int Capacity = 480;
+
+    public void Validate(double duration)
+    {
+        if (Frequency != System.Diagnostics.Stopwatch.Frequency || StartQpc <= 0 ||
+            Peaks is null || Peaks.Length > Capacity || Peaks.Any(p => p is null ||
+            !Enum.IsDefined(p.Kind) || p.EndQpc < StartQpc || (p.EndQpc - StartQpc) / (double)Frequency > duration + .01 ||
+            !double.IsFinite(p.Milliseconds) || p.Milliseconds is <= 0 or > 35000 ||
+            p.Pid < 0 || p.Bytes < 0 || p.Name is not null && !LatencyProtocol.SafeName(p.Name) ||
+            p.Kind is StallSource.Dpc or StallSource.Isr && p.Pid != 0))
+        { throw new InvalidDataException("StallTraceRejected"); }
+    }
+}
+
 public sealed record LatencyModuleRow(string Module, long DpcCount, long IsrCount, double TotalUs, double MaximumUs)
 {
     public double? HighestDpcUs { get; init; }
@@ -27,6 +46,8 @@ public sealed record LatencyReport(int Schema, Guid Nonce, DateTimeOffset Starte
     public bool CpuCoveragePartial { get; init; }
     public LatencyInterval[] Timeline { get; init; } = [];
     public bool TimelineTruncated { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public StallTrace? Gaming { get; init; }
     public bool ClockDiscontinuous { get; init; }
     public bool Complete => StopReason == "DurationElapsed" && DurationSeconds >= RequestedDurationSeconds - .5 && EventsLost == 0 && BuffersLost == 0 && SessionStopped && !Limited && InvalidEvents == 0 && !TimelineTruncated && !ClockDiscontinuous;
 }
@@ -41,6 +62,7 @@ public static class LatencyProtocol
     public const int MaximumElapsedSeconds = MaximumDurationSeconds + 10;
     public static bool IsDuration(int seconds) => seconds is 30 or 120 or 300;
     public static int BucketSeconds(int seconds) => seconds switch { 30 => 1, 120 => 4, 300 => 10, _ => throw new ArgumentOutOfRangeException(nameof(seconds)) };
+    public static byte[] GamingCommand() => [0x47, 0x41, 0x4D, 0x45, 1];
     public static byte[] StartCommand(int seconds)
     {
         if (!IsDuration(seconds)) { throw new ArgumentOutOfRangeException(nameof(seconds)); }
@@ -61,6 +83,12 @@ public static class LatencyProtocol
         var payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(report);
         while (payload.Length > MaximumWireBytes)
         {
+            if (report.Gaming is { Peaks.Length: > 0 } trace)
+            {
+                report = report with { Gaming = trace with { Partial = true, Peaks = trace.Peaks[..(trace.Peaks.Length * 3 / 4)] } };
+                payload = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(report);
+                continue;
+            }
             // UTF-16 names can expand under JSON escaping. Preserve global totals
             // and disclose row truncation instead of losing the complete receipt.
             report = report with { Limited = true, Modules = report.Modules[..(report.Modules.Length / 2)],
@@ -92,6 +120,7 @@ public static class LatencyProtocol
             report.Timeline is null || report.Timeline.Length > 40 || report.Schema == 1 && report.Timeline.Length != 0 ||
             report.Modules is null || report.Processes is null || report.Cpus is null || report.Modules.Length > 128 || report.Processes.Length > 128 || report.Cpus.Length > 256)
         { throw new InvalidDataException("LatencyReportRejected"); }
+        report.Gaming?.Validate(report.DurationSeconds);
         if (report.IsrClasses is null || report.IsrClasses.Length > 16 || report.Schema < 3 && (report.IsrClasses.Length != 0 || report.IsrClassesComplete) ||
             report.IsrClasses.Any(row => row is null || row.Opcode is not (50 or 67) || row.Version is < 0 or > 255 || row.ReturnValue is < 0 or > 255 ||
                 !Count(row.Count) || row.Count == 0 || !Total(row.TotalUs) || !Time(row.MaximumUs) || row.MaximumUs > report.HighestIsrUs || row.MaximumUs > row.TotalUs) ||

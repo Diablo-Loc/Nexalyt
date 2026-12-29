@@ -304,7 +304,16 @@
                       <Grid.ColumnDefinitions><ColumnDefinition Width="23" /><ColumnDefinition Width="*" /><ColumnDefinition Width="11" /></Grid.ColumnDefinitions>
                       <Path Data="{StaticResource LabIconClock}" Stroke="#FFCBB7FF" StrokeThickness="1.5" Width="17" Height="17" Stretch="Uniform" VerticalAlignment="Center" />
                       <StackPanel Grid.Column="1">
-                        <TextBlock Text="Thời lượng" Style="{StaticResource LabHeading}" />
+                        <TextBlock>
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource LabHeading}">
+                              <Setter Property="Text" Value="Thời lượng"/>
+                              <Style.Triggers><DataTrigger Binding="{Binding IsChecked, ElementName=InvestigateNext}" Value="True">
+                                <Setter Property="Text" Value="Truy vết · bật"/><Setter Property="Foreground" Value="#FF87DEFF"/>
+                              </DataTrigger></Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
                         <TextBlock Text="{Binding DurationLabel}" Foreground="#FFF3F7FF" FontWeight="SemiBold" FontSize="13" Margin="0,3,0,0" />
                       </StackPanel>
                       <Path Grid.Column="2" Data="M1,2 L5,6 L9,2" Stroke="#FF9EBDDF" StrokeThickness="1.5" VerticalAlignment="Center" />
@@ -317,6 +326,8 @@
                             DataContext="{Binding DataContext, ElementName=DurationToggle}" PreviewKeyDown="OnPopupKeyDown" KeyboardNavigation.TabNavigation="Cycle">
                       <StackPanel>
                         <TextBlock Text="Thời lượng benchmark" Style="{StaticResource LabHeading}" Margin="0,0,0,8" />
+                        <CheckBox x:Name="InvestigateNext" Foreground="#FF87DEFF" Margin="0,2,0,5" Content="Truy vết lượt tới · tối đa 5 phút"/>
+                        <TextBlock Style="{StaticResource LabCaption}" TextWrapping="Wrap" Margin="0,0,0,10" Text="Cần UAC · thêm tải đo. Lưu tên ứng dụng, dịch vụ, tác vụ, driver và trạng thái cửa sổ trong phiên."/>
                         <UniformGrid x:Name="DurationOptions" Columns="3">
                             <Button Content="30 giây" Tag="30" Click="ChooseDuration">
                               <Button.Style><Style TargetType="Button" BasedOn="{StaticResource LabChoice}"><Style.Triggers><DataTrigger Binding="{Binding CaptureDuration}" Value="30"><Setter Property="Background" Value="#FF274E83" /><Setter Property="BorderBrush" Value="#FF4B9DFF" /></DataTrigger></Style.Triggers></Style></Button.Style>
@@ -759,7 +770,11 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.12*"/></Grid.ColumnDefinitions>
                 <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                 <Border x:Name="DiagnosisProofPanel" Background="#FF122B40" BorderBrush="#FF315777" BorderThickness="1" CornerRadius="9" Padding="20" Margin="0,0,7,0">
-                  <StackPanel><TextBlock Text="Bằng chứng đo được" FontSize="19" FontWeight="SemiBold" Foreground="#FF98D4FF" Margin="0,0,0,14"/><TextBlock x:Name="DiagnosisEvidenceText" Text="{Binding SelectedItem.DisplayEvidence, ElementName=DiagnosisSpikes, FallbackValue='Chọn một mốc trên biểu đồ để xem số đo.', TargetNullValue='Chọn mốc để xem số đo liên quan.'}" FontSize="15" LineHeight="25" TextWrapping="Wrap" Foreground="#FFE1EDF8"/></StackPanel>
+                  <StackPanel><TextBlock Text="Bằng chứng đo được" FontSize="19" FontWeight="SemiBold" Foreground="#FF98D4FF" Margin="0,0,0,14"/><TextBlock x:Name="DiagnosisEvidenceText" Text="{Binding SelectedItem.DisplayEvidence, ElementName=DiagnosisSpikes, FallbackValue='Chọn một mốc trên biểu đồ để xem số đo.', TargetNullValue='Chọn mốc để xem số đo liên quan.'}" FontSize="15" LineHeight="25" TextWrapping="Wrap" Foreground="#FFE1EDF8"/>
+                    <Expander Header="Tiến trình và sự kiện tại mốc" Foreground="#FF98D4FF" Margin="0,12,0,0">
+                      <TextBlock Text="{Binding SelectedItem.TraceDetail, ElementName=DiagnosisSpikes}" TextWrapping="Wrap" FontSize="14" LineHeight="23" Foreground="#FFE1EDF8" Margin="0,9,0,0"/>
+                    </Expander>
+                  </StackPanel>
                 </Border>
                 <Border x:Name="DiagnosisSolutionPanel" Grid.Column="1" Background="#FF112F2C" BorderBrush="#FF37675A" BorderThickness="1" CornerRadius="9" Padding="20" Margin="7,0,0,0">
                   <StackPanel><TextBlock Text="Giải pháp" FontSize="19" FontWeight="SemiBold" Foreground="#FF8EE1BB" Margin="0,0,0,14"/><TextBlock x:Name="DiagnosisSolutionText" Text="{Binding SelectedItem.DisplaySolution, ElementName=DiagnosisSpikes, FallbackValue='Chọn mốc khựng để xem hướng xử lý.', TargetNullValue='Đo đúng cảnh muốn kiểm tra, giữ nguyên thiết lập để có lượt đối chứng.'}" FontSize="16" LineHeight="26" TextWrapping="Wrap"/>
@@ -940,7 +955,7 @@
                   </DockPanel>
                 </Grid>
               </Border>
-              <TextBlock Grid.Row="5" Text="Google · Số đo, tùy chọn cấu hình và tối đa 8 lượt chat · Có thể tính phí" ToolTip="Khi gửi, Google nhận câu hỏi, số đo mốc A và chỉ số A/B nếu đang so sánh. Nếu dịch vụ bận, thử lại tối đa một lần. Bấm Dừng để hủy."
+              <TextBlock Grid.Row="5" Text="Google · Số đo, tùy chọn cấu hình và tối đa 8 lượt chat · Có thể tính phí" ToolTip="Khi gửi, Google nhận câu hỏi, số đo, loại sự kiện trùng mốc và chỉ số A/B nếu đang so sánh. Truy vết không gửi tên tiến trình, dịch vụ, tác vụ hay driver. Nếu dịch vụ bận, thử lại tối đa một lần. Bấm Dừng để hủy."
                          TextWrapping="Wrap" FontSize="12" Foreground="#96AFCB" TextAlignment="Center" Margin="18,7,18,10"/>
             </Grid>
           </Border>

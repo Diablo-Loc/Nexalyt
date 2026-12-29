@@ -6,7 +6,7 @@ namespace Nexalyt.LatencyHost;
 
 internal static class KernelLatencyCollector
 {
-    internal static async Task<LatencyReport> RunAsync(Guid nonce, Process parent, Action ready, CancellationToken cancel, int durationSeconds = LatencyProtocol.DurationSeconds)
+    internal static async Task<LatencyReport> RunAsync(Guid nonce, Process parent, Action ready, CancellationToken cancel, int durationSeconds = LatencyProtocol.DurationSeconds, bool gaming = false)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041) || Environment.ProcessorCount > 256) { throw new IOException("LatencyPlatformUnsupported"); }
         var name = LatencyProtocol.SessionName(nonce);
@@ -25,12 +25,14 @@ internal static class KernelLatencyCollector
         try
         {
             cancel.ThrowIfCancellationRequested();
-            session.Start();
+            if (gaming) { accumulator.EnableGaming(started); }
+            session.Start(gaming);
             source = new ETWTraceEventSource(name, TraceEventSourceType.Session);
             var kernel = new KernelTraceEventParser(source);
             void Observe(TraceEvent data, Action action)
             {
                 if (!accumulator.AcceptEvent()) { End("EventLimit"); return; }
+                if (gaming) { accumulator.RelativeTime(data.TimeStampRelativeMSec); }
                 accumulator.EventTime((new DateTimeOffset(data.TimeStamp.ToUniversalTime()) - startedUtc).TotalSeconds);
                 action(); if (accumulator.Limited) { End("EventLimit"); }
             }
@@ -47,7 +49,14 @@ internal static class KernelLatencyCollector
             kernel.ThreadStart += value => Observe(value, () => accumulator.ThreadStart(value.ThreadID, value.ProcessID));
             kernel.ThreadDCStart += value => Observe(value, () => accumulator.ThreadStart(value.ThreadID, value.ProcessID));
             kernel.ThreadStop += value => Observe(value, () => accumulator.ThreadStop(value.ThreadID));
-            kernel.MemoryHardFault += value => Observe(value, () => accumulator.HardFault(value.ThreadID));
+            kernel.MemoryHardFault += value => Observe(value, () => accumulator.HardFault(value.ThreadID, gaming ? value.ElapsedTimeMSec : 0));
+            if (gaming)
+            {
+                kernel.DiskIOReadInit += value => Observe(value, () => accumulator.DiskStart(value.Irp, value.ThreadID, true));
+                kernel.DiskIOWriteInit += value => Observe(value, () => accumulator.DiskStart(value.Irp, value.ThreadID, false));
+                kernel.DiskIORead += value => Observe(value, () => accumulator.DiskEnd(value.Irp, value.TransferSize, true));
+                kernel.DiskIOWrite += value => Observe(value, () => accumulator.DiskEnd(value.Irp, value.TransferSize, false));
+            }
             processing = Task.Run(() => source.Process());
             ready();
             using var self = Process.GetCurrentProcess();
@@ -59,7 +68,7 @@ internal static class KernelLatencyCollector
                 var elapsed = Stopwatch.GetElapsedTime(started).TotalSeconds;
                 clockDiscontinuous |= Math.Abs((DateTimeOffset.UtcNow - startedUtc).TotalSeconds - elapsed) > 1;
                 if (cpuRead.TryTake(out var sample)) { cpuSampler.Observe(sample.Values, sample.Partial); }
-                if (elapsed >= nextCpu && cpuRead.Start()) { nextCpu = elapsed + 2; }
+                if (!gaming && elapsed >= nextCpu && cpuRead.Start()) { nextCpu = elapsed + 2; }
                 self.Refresh(); parent.Refresh();
                 var now = Stopwatch.GetTimestamp(); var cpuNow = self.TotalProcessorTime + parent.TotalProcessorTime;
                 var percent = (cpuNow - cpuAt).TotalMilliseconds / Stopwatch.GetElapsedTime(observedAt, now).TotalMilliseconds / Environment.ProcessorCount * 100;

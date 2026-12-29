@@ -1,5 +1,25 @@
 # Nexalyt — current progress
 
+## 1.0.7-rc.16 · Gaming Lab investigation · private build 86
+
+Enable Truy vết lượt tới in the duration popup, then start the benchmark.
+Off by default and reset on use. The optional authenticated latency helper
+starts before frame capture and may require a separate UAC approval. Its
+300-second budget includes startup. Frame measurement remains independent
+of missing or interrupted trace evidence. No Windows configuration, service
+or anti-cheat changes. No new startup task. See docs/plans/gaming-event-correlation.md.
+
+The local drill-down covers retained request durations, hard faults, DPC/ISR
+peaks, foreground samples, SCM associations, nearby scheduled task events
+and sampled CPU windows. Names are local to the app and saved benchmark.
+Only bounded numerical and categorical projections accompany a chat request.
+Replayed six old recordings, 100 A/B projections and a synthetic overlay
+offline. Old recordings have no retroactive trace events. Real-game adapter
+coverage, privilege prompts, stop/close and cost of simultaneous capture
+remain open on the installed build. No live model evaluation of new fields.
+ReleaseReview passed 2,010 standard and 3 recovery-scale tests, 27 packaging
+regressions and website checks. Excludes explicit power-plan mutation and lint.
+
 ## Gaming Lab chat review after rc.15 · source only
 
 Gaming chat now prioritizes the player's question and whole-scope recurrence

@@ -31,6 +31,8 @@ public partial class GamingLabView : UserControl
             FocusedEvent is { StartSeconds: { } start, EndSeconds: { } end }
             ? DiagnosticsAnalysis.EventContext(utc, start, end, error, _windowsEvents, stream.Stream.Application)
             : "Chọn mốc có thời gian ghi nhận để đối chiếu.";
+        if (_model?.AnalysisSession?.ImportName is not null)
+        { detail = "Nhật ký máy hiện tại · chưa xác minh cùng máy với phiên đã mở. " + detail; }
         GameEventContext.ToolTip = detail;
         GameEventContext.Text = detail.Contains("Không thấy sự kiện trong phần log", StringComparison.Ordinal)
             ? "Không thấy sự kiện gần mốc này trong phần nhật ký đã đọc."
@@ -41,6 +43,8 @@ public partial class GamingLabView : UserControl
     {
         if (_closing || _windowsEventRead is not null) { return; }
         using var stop = new CancellationTokenSource(); _windowsEventRead = stop;
+        _windowsEvents = null;
+        GameEventContext.ToolTip = null;
         GameEventRead.IsEnabled = false;
         GameEventContext.Text = "Đang đọc nhật ký Windows · tối đa 8 giây…";
         try
@@ -59,7 +63,7 @@ public partial class GamingLabView : UserControl
             _windowsEvents = batch; RefreshWindowsCorrelation();
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException or System.Security.SecurityException or OperationCanceledException)
-        { if (!_closing) { GameEventContext.Text = "Chưa đọc được nguồn mới; không kết luận Windows không có lỗi. Giữ lần đọc cũ nếu có."; } }
+        { if (!_closing) { GameEventContext.Text = "Không đọc được nhật ký Windows trong lượt này."; } }
     }
     private MainViewModel? _sources;
     private GamingGemini? _gemini;
@@ -848,16 +852,19 @@ public partial class GamingLabView : UserControl
         _startingBenchmark = true;
         var previousSession = model.Session;
         var gpuTiming = AppPreferences.Current.BenchmarkGpuTiming;
+        var investigate = InvestigateNext.IsChecked == true;
+        InvestigateNext.IsChecked = false;
         _captureTimer.Start();
         try
         {
-            if (!model.CanTryWithPermission) { await model.StartAsync(gpuTiming: gpuTiming); }
+            if (!model.CanTryWithPermission) { await model.StartAsync(gpuTiming: gpuTiming, investigate: investigate); }
             if (model.CanTryWithPermission && model.Target is { } target)
             {
                 var consent = ProductMessage.Show(Window.GetWindow(this),
+                    (investigate ? "Phiên truy vết có thể hiện riêng yêu cầu quyền cho LatencyHost và bộ thu khung hình. " : "") +
                     $"Windows cần quyền bổ sung để thu khung hình cho {target.Name} trong {model.DurationLabel}{(gpuTiming ? " · GPU Busy / Wait" : "")}. Tiếp tục để Windows hỏi xác nhận? Chỉ bộ thu được cấp quyền, Nexalyt vẫn chạy quyền thường.",
                     "Cấp quyền thu benchmark", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-                if (consent == MessageBoxResult.Yes) { await model.StartAsync(elevated: true, gpuTiming: gpuTiming); }
+                if (consent == MessageBoxResult.Yes) { await model.StartAsync(elevated: true, gpuTiming: gpuTiming, investigate: investigate); }
             }
         }
         finally { _captureTimer.Stop(); _model?.UpdateCaptureTime(); _startingBenchmark = false; }

@@ -75,6 +75,8 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
     DateTimeOffset At, long? CaptureStart, double DurationSeconds, string? EndEvent,
     GamingTrace Trace, GamingHardwarePoint[] Hardware, GamingProcessPoint[] Processes)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public GamingEvidence? Investigation { get; init; }
     public GamingMachine? Machine { get; init; }
     public string? DriverVersion { get; init; }
     public DateTimeOffset? CaptureStartUtc { get; init; }
@@ -82,7 +84,7 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
     internal static GamingBenchmarkFile From(GamingSessionView session) => new(2, Stopwatch.Frequency,
         session.Name, session.Source, session.At, session.CaptureStart, session.DurationSeconds,
         session.EndEvent, session.Trace, (session.RecordedHardware ?? session.Hardware.Timeline).ToArray(), session.Processes.ToArray())
-    { Machine = session.Machine, DriverVersion = session.DriverVersion, CaptureStartUtc = session.CaptureStartUtc, ClockUncertaintySeconds = session.ClockUncertaintySeconds };
+    { Investigation = session.Investigation, Machine = session.Machine, DriverVersion = session.DriverVersion, CaptureStartUtc = session.CaptureStartUtc, ClockUncertaintySeconds = session.ClockUncertaintySeconds };
 
     internal GamingSessionView ToSession(string filename)
     {
@@ -100,6 +102,7 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             ClockUncertaintySeconds = Schema >= 2 ? ClockUncertaintySeconds : null,
             DurationSeconds = DurationSeconds,
             EndEvent = EndEvent,
+            Investigation = Investigation,
             Processes = Processes,
             RecordedHardware = Hardware,
             Machine = Machine,
@@ -110,6 +113,8 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
 
     internal void Validate()
     {
+        if (Investigation is not null && (CaptureStart is null || Schema < 2)) { throw new InvalidDataException("Thiếu gốc thời gian truy vết."); }
+        Investigation?.Validate(DurationSeconds);
         static bool Positive(double n) => double.IsFinite(n) && n > 0;
         static bool Time(double n) => double.IsFinite(n) && n >= 0;
         static bool Optional(double? n, double maximum = double.MaxValue) => n is null || Time(n.Value) && n <= maximum;
