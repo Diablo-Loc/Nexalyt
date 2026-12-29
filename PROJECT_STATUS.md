@@ -1,5 +1,22 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · backend after 6b1a7fc · 29/12/2026
+
+Windows 11 x64. Extended grouped PDH processor detail to 128 logical
+processors, 16 physical disks and 16 thermal zones with bounded channel
+fallback. Kept adapter readings independent of process overflow, joined
+GPU sources only by unique LUID, expired stale Intel measurements and
+hardened portable package selection. No new APIs, driver, collector, UI
+layout or runtime guard changes. No installer update or publication.
+
+Final ReleaseReview passed 2,033 ordinary and 3 recovery tests, 27 packaging
+checks, build with zero warnings and errors. Safe scope excludes real power
+plan mutation and skips lint. Intel worker fixtures now run isolated with
+stricter terminal assertions. One earlier 45 s inactivity abort with the
+hidden NVMe binding test active remains unexplained. It passed in 130 ms
+on the final unchanged rerun. See docs/plans/phase-01-trusted-monitor.md
+for the evidence, synthetic cost comparison and open real-device matrix.
+
 ## Hardware Monitor · display corrections after rc.17 · 29/12/2026
 
 The table drops disconnected readings, counts a portable sample once across

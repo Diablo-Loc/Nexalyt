@@ -243,6 +243,45 @@ public sealed class CounterTransportTests
         Assert.IsFalse(model.CollectorLifecycleDetails.Contains(Path.GetDirectoryName(Fixture)!, StringComparison.OrdinalIgnoreCase));
         Assert.IsFalse(model.CollectorLifecycleStatus.Contains("exit confirmed", StringComparison.Ordinal));
     }
+    [TestMethod]
+    [DataRow(128, 64, 64, 128, 64)]
+    [DataRow(128, 64, 65, 128, 0)]
+    [DataRow(128, 16, 150, 0, 16)]
+    [DataRow(128, 96, 163, 0, 0)]
+    public async Task MonitorBudgetPreservesWholeChannelsThroughWireAndHistory(int logical, int processes, int supplemental, int expectedCpu, int expectedProcesses)
+    {
+        var reply = Reply(supplemental);
+        var second = reply.PerformanceCounters!;
+        var utc = second.TimestampUtc;
+        var rows = new List<PerformanceCounterReading>();
+        for (var i = 0; i < logical; i++)
+        {
+            rows.Add(new(PerformanceCounterKind.LogicalProcessorUtilization, FormattableString.Invariant($"cpu-{i / 64:000}-{i % 64:00}"),
+                new("cpu.logical.utilization", i % 100, "%", utc, "Windows.PDH/v1", MeasurementQuality.Synthetic)));
+        }
+        var kind = PerformanceCounterKind.OverviewProcessGpu;
+        var spec = PerformanceCounterReading.Specification(kind);
+        for (var i = 0; i < processes; i++)
+        {
+            rows.Add(new(kind, PerformanceCounterReading.ProcessGpuAlias(second.SessionId, i + 1, utc.UtcTicks),
+                new(spec.Metric, 1, spec.Unit, utc, spec.Source, MeasurementQuality.Synthetic)));
+        }
+        var first = new PerformanceCounterSnapshot(second.SessionId, second.ProviderId, second.Sequence, second.CaptureStarted,
+            second.CaptureStarted, second.TimestampFrequency, utc, MeasurementQuality.Synthetic, rows);
+        var combined = PdhObservationProvider.Combine(first, second);
+        using var wire = new MemoryStream();
+        await CollectorProtocol.WriteReplyAsync(wire, reply with { PerformanceCounters = combined }, default);
+        wire.Position = 0;
+        var decoded = await CollectorProtocol.ReadReplyAsync(wire, default);
+        var snapshot = decoded.PerformanceCounters!;
+        Assert.AreEqual(expectedCpu, snapshot.Readings.Count(r => r.Kind == PerformanceCounterKind.LogicalProcessorUtilization));
+        Assert.AreEqual(expectedProcesses, snapshot.Readings.Count(r => r.Kind == kind));
+        Assert.AreEqual(supplemental, snapshot.Readings.Count(r => r.Kind == PerformanceCounterKind.GpuEngineInstance));
+        Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate(decoded.Observations, [Capability], out var frame));
+        Assert.AreEqual(HistoryResult.Accepted, frame!.TryAttachSources(null, snapshot, null, null, out var stored));
+        Assert.AreEqual(expectedCpu + supplemental, stored!.Sources!.Counters!.Readings.Count);
+    }
+
     private static CollectorProtocol.Reply Reply(int count)
     {
         var session = Guid.NewGuid(); var started = Stopwatch.GetTimestamp(); var utc = DateTimeOffset.UtcNow;

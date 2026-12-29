@@ -18,9 +18,10 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
 {
     private const int MaximumEngines = 2048;
     private const int MaximumProcesses = 96;
-    private const int MaximumLogicalProcessors = 64;
-    private const int MaximumThermalZones = 8;
-    private const int MaximumPhysicalDisks = 8;
+    // Windows identifies a logical processor by both group and index (0..63 within its group).
+    private const int MaximumLogicalProcessors = 128;
+    private const int MaximumThermalZones = 16;
+    private const int MaximumPhysicalDisks = 16;
     private const int EngineItemBytes = 24;
     private readonly byte[] _buffer = new byte[PdhReader.MaximumBufferBytes];
     private nint _query, _gpu, _read, _write, _shared, _dedicated, _logicalCpu, _frequencyProbe, _performanceProbe, _thermal, _thermalWholeKelvin, _physicalRead, _physicalWrite;
@@ -83,7 +84,8 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
         }
 
         if (_query == 0 || (_read == 0 && _write == 0 && _gpu == 0 && _logicalCpu == 0 && _thermal == 0 && _thermalWholeKelvin == 0 &&
-            _physicalRead == 0 && _physicalWrite == 0)) { return "PdhCounterUnavailable"; }
+            _physicalRead == 0 && _physicalWrite == 0 && _shared == 0 && _dedicated == 0 &&
+            _frequencyProbe == 0 && _performanceProbe == 0)) { return "PdhCounterUnavailable"; }
         if (api.Collect(_query) != 0)
         {
             _previous = null;
@@ -101,30 +103,40 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
         token.ThrowIfCancellationRequested();
         var hasRead = AddRate(_read, PerformanceCounterKind.OverviewDiskRead, utc, values, _readFailure);
         var hasWrite = AddRate(_write, PerformanceCounterKind.OverviewDiskWrite, utc, values, _writeFailure);
-        AddPhysicalDiskRates(_physicalRead, PerformanceCounterKind.PhysicalDiskRead, utc, values);
-        AddPhysicalDiskRates(_physicalWrite, PerformanceCounterKind.PhysicalDiskWrite, utc, values);
-        var hasGpu = AddGpu(session, priorUtc, utc, values, adapterAliases, token);
+        var diskReadIssue = AddPhysicalDiskRates(_physicalRead, PerformanceCounterKind.PhysicalDiskRead, utc, values);
+        var diskWriteIssue = AddPhysicalDiskRates(_physicalWrite, PerformanceCounterKind.PhysicalDiskWrite, utc, values);
+        var hasGpu = AddGpu(session, priorUtc, utc, values, adapterAliases, token, out var processLimit);
         if (adapterAliases is { Count: > 0 })
         {
             AddAdapterMemory(_shared, PerformanceCounterKind.OverviewAdapterSharedBytes, utc, values, adapterAliases);
             AddAdapterMemory(_dedicated, PerformanceCounterKind.OverviewAdapterDedicatedBytes, utc, values, adapterAliases);
         }
         var cpuIssue = AddLogicalCpu(utc, values);
-        AddThermalZones(utc, values);
+        var thermalIssue = AddThermalZones(utc, values);
         if (includeClockProbe)
         {
             AddCpuProbe(_frequencyProbe, PerformanceCounterKind.WindowsPdhReportedFrequency, utc, values);
             AddCpuProbe(_performanceProbe, PerformanceCounterKind.WindowsPdhProcessorPerformance, utc, values);
         }
-        return cpuIssue ?? (hasRead && hasWrite && hasGpu ? null :
+        // The complete non-process set fits the existing 256-reading wire contract.
+        // Never publish an arbitrary subset of processes or a partial CPU group.
+        if (values.Count > PerformanceCounterSnapshot.MaximumReadings)
+        {
+            values.RemoveAll(static row => row.Kind == PerformanceCounterKind.OverviewProcessGpu);
+            processLimit = true;
+        }
+        if (processLimit) { return "PdhCounterLimit"; }
+        return cpuIssue ?? diskReadIssue ?? diskWriteIssue ?? thermalIssue ?? (hasRead && hasWrite && hasGpu ? null :
             values.Count == 0 ? "PdhCounterUnavailable" : "PdhPartialUnavailable");
     }
 
-    private void AddPhysicalDiskRates(nint handle, PerformanceCounterKind kind, DateTimeOffset utc, List<PerformanceCounterReading> values)
+    private string? AddPhysicalDiskRates(nint handle, PerformanceCounterKind kind, DateTimeOffset utc, List<PerformanceCounterReading> values)
     {
         var bytes = (uint)_buffer.Length;
-        if (handle == 0 || api.ReadArray(handle, _buffer, ref bytes, out var count, out var address) != 0 ||
-            bytes > _buffer.Length || count > MaximumPhysicalDisks + 1 || count > bytes / EngineItemBytes) { return; }
+        if (handle == 0) { return null; }
+        if (api.ReadArray(handle, _buffer, ref bytes, out var count, out var address) != 0 ||
+            bytes > _buffer.Length || count > bytes / EngineItemBytes) { return "PdhPartialUnavailable"; }
+        if (count > MaximumPhysicalDisks + 1) { return "PdhDiskLimit"; }
 
         var span = _buffer.AsSpan(0, (int)bytes);
         var length = (int)count * EngineItemBytes;
@@ -132,13 +144,13 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
         for (var index = 0; index < length; index += EngineItemBytes)
         {
             var row = span.Slice(index, EngineItemBytes);
-            if (!TryGetName(span, row, length, address, out var name)) { return; }
+            if (!TryGetName(span, row, length, address, out var name)) { return "PdhPartialUnavailable"; }
             if (!TryReadPhysicalDiskNumber(name, out var disk)) { continue; }
             var rate = BinaryPrimitives.ReadDoubleLittleEndian(row[16..]);
             var valid = BinaryPrimitives.ReadUInt32LittleEndian(row[8..]) <= 1 && double.IsFinite(rate) && rate >= 0;
             if (!samples.TryAdd(disk, valid ? rate : null)) { samples[disk] = null; }
         }
-        if (samples.Count > MaximumPhysicalDisks) { return; }
+        if (samples.Count > MaximumPhysicalDisks) { return "PdhDiskLimit"; }
         var spec = PerformanceCounterReading.Specification(kind);
         foreach (var (disk, value) in samples.OrderBy(sample => sample.Key))
         {
@@ -146,6 +158,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             values.Add(value is { } rate ? Reading(kind, alias, rate, utc)
                 : new(kind, alias, new(spec.Metric, null, spec.Unit, utc, spec.Source, MeasurementQuality.Unavailable, "PdhCounterUnavailable")));
         }
+        return samples.Values.Any(rate => rate is null) ? "PdhPartialUnavailable" : null;
     }
 
     internal static bool TryReadPhysicalDiskNumber(ReadOnlySpan<char> name, out int number)
@@ -156,12 +169,14 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
         return prefix.Length is >= 1 and <= 3 && int.TryParse(prefix, NumberStyles.None, CultureInfo.InvariantCulture, out number);
     }
 
-    private void AddThermalZones(DateTimeOffset utc, List<PerformanceCounterReading> values)
+    private string? AddThermalZones(DateTimeOffset utc, List<PerformanceCounterReading> values)
     {
         var bytes = (uint)_buffer.Length;
         var handle = _thermal != 0 ? _thermal : _thermalWholeKelvin;
-        if (handle == 0 || api.ReadArray(handle, _buffer, ref bytes, out var count, out var address) != 0 ||
-            bytes > _buffer.Length || count is 0 or > MaximumThermalZones || count > bytes / EngineItemBytes) { return; }
+        if (handle == 0) { return null; }
+        if (api.ReadArray(handle, _buffer, ref bytes, out var count, out var address) != 0 ||
+            bytes > _buffer.Length || count > bytes / EngineItemBytes) { return "PdhPartialUnavailable"; }
+        if (count > MaximumThermalZones) { return "PdhCounterLimit"; }
 
         var span = _buffer.AsSpan(0, (int)bytes);
         var length = (int)count * EngineItemBytes;
@@ -176,7 +191,8 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             var kelvin = BinaryPrimitives.ReadDoubleLittleEndian(row[16..]) / (_thermal != 0 ? 10 : 1);
             double? celsius = BinaryPrimitives.ReadUInt32LittleEndian(row[8..]) <= 1 && kelvin is >= 273.15 and <= 423.15
                 ? Math.Round(kelvin - 273.15, _thermal != 0 ? 1 : 0) : null;
-            if (!zones.TryAdd("acpi-" + normalized, celsius)) { return; }
+            var alias = "acpi-" + normalized;
+            if (!zones.TryAdd(alias, celsius)) { zones[alias] = null; }
         }
         const PerformanceCounterKind kind = PerformanceCounterKind.AcpiThermalZoneTemperature;
         var spec = PerformanceCounterReading.Specification(kind);
@@ -185,6 +201,7 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             values.Add(value is { } temperature ? Reading(kind, alias, temperature, utc)
                 : new(kind, alias, new(spec.Metric, null, spec.Unit, utc, spec.Source, MeasurementQuality.Unavailable, "PdhCounterUnavailable")));
         }
+        return zones.Count != count || zones.Values.Any(value => value is null) ? "PdhPartialUnavailable" : null;
     }
 
     private void AddCpuProbe(nint handle, PerformanceCounterKind kind, DateTimeOffset utc, List<PerformanceCounterReading> values)
@@ -231,10 +248,11 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                 return "PdhLogicalCpuUnavailable";
             }
             if (aggregate) { continue; }
-            if (!seen.Add((group, processor)) || seen.Count > MaximumLogicalProcessors)
+            var duplicate = !seen.Add((group, processor));
+            if (duplicate || seen.Count > MaximumLogicalProcessors)
             {
                 values.RemoveRange(first, values.Count - first);
-                return "PdhLogicalCpuLimit";
+                return duplicate ? "PdhLogicalCpuUnavailable" : "PdhLogicalCpuLimit";
             }
             var status = BinaryPrimitives.ReadUInt32LittleEndian(item[8..]);
             var value = BinaryPrimitives.ReadDoubleLittleEndian(item[16..]);
@@ -297,13 +315,15 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
     }
 
     private bool AddGpu(Guid session, DateTimeOffset priorUtc, DateTimeOffset utc, List<PerformanceCounterReading> values,
-        IReadOnlyDictionary<ulong, string>? adapterAliases, CancellationToken token)
+        IReadOnlyDictionary<ulong, string>? adapterAliases, CancellationToken token, out bool processLimit)
     {
+        processLimit = false;
+        var before = values.Count;
         var adapterEngines = adapterAliases is { Count: > 0 } ? new Dictionary<(ulong Luid, int Engine), double?>() : null;
         var processAdapters = new Dictionary<int, HashSet<ulong>?>();
         var bytes = (uint)_buffer.Length;
         if (_gpu == 0 || api.ReadArray(_gpu, _buffer, ref bytes, out var count, out var address) != 0 ||
-            bytes > _buffer.Length || !TryReadGpuPeaks(_buffer.AsSpan(0, (int)bytes), count, address, out var peaks, adapterEngines, processAdapters)) { return false; }
+            bytes > _buffer.Length || !ReadGpuChannels(_buffer.AsSpan(0, (int)bytes), count, address, out var peaks, adapterEngines, processAdapters, out processLimit)) { return false; }
 
         if (adapterEngines is not null && adapterAliases is not null)
         {
@@ -339,12 +359,19 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                 // An exited or protected process cannot safely be correlated.
             }
         }
-        return true;
+        return values.Count > before;
     }
 
     // PDH_FMT_COUNTERVALUE_ITEM_W on x64; the returned pointer is used only as a checked buffer offset.
     internal static bool TryReadGpuPeaks(ReadOnlySpan<byte> buffer, uint count, ulong address, out Dictionary<int, double?> peaks, Dictionary<(ulong Luid, int Engine), double?>? adapterEngines = null, Dictionary<int, HashSet<ulong>?>? processAdapters = null)
     {
+        return ReadGpuChannels(buffer, count, address, out peaks, adapterEngines, processAdapters, out var processLimit) && !processLimit;
+    }
+
+    private static bool ReadGpuChannels(ReadOnlySpan<byte> buffer, uint count, ulong address, out Dictionary<int, double?> peaks,
+        Dictionary<(ulong Luid, int Engine), double?>? adapterEngines, Dictionary<int, HashSet<ulong>?>? processAdapters, out bool processLimit)
+    {
+        processLimit = false;
         peaks = [];
         if (count > MaximumEngines || count > (uint)(buffer.Length / EngineItemBytes)) { return false; }
         var seenEngines = adapterEngines is null ? null : new HashSet<(ulong Luid, int Engine, int Pid)>();
@@ -372,7 +399,15 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
                     adapterEngines[key] = valid && unique ? current + value : null;
                 }
             }
-            if (pid == 0) { continue; }
+            if (pid == 0 || processLimit) { continue; }
+            if (peaks.Count >= MaximumProcesses && !peaks.ContainsKey(pid))
+            {
+                // Keep validating every engine for adapter totals. No process lookup on overflow.
+                processLimit = true;
+                peaks.Clear();
+                processAdapters?.Clear();
+                continue;
+            }
             // Process load includes every engine. Only positive, identified 3D work can
             // locate a render adapter. A display copy alone is common on hybrid laptops.
             if (processAdapters is not null)
@@ -393,7 +428,6 @@ internal sealed class OverviewPdhReader(IPdhArrayApi api, TimeProvider time, boo
             }
             else
             {
-                if (peaks.Count >= MaximumProcesses) { return false; }
                 peaks.Add(pid, valid ? value : null);
             }
         }

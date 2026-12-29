@@ -1,5 +1,69 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Hardware Monitor backend · Windows 11 x64 · 29 December 2026
+
+This revision supersedes the 64-logical-processor PDH limit below. It uses
+the existing queries and transport. No new Windows source, native binding,
+package, privileged command, polling loop, service or driver. The portable
+view-model pin was reviewed for package attribution only. The installed
+rc.17 is unchanged.
+
+| Channel | Implemented | Supplied evidence and limits |
+| --- | --- | --- |
+| Processor Information | Preserve group and processor index for up to 128 logical processors. A duplicate invalidates that channel. Oversized sets are omitted as a unit. | 64, 65, 96, 128 and 129 logical processors, invalid then recovered input. This does not expand vendor-specific clock or thermal APIs. |
+| Disk and ACPI | Up to 16 physical disk rates per direction and 16 ACPI zones. Ambiguous zone values become unavailable while other zones survive. | 16 and 17 devices, duplicate temperature path. No change to SMART, firmware or disk identity mapping. |
+| GPU | Preserve valid adapter memory when other counters are missing. Above 96 process identities keep processing engine totals without reporting a subset of PIDs. Match Windows and NVML only by unique shared LUID. | 97 simulated GPU processes, two identical cards in reversed order, no identity, integrated reading expiring without a Live update. No inference of physical identity from vendor or name. |
+| Portable | Select devices fairly and rank package readings before per-core detail. Check power provenance at reception. A second socket with missing power disqualifies a machine-wide package value. | 600 core readings plus CPU package, DIMM and Radeon fixtures. Duplicate identities, contradictory statuses and unverified GPU wattage rejected. |
+
+The counter limit remains 256 per snapshot. When the merge exceeds this limit,
+discard the entire process-detail channel if that suffices. Otherwise omit CPU
+detail or both as necessary. The bounded 128 KiB collector message, 64 KiB
+history frame, 96 KiB portable frame and Resource Guard remain in effect.
+Round-trip tests cover complete and limited channels and removal of process
+details before history retention. These are ceilings, not simultaneous guarantees.
+
+### Offline cost comparison
+
+A Release harness compared the previous and revised normalization routines
+in the same process. Each of four alternating pairs used 120 iterations per
+implementation after warmup, tiering disabled. Identical synthetic per-core
+temperatures produced identical ordered channel IDs. Median managed allocation
+per call dropped from 133,960 to 87,408 bytes for 96 inputs, and from 813,512
+to 342,472 bytes for 600 inputs. The larger case emits 256 readings.
+Only emitted channels are hashed. This isolates normalization work and says
+nothing about sensor access latency, total Live CPU, private memory or battery
+cost. No stress test or hardware access was performed for these measurements.
+
+### Test isolation
+
+The first full run passed 2,031 of 2,033 ordinary tests. Two Intel worker
+fixtures returned no first sample around 2.32 s, before the second-read fault
+or hang could be injected. Both had passed in the focused set. The TRX logs
+show overlapping test activity but did not record the initial exit cause.
+Treat contention as likely, not proven. Apply the existing non-parallel
+policy to the entire deadline-sensitive fixture class. Keep the two-second
+deadline, check the initial sample and terminal cause, and include worker
+failure details in the assertion. The isolated Intel and PDH subset then
+passed 12 of 12. The tests still exercise concurrent standard reads during
+the optional source fault. No production timeout or worker behavior changed.
+
+The next suite run stopped under the 45 s inactivity guard after 1,814 passes.
+The open test was the hidden WPF storage binding fixture
+CompiledStoragePanelBindsRealCardsAndOriginalTimestampWithoutShowingWindow.
+It passed in 62 ms in the first run and 559 ms in the subsequent combined
+Intel/NVMe run (60 of 60 passed). The sequence file does not establish the
+cause of the stall. No change to the storage test, watchdog, WPF lifecycle
+or NVMe provider was made on this evidence. Keep the incident open for
+reproduction with a dispatcher trace if it recurs.
+
+### Hardware qualification still open
+
+Compare synchronized sources on Intel and AMD systems, discrete and hybrid
+graphics including Arc and Radeon, more than 64 logical processors, and a
+multi-drive rig. Check missing permissions, driver absence, sleep and resume,
+manual stop, collector cleanup and sustained resource cost. Preserve existing
+access constraints. No native runtime or release acceptance is implied.
+
 ## Hardware Monitor review · 29 December 2026
 
 Target Windows 11 x64. Keep one Live pipeline and the existing optional

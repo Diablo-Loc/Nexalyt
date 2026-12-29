@@ -393,6 +393,60 @@ public sealed class NativeGpuTests
     }
 
     [TestMethod]
+    public async Task HardwareMonitorPairsIdenticalAdaptersByIdentityInsteadOfNameOrOrder()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(identicalAdapters: true));
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+        model.SetSensorPageVisible(true);
+        var cards = model.SensorGroups.Where(g => g.Name.StartsWith("NVIDIA Fixture", StringComparison.Ordinal)).ToArray();
+        Assert.HasCount(2, cards);
+        var first = cards.Single(g => g.Name.EndsWith("Windows 00", StringComparison.Ordinal));
+        var second = cards.Single(g => g.Name.EndsWith("Windows 01", StringComparison.Ordinal));
+        Assert.AreEqual("61", first.Rows.Single(r => r.Name == "Tải nhân GPU").Current);
+        Assert.AreEqual("0", second.Rows.Single(r => r.Name == "Tải nhân GPU").Current);
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorSeparatesMatchingNamesWithoutAdapterProof()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(nativeIdentity: false));
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+        model.SetSensorPageVisible(true);
+        var names = model.SensorGroups.Select(g => g.Name).ToArray();
+        CollectionAssert.Contains(names, "NVIDIA Fixture · Windows 01");
+        CollectionAssert.Contains(names, "NVIDIA Fixture · NVIDIA 00");
+    }
+
+    private sealed class SensorClock : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Offset;
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorExpiresIntegratedSensorWhenNoOtherSourceAdvances()
+    {
+        var time = new SensorClock();
+        await using var model = new MainViewModel(new SuppliedDashboardSource(includeIntelLuid: true), time);
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+        model.SetSensorPageVisible(true);
+        var clock = CollectorProfile.IntelUhd.Capabilities[0];
+        var tick = time.GetTimestamp();
+        model.PresentIntelUhd([new(Guid.NewGuid(), "intel-igpu-0000000000000042", CollectorProfile.IntelUhdProviderId,
+            clock, 0, tick, tick, time.TimestampFrequency, null, 0,
+            new(clock.MetricId, 650, clock.Unit, time.GetUtcNow(), CollectorProfile.IntelUhdProviderId, MeasurementQuality.Measured))]);
+        bool HasSensor() => model.SensorGroups.SelectMany(g => g.Rows).Any(r => r.Name == "Xung nhân GPU" && r.Current == "650");
+        model.RefreshSensorPage();
+        Assert.IsTrue(HasSensor());
+        time.Offset = TimeSpan.FromSeconds(6);
+        model.RefreshSensorPage();
+        Assert.IsFalse(HasSensor());
+    }
+
+    [TestMethod]
     public async Task HardwareMonitorAggregatesAdvancedSensorsWithoutCountingRepeatedRefreshes()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource(includeIntelLuid: true));

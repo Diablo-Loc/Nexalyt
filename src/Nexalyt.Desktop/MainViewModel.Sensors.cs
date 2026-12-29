@@ -87,6 +87,7 @@ public sealed partial class MainViewModel
     private IntelCpuLiveSession.Frame? _presentedAdvancedCpu;
     private IReadOnlyList<OverviewDimmReading>? _presentedSpd;
     private IReadOnlyList<MetricObservation>? _presentedIntelGpu;
+    private DateTimeOffset? _oldestDisplayedIntelGpuUtc;
     private readonly Dictionary<(string Metric, string Device, string Source), SensorStatistics> _sensorStatistics = [];
     private const int MaximumAdvancedStatistics = 320;
     private readonly Dictionary<(string Source, string Device, string Name), (SensorStatistics Values, DateTimeOffset? Timestamp)> _advancedStatistics = [];
@@ -118,6 +119,7 @@ public sealed partial class MainViewModel
         _presentedAdvancedCpu = null;
         _presentedSpd = null;
         _presentedIntelGpu = null;
+        _oldestDisplayedIntelGpuUtc = null;
         _presentedPortableSensors = null;
         _portableSampleQpc = null;
         _sensorStatistics.Clear();
@@ -135,8 +137,10 @@ public sealed partial class MainViewModel
         if (!_sensorPageVisible) { return; }
         var advancedCpu = IntelCpu;
         var portable = PortableSensors;
+        var now = _time.GetUtcNow();
+        var intelExpired = _oldestDisplayedIntelGpuUtc is { } oldest && (now < oldest || now - oldest > TimeSpan.FromSeconds(5));
         var historyChanged = !ReferenceEquals(_presentedSensorHistory, _historySnapshot);
-        if (!historyChanged && _presentedSensorState == State && ReferenceEquals(_presentedSensorCounters, _counterSnapshot) &&
+        if (!historyChanged && !intelExpired && _presentedSensorState == State && ReferenceEquals(_presentedSensorCounters, _counterSnapshot) &&
             ReferenceEquals(_presentedSensorCpu, OverviewCpu) && ReferenceEquals(_presentedSensorStorage, _storageHealth) &&
             ReferenceEquals(_presentedAdvancedCpu, advancedCpu) && ReferenceEquals(_presentedSpd, _spdTemperatures) &&
             ReferenceEquals(_presentedIntelGpu, _intelUhdReadings) && ReferenceEquals(_presentedPortableSensors, portable))
@@ -153,6 +157,7 @@ public sealed partial class MainViewModel
         _presentedAdvancedCpu = advancedCpu;
         _presentedSpd = _spdTemperatures;
         _presentedIntelGpu = _intelUhdReadings;
+        _oldestDisplayedIntelGpuUtc = null;
         var stats = _sensorStatistics;
         if (historyChanged)
         {
@@ -259,31 +264,35 @@ public sealed partial class MainViewModel
                 observation?.Measurement, observation?.DeviceAlias, stats, card.Capability.Api));
         }
 
-        var gpuNames = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var row in CounterRows)
-        {
-            var sample = row.Observation;
-            if (sample.AdapterName is { } name) { gpuNames[sample.Alias] = name; }
-        }
-        // Unambiguous matching labels may share a display group; each reading retains its API alias and statistics.
+        // Display names are not identities. Pair only one discrete Windows adapter with one
+        // NVML device carrying the same validated LUID, even when two boards have the same name.
+        var identities = CounterRows.Select(r => r.Observation).Where(r =>
+            r.Kind is PerformanceCounterKind.WindowsGpuIntegratedRole or PerformanceCounterKind.NvidiaUtilization).ToArray();
         var gpuGroups = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var named in gpuNames.GroupBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase))
+        foreach (var matches in identities.Where(r => r.AdapterLuid.HasValue).GroupBy(r => r.AdapterLuid))
         {
-            var entries = named.ToArray();
-            if (entries is [var only]) { gpuGroups.Add(only.Key, only.Value); continue; }
-            if (entries.Length != 2) { continue; }
-            var nvml = entries.FirstOrDefault(pair => pair.Key.StartsWith("nvml-", StringComparison.Ordinal));
-            var windows = entries.FirstOrDefault(pair => pair.Key.StartsWith("dxcore-", StringComparison.Ordinal));
-            if (nvml.Key is not null && windows.Key is not null && CounterRows.Any(row =>
-                row.Observation.Alias == windows.Key && row.Observation.Kind == PerformanceCounterKind.WindowsGpuIntegratedRole &&
-                row.Observation.Measurement.Value == 0))
-            {
-                gpuGroups.Add(nvml.Key, nvml.Value);
-                gpuGroups.Add(windows.Key, nvml.Value);
-            }
+            var pair = matches.ToArray();
+            if (pair.Length != 2) { continue; }
+            var windows = pair.FirstOrDefault(r => r.Kind == PerformanceCounterKind.WindowsGpuIntegratedRole && r.Measurement.Value == 0);
+            var nvml = pair.FirstOrDefault(r => r.Kind == PerformanceCounterKind.NvidiaUtilization);
+            if (windows is null || nvml is null) { continue; }
+            var name = nvml.AdapterName ?? windows.AdapterName ?? "GPU";
+            if (identities.Any(r => r.AdapterLuid != matches.Key && string.Equals(r.AdapterName, name, StringComparison.OrdinalIgnoreCase)) ||
+                name == "GPU") { name += " · Windows " + windows.Alias[^2..]; }
+            gpuGroups.Add(windows.Alias, name);
+            gpuGroups.Add(nvml.Alias, name);
         }
-        string GpuGroup(string alias) => gpuGroups.TryGetValue(alias, out var group) ? group
-            : gpuNames.GetValueOrDefault(alias, "GPU") + (alias.StartsWith("nvml-", StringComparison.Ordinal) ? " · NVIDIA " : " · Windows ") + alias[^2..];
+        foreach (var identity in identities)
+        {
+            if (gpuGroups.ContainsKey(identity.Alias)) { continue; }
+            var name = identity.AdapterName;
+            gpuGroups.Add(identity.Alias, name is not null &&
+                identities.Count(r => string.Equals(r.AdapterName, name, StringComparison.OrdinalIgnoreCase)) == 1
+                ? name : SeparateGpu(identity.Alias, name));
+        }
+        static string SeparateGpu(string alias, string? name = null) =>
+            (name ?? "GPU") + (alias.StartsWith("nvml-", StringComparison.Ordinal) ? " · NVIDIA " : " · Windows ") + alias[^2..];
+        string GpuGroup(string alias) => gpuGroups.TryGetValue(alias, out var group) ? group : SeparateGpu(alias);
         var multipleBatteries = CounterRows.Count(row => row.Observation.Kind == PerformanceCounterKind.BatteryVoltage) > 1;
 
         foreach (var row in CounterRows)
@@ -326,8 +335,7 @@ public sealed partial class MainViewModel
                     counter.Measurement, counter.Alias, stats, counter.Measurement.Source));
         }
 
-        if (gpuNames.Count == 0 && !CounterRows.Any(row => row.Observation.Kind is
-            PerformanceCounterKind.NvidiaUtilization or PerformanceCounterKind.WindowsGpuIntegratedRole))
+        if (identities.Length == 0)
         {
             foreach (var gpuName in Overview.DisplayAdapterNames)
             {
@@ -397,11 +405,10 @@ public sealed partial class MainViewModel
         if (_intelUhdReadings.Count != 0 && mappedIntel is [var adapter] && adapter.Observation.AdapterLuid is { } luid)
         {
             var alias = FormattableString.Invariant($"intel-igpu-{luid:X16}");
-            var utcNow = _time.GetUtcNow();
             foreach (var observation in _intelUhdReadings)
             {
                 if (observation.ProviderId != CollectorProfile.IntelUhdProviderId || observation.DeviceAlias != alias ||
-                    observation.Measurement.TimestampUtc > utcNow || utcNow - observation.Measurement.TimestampUtc > TimeSpan.FromSeconds(5)) { continue; }
+                    observation.Measurement.TimestampUtc > now || now - observation.Measurement.TimestampUtc > TimeSpan.FromSeconds(5)) { continue; }
                 var name = observation.Capability.MetricId switch
                 {
                     "gpu.intel.clock" => "Xung nhân GPU",
@@ -414,7 +421,9 @@ public sealed partial class MainViewModel
                 var row = AdvancedSensor(name, measurement.Quality == MeasurementQuality.Measured ? measurement.Value : null,
                     measurement.Unit, measurement.Source, true, alias, measurement.TimestampUtc);
                 if (measurement.Reason == "IntelTelemetryUnsupported") { row = row with { Status = "Driver không hỗ trợ" }; }
-                AddRow(groups, GpuGroup(adapter.Observation.Alias), row with { Timestamp = measurement.TimestampUtc });
+                if (_oldestDisplayedIntelGpuUtc is null || measurement.TimestampUtc < _oldestDisplayedIntelGpuUtc)
+                { _oldestDisplayedIntelGpuUtc = measurement.TimestampUtc; }
+                AddRow(groups, GpuGroup(adapter.Observation.Alias), row);
             }
         }
 
@@ -477,7 +486,7 @@ public sealed partial class MainViewModel
             if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.LogicalProcessorUtilization))
             {
                 var reason = _counterSnapshot?.Reason == "PdhLogicalCpuLimit"
-                    ? "Nguồn vượt giới hạn 64 CPU logic hoặc trùng định danh."
+                    ? "Vượt giới hạn 128 CPU logic hoặc ngân sách bộ đếm của lượt đo."
                     : _counterSnapshot?.Reason == "PdhWarmup" ? "Đang chờ mẫu kế tiếp."
                     : State != DashboardState.Ready ? "Chưa có mẫu Live."
                     : "Bộ đếm Windows chưa trả được mẫu phù hợp.";

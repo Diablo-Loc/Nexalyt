@@ -104,18 +104,23 @@ public sealed partial class MainViewModel
 
     internal static double? CpuPackageValue(IEnumerable<PortableSensorValue> source, string kind)
     {
-        string[] names = kind == "Temperature" ? ["CPU Package", "Core (Tdie)", "Core (Tctl/Tdie)", "CPU (Tctl/Tdie)", "CPU Die (average)", "CPU Cores (Tdie)"] : ["CPU Package", "Package"];
-        var candidates = source.Where(s => s.Kind == kind && s.Value is not null && (kind != "Power" || s.Value >= 0) && names.Contains(s.Name, StringComparer.Ordinal));
-        // Do not silently sum package/core rails or merge multiple physical CPUs.
-        var devices = candidates.GroupBy(s => s.Device).ToArray();
-        if (devices.Length != 1) { return null; }
-        foreach (var name in names)
+        string? device = null;
+        var best = int.MaxValue;
+        double? value = null;
+        foreach (var sensor in source)
         {
-            var match = devices[0].Where(s => s.Name == name).ToArray();
-            if (match.Length == 1) { return match[0].Value; }
-            if (match.Length > 1) { return null; }
+            // A missing package on a second CPU must not turn the first CPU into a system total.
+            device ??= sensor.Device;
+            if (device != sensor.Device) { return null; }
+            if (sensor.Kind != kind) { continue; }
+            var rank = PortableSensorProtocol.PackageRank(kind, sensor.Name);
+            if (rank == int.MaxValue || rank > best) { continue; }
+            if (sensor.Value is null || kind == "Power" && sensor.Value < 0 || !PortableSensorProtocol.ValidValue(kind, sensor.Value)) { continue; }
+            if (rank == best) { value = null; continue; }
+            best = rank;
+            value = sensor.Value;
         }
-        return null;
+        return value;
     }
 
     private PortableSensorFrame? _presentedPortableSensors;

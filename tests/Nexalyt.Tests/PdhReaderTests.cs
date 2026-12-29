@@ -824,6 +824,151 @@ public sealed class PdhReaderTests
         public uint ReadArray(nint counter, byte[] buffer, ref uint bytes, out uint count, out ulong address) { count = 0; address = 0; return 1; }
     }
 
+    [TestMethod]
+    [DataRow(64)]
+    [DataRow(65)]
+    [DataRow(96)]
+    [DataRow(128)]
+    public void MonitorRetainsEveryProcessorGroupAndIndependentDevices(int logical)
+    {
+        var api = new MonitorApi { Logical = logical, Disks = 16, Zones = 16 };
+        var sample = MonitorSample(api);
+        var rows = sample.Readings;
+        Assert.AreEqual(logical, rows.Count(r => r.Kind == PerformanceCounterKind.LogicalProcessorUtilization));
+        Assert.AreEqual(16, rows.Count(r => r.Kind == PerformanceCounterKind.PhysicalDiskRead));
+        Assert.AreEqual(16, rows.Count(r => r.Kind == PerformanceCounterKind.PhysicalDiskWrite));
+        Assert.AreEqual(16, rows.Count(r => r.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature));
+        Assert.AreEqual(0d, rows.Single(r => r.Alias == "cpu-000-00").Measurement.Value);
+        if (logical > 64) { Assert.AreEqual(64d, rows.Single(r => r.Alias == "cpu-001-00").Measurement.Value); }
+        Assert.AreEqual(2000d + logical - 1, rows.Single(r => r.Kind == PerformanceCounterKind.WindowsPdhReportedFrequency).Measurement.Value);
+    }
+
+    [TestMethod]
+    public void MonitorCpuOverflowAndDuplicateDoNotPublishPartialCpuOrLoseOtherDevices()
+    {
+        var api = new MonitorApi { Logical = 129, Disks = 1, Zones = 1 };
+        var clock = new Clock();
+        using var reader = new OverviewPdhReader(api, clock, true);
+        var session = Guid.NewGuid();
+        PerformanceCounterSnapshot Next(int seq)
+        {
+            clock.Advance(1);
+            return reader.Capture(session, "fixture", seq, null, default);
+        }
+        Assert.AreEqual("PdhWarmup", Next(0).Reason);
+        var overflow = Next(1);
+        Assert.AreEqual("PdhLogicalCpuLimit", overflow.Reason);
+        api.Logical = 96;
+        api.DuplicateCpu = true;
+        var duplicate = Next(2);
+        Assert.AreEqual("PdhLogicalCpuUnavailable", duplicate.Reason);
+        foreach (var sample in new[] { overflow, duplicate })
+        {
+            Assert.IsFalse(sample.Readings.Any(r => r.Kind is PerformanceCounterKind.LogicalProcessorUtilization or PerformanceCounterKind.WindowsPdhReportedFrequency));
+            Assert.IsTrue(sample.Readings.Any(r => r.Kind == PerformanceCounterKind.PhysicalDiskRead));
+            Assert.IsTrue(sample.Readings.Any(r => r.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature));
+        }
+        api.DuplicateCpu = false;
+        Assert.AreEqual(96, Next(3).Readings.Count(r => r.Kind == PerformanceCounterKind.LogicalProcessorUtilization));
+    }
+
+    [TestMethod]
+    public void MonitorDeviceLimitsAreExplicitAndLeaveOtherChannelsAvailable()
+    {
+        var disks = MonitorSample(new MonitorApi { Logical = 4, Disks = 17, Zones = 3 });
+        Assert.AreEqual("PdhDiskLimit", disks.Reason);
+        Assert.IsFalse(disks.Readings.Any(r => PerformanceCounterReading.IsPhysicalDiskRate(r.Kind)));
+        Assert.AreEqual(3, disks.Readings.Count(r => r.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature));
+        var zones = MonitorSample(new MonitorApi { Logical = 4, Disks = 4, Zones = 17 });
+        Assert.AreEqual("PdhCounterLimit", zones.Reason);
+        Assert.IsFalse(zones.Readings.Any(r => r.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature));
+        Assert.AreEqual(8, zones.Readings.Count(r => PerformanceCounterReading.IsPhysicalDiskRate(r.Kind)));
+        var duplicate = MonitorSample(new MonitorApi { Logical = 4, Zones = 3, DuplicateZone = true });
+        Assert.AreEqual("PdhPartialUnavailable", duplicate.Reason);
+        Assert.IsNull(duplicate.Readings.Single(r => r.Alias == "acpi-_TZ.TZ00").Measurement.Value);
+        Assert.IsNotNull(duplicate.Readings.Single(r => r.Alias == "acpi-_TZ.TZ01").Measurement.Value);
+    }
+
+    [TestMethod]
+    public void MonitorPreservesCompleteGpuLoadWhenProcessChannelOverflows()
+    {
+        var sample = MonitorSample(new MonitorApi { Logical = 4, Processes = 97 });
+        Assert.AreEqual("PdhCounterLimit", sample.Reason);
+        Assert.AreEqual(48.5d, sample.Readings.Single(r => r.Kind == PerformanceCounterKind.OverviewAdapterGpuLoad).Measurement.Value);
+        Assert.IsFalse(sample.Readings.Any(r => r.Kind == PerformanceCounterKind.OverviewProcessGpu));
+        Assert.AreEqual(4, sample.Readings.Count(r => r.Kind == PerformanceCounterKind.LogicalProcessorUtilization));
+    }
+
+    [TestMethod]
+    public void MonitorReadsAdapterMemoryEvenWhenEngineAndDiskCountersAreUnavailable()
+    {
+        var sample = MonitorSample(new MonitorApi { OnlyMemory = true });
+        Assert.AreEqual(4096d, sample.Readings.Single(r => r.Kind == PerformanceCounterKind.OverviewAdapterDedicatedBytes).Measurement.Value);
+        Assert.IsFalse(sample.Readings.Any(r => r.Kind is PerformanceCounterKind.OverviewAdapterGpuLoad or PerformanceCounterKind.OverviewProcessGpu));
+    }
+
+    private static PerformanceCounterSnapshot MonitorSample(MonitorApi api)
+    {
+        var clock = new Clock();
+        using var reader = new OverviewPdhReader(api, clock, true);
+        var session = Guid.NewGuid();
+        var aliases = new Dictionary<ulong, string> { [0x12] = "dxcore-gpu-00" };
+        reader.Capture(session, "fixture", 0, aliases, default);
+        clock.Advance(1);
+        return reader.Capture(session, "fixture", 1, aliases, default);
+    }
+
+    private sealed class MonitorApi : FakeApi, IPdhArrayApi
+    {
+        public int Logical, Disks, Zones, Processes;
+        public bool DuplicateCpu, OnlyMemory, DuplicateZone;
+        public override uint AddEnglish(nint query, string path, out nint counter)
+        {
+            counter = path switch
+            {
+                @"\GPU Adapter Memory(*)\Dedicated Usage" => 7,
+                _ when OnlyMemory => 0,
+                @"\Processor Information(*)\% Processor Time" => 1,
+                @"\Processor Information(*)\Processor Frequency" => 2,
+                @"\PhysicalDisk(*)\Disk Read Bytes/sec" => 3,
+                @"\PhysicalDisk(*)\Disk Write Bytes/sec" => 4,
+                @"\Thermal Zone Information(*)\High Precision Temperature" => 5,
+                @"\GPU Engine(*)\Utilization Percentage" => 6,
+                _ => 0,
+            };
+            return counter == 0 ? 1u : 0;
+        }
+
+        public uint ReadArray(nint counter, byte[] buffer, ref uint bytes, out uint count, out ulong baseAddress)
+        {
+            baseAddress = 0x100000;
+            count = (uint)(counter switch { 1 or 2 => Logical + 2, 3 or 4 => Disks, 5 => Zones, 6 => Processes, _ => 1 });
+            var offset = checked((int)count * 24);
+            for (var i = 0; i < count; i++)
+            {
+                var cpu = DuplicateCpu && i == Logical - 1 ? 0 : i;
+                var name = counter switch
+                {
+                    1 or 2 => i == Logical ? "_Total" : i > Logical ? "0,_Total" : FormattableString.Invariant($"{cpu / 64},{cpu % 64}"),
+                    3 or 4 => FormattableString.Invariant($"{i} C:"),
+                    5 => FormattableString.Invariant($"\\_TZ.TZ{(DuplicateZone && i == Zones - 1 ? 0 : i):D2}"),
+                    6 => FormattableString.Invariant($"pid_{i + 1}_luid_0x0_0x12_phys_0_eng_0_engtype_3D"),
+                    _ => "luid_0x0_0x12_phys_0",
+                };
+                var item = buffer.AsSpan(i * 24, 24);
+                item.Clear();
+                BinaryPrimitives.WriteUInt64LittleEndian(item, baseAddress + (uint)offset);
+                BinaryPrimitives.WriteDoubleLittleEndian(item[16..], counter switch
+                {
+                    1 => i % 100, 2 => 2000 + i, 5 => 3120, 6 => 0.5, 7 => 4096, _ => 1024,
+                });
+                offset += Encoding.Unicode.GetBytes(name + "\0", buffer.AsSpan(offset));
+            }
+            bytes = (uint)offset;
+            return 0;
+        }
+    }
+
     private sealed class PhysicalDiskApi : FakeApi, IPdhArrayApi
     {
         public override uint AddEnglish(nint query, string path, out nint counter)

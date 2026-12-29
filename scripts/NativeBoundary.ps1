@@ -76,9 +76,9 @@ function Assert-NexalytNativeSource {
     # coordinator stops on cancellation/accounting mismatch, never widens targets.
     $portablePins = @{
         'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '015F198B248637FE0DF0CAA96E6D3EEEB4DE309BA4BCF0D9BF063C5F07C82D8A'
-        # Hardware Monitor presentation only. QPC sample identity, source loss and CPU/DIMM labels.
+        # Hardware Monitor. QPC sample identity, source loss, device labels and single-package attribution.
         # Acquisition, native interfaces, privileges and freshness limits are unchanged.
-        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = '87FE37D6BA5F44E6381693512623C8F3721DA41BC175B3A8B4A5E72F69610B15'
+        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = '4DA4B5DE6F2AB494852E4E0A55619AD6B01B7F454885E6E505CA9ACEFE0F8318'
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '5B9CB1E1EEF68F2DF63D905F206100813E696E08EE4E752D9F4CD0FF7F93F917'
         'src/Nexalyt.Desktop/PortableSensorSession.cs' = 'E26907FE913E03D22F2F490C4676D01CC6BAF1D766BB25DE689B4D475EE21F51'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
