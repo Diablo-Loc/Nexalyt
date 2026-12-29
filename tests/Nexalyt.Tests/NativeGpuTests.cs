@@ -332,6 +332,67 @@ public sealed class NativeGpuTests
     }
 
     [TestMethod]
+    public async Task HardwareMonitorDropsUnavailablePortableFrameWithoutWaitingForOtherSources()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        model.SetSensorPageVisible(true);
+        var sensor = new PortableSensorValue("/amdcpu/0", "Fixture", "Temperature", "CPU (Tctl/Tdie)", "die", 62);
+        var frame = new PortableSensorFrame(1, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 1024, true, "Ready", [sensor]);
+        model.PresentPortableSensors(frame);
+        model.RefreshSensorPage();
+        Assert.IsTrue(model.SensorGroups.SelectMany(g => g.Rows).Any(r => r.Name == sensor.Name));
+        model.PresentPortableSensors(null);
+        model.RefreshSensorPage();
+        Assert.IsFalse(model.SensorGroups.SelectMany(g => g.Rows).Any(r => r.Name == sensor.Name));
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorKeepsPortableStatisticsDistinctAndSeedsOnReopen()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        model.SetSensorPageVisible(true);
+        var sensor = new PortableSensorValue("/intelcpu/0", "Fixture", "Temperature", "CPU Package", "cpu0temp", 52);
+        var first = new PortableSensorFrame(1, System.Diagnostics.Stopwatch.GetTimestamp() - System.Diagnostics.Stopwatch.Frequency, 0, 1024, true, "Ready", [sensor]);
+        model.PresentPortableSensors(first);
+        model.RefreshSensorPage();
+        var second = first with { Sequence = 2, SourceQpc = System.Diagnostics.Stopwatch.GetTimestamp(), Sensors = [sensor with { Value = 60 }] };
+        model.PresentPortableSensors(second);
+        model.RefreshSensorPage();
+        model.PresentPortableSensors(second with { });
+        model.RefreshSensorPage();
+        SensorDisplayRow Reading() => model.SensorGroups.SelectMany(g => g.Rows).Single(r => r.Name == sensor.Name);
+        Assert.AreEqual("56", Reading().Average);
+        var timestamp = Reading().Timestamp;
+        Assert.IsNotNull(timestamp);
+        model.PresentPortableSensors(null);
+        model.PresentPortableSensors(second with { });
+        model.RefreshSensorPage();
+        Assert.AreEqual("56", Reading().Average);
+        Assert.AreEqual(timestamp, Reading().Timestamp);
+        model.SetSensorPageVisible(false);
+        model.SetSensorPageVisible(true);
+        Assert.AreEqual("60", Reading().Average);
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorDistinguishesIdenticalPackageAndDimmLabels()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        model.SetSensorPageVisible(true);
+        var cpu = new PortableSensorValue("/amdcpu/0", "Same CPU", "Temperature", "CPU Package", "cpu0", 52);
+        var dimm = new PortableSensorValue("/memory/dimm/0", "Same DIMM", "Temperature", "DIMM Temperature", "/memory/dimm/0/temperature/0", 40);
+        model.PresentPortableSensors(new(1, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 1024, true, "Ready",
+            [cpu, cpu with { Device = "/amdcpu/1", Id = "cpu1", Value = 64 },
+             dimm, dimm with { Device = "/memory/dimm/1", Id = "/memory/dimm/1/temperature/0", Value = 45 }]));
+        model.RefreshSensorPage();
+        var rows = model.SensorGroups.SelectMany(g => g.Rows).ToArray();
+        var values = rows.Where(r => r.Source.StartsWith("LibreHardwareMonitor", StringComparison.Ordinal)).ToArray();
+        Assert.AreEqual(4, values.Select(r => r.Name).Distinct().Count());
+        Assert.IsTrue(values.All(r => r.Average == r.Current));
+        Assert.IsFalse(rows.Any(r => r.Name == "Nhiệt độ từng module" && r.Current == "N/A"));
+    }
+
+    [TestMethod]
     public async Task HardwareMonitorAggregatesAdvancedSensorsWithoutCountingRepeatedRefreshes()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource(includeIntelLuid: true));

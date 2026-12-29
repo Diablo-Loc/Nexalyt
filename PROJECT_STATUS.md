@@ -1,5 +1,16 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · display corrections after rc.17 · 29/12/2026
+
+The table drops disconnected readings, counts a portable sample once across
+refreshes and reconnects, resets advanced statistics on reentry and identifies
+multiple CPU packages and DIMMs. The subtitle explains the statistics window.
+No new collectors or privileges. Three regressions reproduced before the fix.
+ReleaseReview passed with 2,015 ordinary tests, 3 recovery tests, 27 packaging
+checks and a clean Release build. The safe suite excludes the real power plan
+mutation and skips lint. No new installation or hardware measurement.
+See docs/plans/phase-01-trusted-monitor.md for hardware qualification limits.
+
 ## Gaming Lab · rc.17 accepted for the tested scope · 29/12/2026
 
 The owner closed Gaming Lab after two timed runs and one manual stop on

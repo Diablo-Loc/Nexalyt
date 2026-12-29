@@ -118,6 +118,8 @@ public sealed partial class MainViewModel
         _presentedAdvancedCpu = null;
         _presentedSpd = null;
         _presentedIntelGpu = null;
+        _presentedPortableSensors = null;
+        _portableSampleQpc = null;
         _sensorStatistics.Clear();
         _advancedStatistics.Clear();
         if (visible) { RefreshSensorPage(); }
@@ -132,11 +134,12 @@ public sealed partial class MainViewModel
     {
         if (!_sensorPageVisible) { return; }
         var advancedCpu = IntelCpu;
+        var portable = PortableSensors;
         var historyChanged = !ReferenceEquals(_presentedSensorHistory, _historySnapshot);
         if (!historyChanged && _presentedSensorState == State && ReferenceEquals(_presentedSensorCounters, _counterSnapshot) &&
             ReferenceEquals(_presentedSensorCpu, OverviewCpu) && ReferenceEquals(_presentedSensorStorage, _storageHealth) &&
             ReferenceEquals(_presentedAdvancedCpu, advancedCpu) && ReferenceEquals(_presentedSpd, _spdTemperatures) &&
-            ReferenceEquals(_presentedIntelGpu, _intelUhdReadings) && ReferenceEquals(_presentedPortableSensors, PortableSensors))
+            ReferenceEquals(_presentedIntelGpu, _intelUhdReadings) && ReferenceEquals(_presentedPortableSensors, portable))
         { return; }
 
         // Reuse the existing rolling frames. Optional helper refreshes do not rescan unchanged history.
@@ -463,7 +466,8 @@ public sealed partial class MainViewModel
                     card.Observation?.DeviceAlias, stats, card.Capability.Api));
         }
 
-        if (_spdTemperatures.Count == 0 && !CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature))
+        if (_spdTemperatures.Count == 0 && !CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.ExternalDimmTemperature) &&
+            (portable is null || !DimmReadings(portable.Sensors).Any()))
         {
             AddRow(groups, "RAM", UnsupportedSensor("Nhiệt độ từng module", "°C"));
         }
@@ -488,7 +492,7 @@ public sealed partial class MainViewModel
 
         }
 
-        AddPortableSensorRows(groups);
+        AddPortableSensorRows(groups, portable);
         var next = new List<SensorDisplayGroup>(groups.Count);
         foreach (var (name, rows) in groups.OrderBy(group => group.Key switch
         {

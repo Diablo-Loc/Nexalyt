@@ -818,7 +818,7 @@
                 </Border>
                 <TextBlock Text="Hardware Monitor" Style="{StaticResource Nexalyt.PageTitle}" Margin="0,0,10,0" />
               </DockPanel>
-              <TextBlock Text="Số đo theo thiết bị và nguồn. Cảm biến cần quyền hoặc driver sẽ được ghi rõ; dữ liệu thiếu không phải số 0."
+              <TextBlock Text="Min, Max, TB theo lịch sử Live hoặc từ lúc mở tab với cảm biến nâng cao. N/A khi nguồn chưa có số đo."
                          Style="{StaticResource Nexalyt.PageSubtitle}" />
               <DockPanel Margin="0,8,0,0">
                 <TextBlock Text="{Binding PortableSensorStatus}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Nexalyt.MutedBrush}" Margin="0,0,12,0" />

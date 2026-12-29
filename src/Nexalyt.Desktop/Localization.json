@@ -1681,7 +1681,7 @@
   "Thành phần cảm biến…": "Sensor component…",
   "Cảm biến nâng cao": "Advanced sensors",
   "Thành phần cảm biến": "Sensor component",
-  "Số đo theo thiết bị và nguồn. Cảm biến cần quyền hoặc driver sẽ được ghi rõ; dữ liệu thiếu không phải số 0.": "Readings by device and source. Permission or driver requirements are explicit; missing data is not zero.",
+  "Min, Max, TB theo lịch sử Live hoặc từ lúc mở tab với cảm biến nâng cao. N/A khi nguồn chưa có số đo.": "Min, max and mean use Live history or, for advanced sensors, samples since opening this tab. N/A means no reading.",
   "Cảm biến phần cứng chưa khởi động.": "Hardware sensors have not started.",
   "Cảm biến phần cứng đã dừng.": "Hardware sensors stopped.",
   "Cảm biến phần cứng · quyền nâng cao · chỉ đọc": "Hardware sensors · elevated · read only",

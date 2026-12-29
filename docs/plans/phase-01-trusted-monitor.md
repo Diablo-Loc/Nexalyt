@@ -1,5 +1,33 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Hardware Monitor review · 29 December 2026
+
+Target Windows 11 x64. Keep one Live pipeline and the existing optional
+SensorHost. No new hardware calls, polling, privileges or driver dependencies.
+The only revised portable-source pin covers the view model. The four-second
+freshness limit and acquisition protocol are unchanged.
+
+Three supplied-data regressions reproduced on the previous code. A lost source
+could leave a temperature displayed until unrelated Live history advanced.
+Redisplaying a sample could bias the mean. Matching names obscured which
+package or DIMM produced a reading and a valid RAM temperature could appear
+beside a contradictory unavailable row. The table now invalidates on loss,
+uses the source counter for sample identity across refreshes and reconnects,
+and labels logical device indices without asserting physical slots. Advanced
+statistics restart when reopening the tab. Live rows use the existing history.
+
+| Area | Coverage and remaining qualification |
+| --- | --- |
+| CPU | PDH per-processor detail is bounded at 64 logical processors. Check larger systems for an explicit limit. Compare supported Intel and AMD package readings with a reference on the same interval. |
+| GPU | Verify iGPU-only, sleeping dGPU, Intel Arc, Radeon and multiple identical adapters. Separate adapters and distinguish missing readings from measured zero. |
+| RAM, fans, board and battery | Depend on firmware, sensor support and permissions. Check missing modules, absent battery, denied elevation and unavailable drivers. Overview shows up to eight unambiguous DIMM readings. |
+| Storage | Live activity and point-in-time health have different timestamps. Check NVMe, SATA, multiple drives and unavailable SMART independently. |
+| Cost and recovery | Portable frames have limits of 256 readings and 96 KiB. Advanced statistics have 320 keys. Check partial frames, long Live runs, sleep/resume, repeated tab changes and cleanup on real hardware. |
+
+The regression tests use supplied readings. They establish display behavior.
+Physical accuracy, idle cost and coverage across the matrix still need hardware
+comparisons. Keep the installed rc.17 separate from these source changes.
+
 ## Gaming Lab attribution audit after rc.15
 
 Covered offline: scope-limited recurrence, missing intervals, adjacent time

@@ -17,7 +17,9 @@ public sealed partial class MainViewModel
             : frame.Status == "Partial" ? "Cảm biến phần cứng · dữ liệu một phần · chỉ đọc"
             : frame.Elevated ? "Cảm biến phần cứng · quyền nâng cao · chỉ đọc"
             : "Cảm biến cơ bản · bật quyền nâng cao để đọc nhiệt CPU và bo mạch khi được hỗ trợ.");
-        _presentedPortableSensors = null;
+        // Keep the last rendered identity until the table consumes the transition.
+        // An unavailable source must also invalidate a table with unchanged Live history.
+        if (_presentedPortableSensors is not null && PortableSensors is null) { RefreshSensorPage(); }
         RefreshOverviewGpuChoices();
         foreach (var name in new[] { nameof(PortableSensorStatus), nameof(OverviewCpuTemperature), nameof(OverviewCpuPower), nameof(OverviewCpuThermalHint), nameof(OverviewCpuClock), nameof(OverviewCpuClockKind), nameof(OverviewCpuClockHint), nameof(OverviewDimmTemperatures), nameof(OverviewDimmTemperatureHint) })
         { PropertyChanged?.Invoke(this, new(name)); }
@@ -85,12 +87,14 @@ public sealed partial class MainViewModel
     private double? PortableCpuTemperature => CpuPackageValue(PortableCpuValues, "Temperature");
     private double? PortableCpuPower => CpuPackageValue(PortableCpuValues, "Power");
     private OverviewDimmReading[] PortableDimmTemperatures => DimmTemperatures(PortableSensors?.Sensors ?? []);
-    internal static OverviewDimmReading[] DimmTemperatures(IEnumerable<PortableSensorValue> sensors) => sensors
+    private static IEnumerable<PortableSensorValue> DimmReadings(IEnumerable<PortableSensorValue> sensors) => sensors
         .Where(s => s.Device.StartsWith("/memory/dimm/", StringComparison.Ordinal) && s.Kind == "Temperature" &&
             (s.RawId ?? s.Id).EndsWith("/temperature/0", StringComparison.Ordinal) && s.Value is >= 0 and <= 125)
-        .GroupBy(s => s.Device, StringComparer.Ordinal).Where(g => g.Count() == 1).OrderBy(g => g.Key, StringComparer.Ordinal).Take(8)
-        .Select(g => new OverviewDimmReading(g.Single().Name, FormatMetricNumber(g.Single().Value!.Value),
-            "LibreHardwareMonitor · nhiệt module RAM · " + g.Key + " · Chưa xác minh khe vật lý.") { Celsius = g.Single().Value!.Value }).ToArray();
+        .GroupBy(s => s.Device, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single());
+    internal static OverviewDimmReading[] DimmTemperatures(IEnumerable<PortableSensorValue> sensors) => DimmReadings(sensors)
+        .OrderBy(s => s.Device, StringComparer.Ordinal).Take(8)
+        .Select(s => new OverviewDimmReading(s.Name, FormatMetricNumber(s.Value!.Value),
+            "LibreHardwareMonitor · nhiệt module RAM · " + s.Device + " · Chưa xác minh khe vật lý.") { Celsius = s.Value!.Value }).ToArray();
     private double? PortableCpuClock => CpuCoreClock(PortableCpuValues);
     internal static double? CpuCoreClock(IEnumerable<PortableSensorValue> source) => source.Where(s => s.Kind == "Clock" && s.Value is not null &&
         (s.Name.StartsWith("CPU Core", StringComparison.Ordinal) || s.Name.StartsWith("Core #", StringComparison.Ordinal) ||
@@ -115,10 +119,24 @@ public sealed partial class MainViewModel
     }
 
     private PortableSensorFrame? _presentedPortableSensors;
-    private void AddPortableSensorRows(Dictionary<string, List<SensorDisplayRow>> groups)
+    private long? _portableSampleQpc;
+    private DateTimeOffset _portableSampleUtc;
+    private void AddPortableSensorRows(Dictionary<string, List<SensorDisplayRow>> groups, PortableSensorFrame? frame)
     {
-        if (PortableSensors is not { } frame) { _presentedPortableSensors = null; return; }
-        var newSample = !ReferenceEquals(_presentedPortableSensors, frame);
+        if (frame is null) { _presentedPortableSensors = null; return; }
+        // A reconnect can replay the last sample even after the table was cleared.
+        if (_portableSampleQpc > frame.SourceQpc) { _presentedPortableSensors = frame; return; }
+        var newSample = _portableSampleQpc != frame.SourceQpc;
+        if (newSample)
+        {
+            _portableSampleQpc = frame.SourceQpc;
+            _portableSampleUtc = _time.GetUtcNow() - _time.GetElapsedTime(frame.SourceQpc);
+        }
+        const string dimmPrefix = "/memory/dimm/";
+        var multiplePackages = frame.Sensors.Where(s => IsCpuDevice(s.Device))
+            .Select(s => s.Device).Distinct(StringComparer.Ordinal).Skip(1).Any();
+        static bool IsCpuDevice(string device) => device.StartsWith("/intelcpu/", StringComparison.Ordinal) ||
+            device.StartsWith("/amdcpu/", StringComparison.Ordinal);
         if (groups.TryGetValue("CPU", out var cpuRows))
         {
             cpuRows.RemoveAll(row => row.Current == "N/A" &&
@@ -129,7 +147,7 @@ public sealed partial class MainViewModel
         foreach (var sensor in frame.Sensors)
         {
             var unit = PortableSensorProtocol.Unit(sensor.Kind)!;
-            var cpu = sensor.Device.StartsWith("/intelcpu/", StringComparison.Ordinal) || sensor.Device.StartsWith("/amdcpu/", StringComparison.Ordinal);
+            var cpu = IsCpuDevice(sensor.Device);
             var group = cpu ? "CPU" : sensor.Device.StartsWith("/mainboard", StringComparison.Ordinal)
                 ? groups.Keys.FirstOrDefault(key => key.StartsWith("Bo mạch chủ", StringComparison.Ordinal)) ?? "Bo mạch chủ"
                 : sensor.Device.StartsWith("/ram", StringComparison.Ordinal) || sensor.Device.StartsWith("/memory", StringComparison.Ordinal) ? "RAM"
@@ -137,7 +155,7 @@ public sealed partial class MainViewModel
                 : "Cảm biến · " + sensor.Hardware + " · " + sensor.Device;
             var row = AdvancedSensor(sensor.Name, sensor.Value, unit, "LibreHardwareMonitor 0.9.6 · " + (sensor.RawId ?? sensor.Id) +
                 (sensor.Reason == "GpuPowerReferenceUnavailable" ? " · Chưa có giới hạn công suất nguồn để xác minh; xem số đo NVML đã kiểm tra." : ""),
-                newSample, sensor.Id);
+                newSample, sensor.Id, _portableSampleUtc);
             if (sensor.Value is null)
             {
                 row = row with { Status = sensor.Reason switch
@@ -147,7 +165,16 @@ public sealed partial class MainViewModel
                     _ => "Nguồn chưa trả số đo; chưa xác định hỗ trợ phần cứng",
                 } };
             }
-            AddRow(groups, group, row);
+            // Source identifiers are logical indices, never inferred physical socket or slot numbers.
+            var label = sensor.Name;
+            if (cpu && multiplePackages)
+            {
+                var vendor = sensor.Device.StartsWith("/amdcpu/", StringComparison.Ordinal) ? "AMD" : "Intel";
+                label = $"{vendor} CPU {sensor.Device[(sensor.Device.LastIndexOf('/') + 1)..]} · {label}";
+            }
+            else if (sensor.Device.StartsWith(dimmPrefix, StringComparison.Ordinal))
+            { label = $"DIMM {sensor.Device[dimmPrefix.Length..]} · {label}"; }
+            AddRow(groups, group, label == sensor.Name ? row : row with { Name = label });
         }
         foreach (var rows in groups.Where(group => group.Key.StartsWith("Bo mạch chủ", StringComparison.Ordinal)).Select(group => group.Value))
         {
