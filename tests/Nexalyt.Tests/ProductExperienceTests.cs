@@ -374,11 +374,19 @@ public sealed class ProductExperienceTests
         var window = new MainWindow(model);
         try
         {
-            window.OpenHardwareMonitor();
             var page = (TabItem)window.FindName("HardwareTab");
+            Assert.IsNull(page.Content);
+            window.OpenHardwareMonitor();
+            var sensors = (HardwareMonitorView)page.Content;
+            Assert.IsTrue(sensors.Readings.Items.Count > 0);
+            sensors.Search.Text = "cpu";
             window.OpenGeminiSettings();
+            Assert.AreEqual(0, sensors.Readings.Items.Count);
             Assert.IsTrue(((TabItem)window.FindName("SettingsTab")).IsSelected);
             window.ReturnFromSettings(); Assert.IsTrue(page.IsSelected);
+            Assert.AreSame(sensors, page.Content);
+            Assert.AreEqual("cpu", sensors.Search.Text);
+            Assert.IsTrue(sensors.Readings.Items.Count > 0);
             Assert.AreSame(page, window.FindName("HardwareTab")); Assert.AreEqual(0, model.MonitoringSamples);
         }
         finally

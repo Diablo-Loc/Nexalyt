@@ -1,0 +1,187 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Nexalyt.Desktop;
+
+namespace Nexalyt.Tests;
+
+[TestClass]
+public sealed class HardwareMonitorTests
+{
+    private static SensorDisplayRow Sample(string name, string unit, int seconds, double value = 64) =>
+        new(name, value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), unit,
+            "41", "84", "58", "Fixture", "Fixture", DateTimeOffset.UnixEpoch.AddSeconds(seconds))
+        { PlotValue = value };
+
+    [TestMethod]
+    public void PlotUsesRawNumbersOnceAndBreaksOnMissingData()
+    {
+        var series = new MonitorSeries();
+        var end = DateTimeOffset.UnixEpoch;
+        var first = Sample("Test", "V", 0, 1.23456);
+        series.Append(first, end);
+        series.Append(first, end);
+        series.Append(first with { PlotValue = null }, end);
+        series.Append(Sample("Test", "V", 1), end.AddSeconds(1));
+        Assert.AreEqual(2, series.Count);
+        using var values = series.GetEnumerator();
+        Assert.IsTrue(values.MoveNext());
+        Assert.AreEqual(1.23456, values.Current.Value);
+        Assert.IsTrue(values.MoveNext());
+        Assert.IsTrue(values.Current.Break);
+        series.Append(first, end.AddSeconds(62));
+        Assert.AreEqual(0, series.Count);
+        for (var i = 0; i < 300; i++)
+        {
+            var utc = end.AddSeconds(63).AddMilliseconds(i);
+            series.Append(first with { Timestamp = utc }, utc);
+        }
+        Assert.IsTrue(series.Count <= 128);
+    }
+
+    private static IEnumerable<T> Visuals<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match) { yield return match; }
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            foreach (var child in Visuals<T>(VisualTreeHelper.GetChild(root, i))) { yield return child; }
+        }
+    }
+
+    private static HardwareMonitorView CreateView()
+    {
+        var view = new HardwareMonitorView { FontFamily = new FontFamily("Segoe UI"), Background = new SolidColorBrush(Color.FromRgb(7, 12, 22)) };
+        view.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Nexalyt;component/Themes/Dashboard.xaml", UriKind.Relative) });
+        return view;
+    }
+
+    private static void Layout(HardwareMonitorView view, int width = 1024, int height = 630)
+    {
+        view.Measure(new Size(width, height));
+        view.Arrange(new Rect(0, 0, width, height));
+        view.UpdateLayout();
+    }
+
+    [STATestMethod]
+    [DataRow(1024, 630)]
+    [DataRow(320, 540)]
+    [DataRow(690, 270)]
+    public void SuppliedReadingsVirtualizeAndKeepScrollDuringUpdates(int width, int height)
+    {
+        var view = CreateView();
+        view.DataContext = new { LiveIndicator = "Dữ liệu thử", PortableSensorStatus = "Fixture" };
+        var group = new SensorDisplayGroup("CPU");
+        var gpu = new SensorDisplayGroup("GPU · Fixture");
+        var cores = new SensorDisplayGroup("CPU · Từng nhân");
+        cores.ReplaceRows(Enumerable.Range(1, 300).Select(i => Sample($"Nhiệt nhân {i}", "°C", 0)).ToList());
+        var readings = new[] { group, gpu, cores };
+        void Frame(int second)
+        {
+            double V(double value, int seed) => Math.Round(value + Math.Sin(second * .47 + seed) * 3 + Math.Cos(second * 1.3 + seed) * 2);
+            group.ReplaceRows([Sample("Nhiệt CPU package", "°C", second, V(64, 0)), Sample("Tải CPU", "%", second, V(36, 1)),
+                Sample("Xung hiệu dụng trung bình", "MHz", second, V(33, 2) * 100), Sample("Công suất CPU", "W", second, V(32, 3))]);
+            gpu.ReplaceRows([Sample("Nhiệt nhân GPU", "°C", second, V(65, 4)), Sample("Nhiệt điểm nóng GPU", "°C", second, V(74, 5)),
+                Sample("Nhiệt bộ nhớ GPU", "°C", second, V(79, 6)), Sample("Tải GPU", "%", second, V(75, 7))]);
+            view.Present(readings);
+        }
+        for (var i = 0; i < 61; i++) { Frame(i); }
+        Layout(view, width, height);
+        var scroll = view.TableScroll;
+        Assert.IsGreaterThan(10000d, scroll.ScrollableHeight);
+        Assert.AreEqual(0d, scroll.ScrollableWidth);
+        var panel = Visuals<VirtualizingStackPanel>(scroll).Single();
+        Assert.IsTrue(panel.Children.Count is > 0 and < 60);
+        Assert.AreEqual(width >= 870, view.TrendWidth > 0);
+        Assert.AreEqual(width >= 680, view.StatsWidth > 0);
+        var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(view);
+        scroll.ScrollToVerticalOffset(2100);
+        Layout(view, width, height);
+        var offset = scroll.VerticalOffset;
+        Assert.IsGreaterThan(1000d, offset);
+        var first = view.Readings.Items[1];
+        Frame(61);
+        Layout(view, width, height);
+        Assert.AreSame(first, view.Readings.Items[1]);
+        Assert.AreEqual(offset, scroll.VerticalOffset, 1);
+        scroll.ScrollToEnd();
+        Layout(view, width, height);
+        Assert.AreEqual(scroll.ScrollableHeight, scroll.VerticalOffset, 1);
+        view.Present([]);
+        Assert.AreEqual(0, view.Readings.Items.Count);
+        Frame(62);
+        Layout(view, width, height);
+        var reopened = (MonitorReading)view.Readings.Items[1];
+        Assert.AreEqual(1, reopened.Series.Count);
+        Assert.IsGreaterThan(1000d, scroll.VerticalOffset);
+    }
+
+    [STATestMethod]
+    public void SameNameAndUnitFromDifferentSourcesDoNotShareHistoryWhenReordered()
+    {
+        var view = CreateView();
+        var cpu = new SensorDisplayGroup("CPU");
+        var a = Sample("Core", "°C", 0);
+        var b = a with { Source = "Other", PlotValue = 72 };
+        cpu.ReplaceRows([a, b]);
+        view.Present([cpu]);
+        var first = (MonitorReading)view.Readings.Items[1];
+        var second = (MonitorReading)view.Readings.Items[2];
+        cpu.ReplaceRows([b, a with { Timestamp = DateTimeOffset.UnixEpoch.AddSeconds(1) }]);
+        view.Present([cpu]);
+        Assert.AreSame(first, view.Readings.Items[2]);
+        Assert.AreSame(second, view.Readings.Items[1]);
+        Assert.AreEqual(2, first.Series.Count);
+        Assert.AreEqual(1, second.Series.Count);
+    }
+
+    [STATestMethod]
+    public void PinsAndDetailsAreDeviceSpecificAndFiltersSupportVietnameseWithoutAccents()
+    {
+        var view = CreateView();
+        var cpu = new SensorDisplayGroup("CPU");
+        var gpu = new SensorDisplayGroup("GPU");
+        var sensor = Sample("Nhiệt độ", "°C", 0);
+        cpu.ReplaceRows([sensor, Sample("Tải CPU", "%", 0)]);
+        gpu.ReplaceRows([sensor]);
+        view.Present([cpu, gpu]);
+        Layout(view);
+        var first = (MonitorReading)view.Readings.Items[1];
+        void Click(object item, int index)
+        {
+            var button = Visuals<Button>(view.TableScroll).Where(b => ReferenceEquals(b.DataContext, item)).ElementAt(index);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Layout(view);
+        }
+        Click(first, 0);
+        Assert.IsTrue(first.Pinned);
+        Click(first, 1);
+        Assert.IsTrue(first.Expanded);
+        view.Pins.IsChecked = true;
+        Assert.AreEqual(2, view.Readings.Items.Count);
+        view.Present([]);
+        view.Present([cpu, gpu]);
+        Assert.IsTrue(((MonitorReading)view.Readings.Items[1]).Pinned);
+        view.All.IsChecked = true;
+        view.Search.Text = "nhiet do";
+        Assert.AreEqual(4, view.Readings.Items.Count);
+        view.Devices.SelectedIndex = 2;
+        Assert.AreEqual(2, view.Readings.Items.Count);
+        Assert.IsFalse(((MonitorReading)view.Readings.Items[1]).Pinned);
+        Layout(view);
+        Click(view.Readings.Items[0], 0);
+        Assert.AreEqual(1, view.Readings.Items.Count);
+        Click(view.Readings.Items[0], 0);
+        Assert.AreEqual(2, view.Readings.Items.Count);
+        view.Search.Clear();
+        view.Devices.SelectedIndex = 0;
+        view.Heat.IsChecked = true;
+        Assert.AreEqual(4, view.Readings.Items.Count);
+        view.Search.Text = "none";
+        Assert.AreEqual(0, view.Readings.Items.Count);
+        view.Reset.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.AreEqual(5, view.Readings.Items.Count);
+    }
+}

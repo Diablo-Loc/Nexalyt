@@ -161,7 +161,7 @@ public partial class MainWindow : Window
         RefreshOverviewHome();
         DashboardTabs.SelectionChanged += OnDashboardTabChanged;
         if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
-        _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
+        UpdateHardwarePage();
         _viewModel.SetLiveTrendVisible(LiveTab.IsSelected && WindowState != WindowState.Minimized);
         StateChanged += OnExperienceWindowStateChanged;
         Loaded += OnLoaded;
@@ -371,7 +371,7 @@ public partial class MainWindow : Window
         if (ReferenceEquals(e.OriginalSource, DashboardTabs))
         {
             if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
-            _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
+            UpdateHardwarePage();
             _viewModel.SetLiveTrendVisible(LiveTab.IsSelected);
             if (HistoryTab.IsSelected && IsLoaded) { _ = _maintenance.LoadHistoryAsync(); }
             if (OptimizationTab.IsSelected && _maintenancePage is null)
@@ -426,6 +426,15 @@ public partial class MainWindow : Window
         if (ExpertOptimizationTab.Template.FindName("ExpertTool" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), ExpertOptimizationTab) is RadioButton selected) { selected.IsChecked = true; }
         _deepStoragePage?.ShowTool(index);
     }
+    private void UpdateHardwarePage()
+    {
+        if (HardwareTab.IsSelected && HardwareTab.Content is null)
+        {
+            HardwareTab.Content = new HardwareMonitorView();
+        }
+        _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
+    }
+
     internal void OpenHardwareMonitor() => HardwareTab.IsSelected = true;
     private PerformanceTuningView? _legacyRecovery;
     internal void OpenTuningRecovery()

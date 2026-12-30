@@ -1,0 +1,327 @@
+<UserControl x:Class="Nexalyt.Desktop.HardwareMonitorView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:Nexalyt.Desktop"
+    Foreground="{DynamicResource Nexalyt.TextBrush}" FontSize="14" UseLayoutRounding="True"
+    DataContextChanged="ChangeModel" PreviewKeyDown="OnShortcut">
+  <UserControl.Resources>
+    <BooleanToVisibilityConverter x:Key="Show" />
+    <Style x:Key="Plain" TargetType="Button">
+      <Setter Property="Foreground" Value="{DynamicResource Nexalyt.TextBrush}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Box" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                    BorderThickness="1" BorderBrush="Transparent" CornerRadius="4">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="#263C57"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="#75CDFF"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Box" Property="Background" Value="#30516E"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Filter" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{DynamicResource Nexalyt.MutedBrush}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="Tile" CornerRadius="6" Background="Transparent" BorderBrush="Transparent" BorderThickness="1">
+              <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="#192E46"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Tile" Property="Background" Value="#213F5A"/>
+                <Setter TargetName="Tile" Property="BorderBrush" Value="#386489"/>
+                <Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="BorderBrush" Value="#75CDFF"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Cell" TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="TextAlignment" Value="Right"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="Margin" Value="4,0,5,0"/>
+      <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
+    </Style>
+    <Style x:Key="SensorIcon" TargetType="Path">
+      <Setter Property="Stroke" Value="{Binding Accent}"/><Setter Property="StrokeThickness" Value="1.4"/>
+      <Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="Stretch" Value="Uniform"/>
+      <Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Margin" Value="0,0,10,0"/>
+      <Setter Property="Data" Value="{DynamicResource Nexalyt.IconPulse}"/>
+      <Style.Triggers>
+        <DataTrigger Binding="{Binding Icon}" Value="Hardware"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconHardware}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Icon}" Value="GraphicsCard"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconGraphicsCard}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Icon}" Value="MemoryStick"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconMemoryStick}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Icon}" Value="Storage"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconStorage}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Icon}" Value="Energy"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconEnergy}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Icon}" Value="Thermometer"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconThermometer}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Icon}" Value="Clock"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconClock}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Icon}" Value="NavReports"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconNavReports}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Icon}" Value="Bus"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconBus}"/></DataTrigger>
+      </Style.Triggers>
+    </Style>
+    <DataTemplate DataType="{x:Type local:MonitorSection}">
+      <Button Style="{StaticResource Plain}" Click="ToggleSection" Height="43" Padding="14,0,12,0" Background="#142237"
+              ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+        <DockPanel>
+          <Path Style="{StaticResource SensorIcon}" Width="18" Height="18"/>
+          <Path DockPanel.Dock="Right" Stroke="#B7CBE5" StrokeThickness="1.6" Width="12" VerticalAlignment="Center">
+            <Path.Style>
+              <Style TargetType="Path">
+                <Setter Property="Data" Value="M3,0 L8,5 L3,10"/>
+                <Style.Triggers><DataTrigger Binding="{Binding Expanded}" Value="True"><Setter Property="Data" Value="M0,1 L5,6 L10,1"/></DataTrigger></Style.Triggers>
+              </Style>
+            </Path.Style>
+          </Path>
+          <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,15,0" FontSize="13"
+                     Foreground="{DynamicResource Nexalyt.MutedBrush}" Text="{Binding Summary}"/>
+          <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Title}"/>
+        </DockPanel>
+      </Button>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type local:MonitorReading}">
+      <Border BorderThickness="0,0,0,1" BorderBrush="#1B2B42">
+        <StackPanel>
+          <DockPanel Height="41">
+            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Width="40" Click="TogglePin" ToolTip="{Binding PinAction}"
+                    AutomationProperties.Name="{Binding PinAction}">
+              <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4" StrokeLineJoin="Round"
+                    Data="M9,1 L11.5,6 L17,7 L13,11 L14,17 L9,14 L4,17 L5,11 L1,7 L6.5,6 Z">
+                <Path.Style>
+                  <Style TargetType="Path">
+                    <Setter Property="Stroke" Value="#8CA4C4"/>
+                    <Style.Triggers><DataTrigger Binding="{Binding Pinned}" Value="True">
+                      <Setter Property="Stroke" Value="#51DAFF"/><Setter Property="Fill" Value="#51DAFF"/>
+                    </DataTrigger></Style.Triggers>
+                  </Style>
+                </Path.Style>
+              </Path>
+            </Button>
+            <Button Click="ToggleDetails" ToolTip="{Binding Caption}" Padding="14,0,0,0" AutomationProperties.Name="{Binding Caption}">
+              <Button.Style>
+                <Style BasedOn="{StaticResource Plain}" TargetType="Button">
+                  <Style.Triggers><DataTrigger Binding="{Binding Expanded}" Value="True">
+                    <Setter Property="Background" Value="#1B3049"/>
+                  </DataTrigger></Style.Triggers>
+                </Style>
+              </Button.Style>
+              <DockPanel>
+                <UniformGrid DockPanel.Dock="Right" Rows="1" Columns="3" Width="{Binding StatsWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}" ClipToBounds="True">
+                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Minimum}"/>
+                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Maximum}"/>
+                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Average}"/>
+                </UniformGrid>
+                <Grid DockPanel.Dock="Right" Width="{Binding TrendWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}" ClipToBounds="True">
+                  <local:MonitorPlot Margin="9,0" Height="27" End="{Binding End}" VerticalAlignment="Center"/>
+                </Grid>
+                <TextBlock DockPanel.Dock="Right" Width="{Binding CurrentWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}"
+                           FontWeight="SemiBold" FontSize="15" Text="{Binding Reading.CurrentWithUnit}">
+                  <TextBlock.Style>
+                    <Style BasedOn="{StaticResource Cell}" TargetType="TextBlock">
+                      <Setter Property="Foreground" Value="{Binding Accent}"/>
+                      <Style.Triggers><DataTrigger Binding="{Binding Reading.Current}" Value="N/A">
+                        <Setter Property="Foreground" Value="#A2B5CB"/>
+                      </DataTrigger></Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+                <Path Style="{StaticResource SensorIcon}" Visibility="{Binding Icons, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}"/>
+                <TextBlock VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+            </Button>
+          </DockPanel>
+          <Border Background="#122135" Padding="16,9" BorderBrush="{Binding Accent}" BorderThickness="3,0,0,0"
+                  Visibility="{Binding Expanded, Converter={StaticResource Show}}">
+            <StackPanel>
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" MaxWidth="140" TextWrapping="Wrap" Text="{Binding Reading.CurrentWithUnit}" Foreground="{Binding Accent}" Margin="6,0,0,0"/>
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              </DockPanel>
+              <TextBlock Text="{Binding Statistics}" Foreground="{Binding Accent}" TextWrapping="Wrap" Margin="0,4"/>
+              <local:MonitorPlot End="{Binding End}" Height="48" Margin="0,2,0,7">
+                <local:MonitorPlot.Style>
+                  <Style TargetType="local:MonitorPlot">
+                    <Setter Property="Visibility" Value="{Binding SmallChart, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}"/>
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding HasPlot}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </local:MonitorPlot.Style>
+              </local:MonitorPlot>
+              <TextBlock Text="{Binding Details}" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+    <DockPanel x:Name="TitleBar" Margin="2,0,2,12">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding PortableSensorStatus}">
+        <Ellipse Width="7" Height="7" Margin="0,0,8,0">
+          <Ellipse.Style>
+            <Style TargetType="Ellipse">
+              <Setter Property="Fill" Value="{DynamicResource Nexalyt.MutedBrush}"/>
+              <Style.Triggers><DataTrigger Binding="{Binding LiveIndicator}" Value="Live">
+                <Setter Property="Fill" Value="{DynamicResource Nexalyt.PositiveBrush}"/>
+              </DataTrigger></Style.Triggers>
+            </Style>
+          </Ellipse.Style>
+        </Ellipse>
+        <TextBlock Text="{Binding LiveIndicator}" Foreground="{DynamicResource Nexalyt.MutedBrush}"/>
+      </StackPanel>
+      <TextBlock Text="Hardware Monitor" x:Name="Title" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+    <Grid Grid.Row="1" Margin="0,0,0,12">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <Border CornerRadius="8" Background="#101C2D" Height="38" BorderThickness="1">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="BorderBrush" Value="#2F4561"/>
+            <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="#68D6FF"/></Trigger></Style.Triggers>
+          </Style>
+        </Border.Style>
+        <DockPanel>
+          <Path Margin="12,0,8,0" VerticalAlignment="Center" Stroke="#ACBED6" StrokeThickness="1.45"
+                Data="M1,7 A6,6 0 1 1 13,7 A6,6 0 1 1 1,7 M11,11 L16,16"/>
+          <Button x:Name="Clear" DockPanel.Dock="Right" Width="30" Style="{StaticResource Plain}" Click="ClearSearch"
+                  Visibility="Collapsed" HorizontalContentAlignment="Center" ToolTip="Xóa tìm kiếm" Content="×" FontSize="19"/>
+          <Grid>
+            <TextBlock x:Name="Hint" Text="Tìm cảm biến…" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                       Margin="4,0" Foreground="#A7BCD5" IsHitTestVisible="False"/>
+            <TextBox x:Name="Search" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" MaxLength="96"
+                     Padding="2,0" TextChanged="SearchChanged" AutomationProperties.Name="Tìm cảm biến" ToolTip="Ctrl+F"/>
+          </Grid>
+        </DockPanel>
+      </Border>
+      <Border Grid.Column="1" x:Name="Filters" Margin="10,0,0,0" CornerRadius="8" BorderThickness="1" BorderBrush="#2C405C"
+              Background="#0E1B2D" Width="277" Height="38" Padding="3">
+        <UniformGrid Rows="1" Columns="3">
+          <RadioButton x:Name="All" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Tất cả" IsChecked="True" Checked="FilterChanged"/>
+          <RadioButton x:Name="Heat" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Nhiệt độ" Checked="FilterChanged"/>
+          <RadioButton x:Name="Pins" GroupName="MonitorFilters" Style="{StaticResource Filter}" Checked="FilterChanged" AutomationProperties.Name="Đã ghim">
+            <StackPanel Orientation="Horizontal">
+              <Path Width="13" Height="13" Stretch="Uniform" Margin="0,0,5,0" StrokeThickness="1.3" StrokeLineJoin="Round"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" Data="M9,1 L11.5,6 L17,7 L13,11 L14,17 L9,14 L4,17 L5,11 L1,7 L6.5,6 Z"/>
+              <TextBlock Text="Đã ghim"/>
+            </StackPanel>
+          </RadioButton>
+        </UniformGrid>
+      </Border>
+      <ComboBox Grid.Column="2" x:Name="Devices" Margin="10,0,0,0" Height="38" Width="178"
+                Style="{DynamicResource Nexalyt.MetricSelector}" SelectionChanged="DeviceChanged"
+                AutomationProperties.Name="Chọn thiết bị" ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/></DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+    </Grid>
+    <Border Grid.Row="2" BorderBrush="#283D59" Background="#0D1929" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+      <DockPanel>
+        <Border DockPanel.Dock="Top" CornerRadius="9,9,0,0" Background="#182A40" BorderThickness="0,0,0,1"
+                BorderBrush="#2C425B" Height="38" Padding="15,0,53,0" TextElement.FontWeight="SemiBold" TextElement.FontSize="13">
+          <DockPanel DataContext="{Binding RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}" TextElement.Foreground="#BAD0E9">
+            <UniformGrid DockPanel.Dock="Right" Rows="1" Columns="3" Width="{Binding StatsWidth}" ClipToBounds="True">
+              <TextBlock Style="{StaticResource Cell}" Text="Min"/>
+              <TextBlock Style="{StaticResource Cell}" Text="Max"/>
+              <TextBlock Style="{StaticResource Cell}" Text="TB" ToolTip="Trung bình"/>
+            </UniformGrid>
+            <Grid DockPanel.Dock="Right" Width="{Binding TrendWidth}" ClipToBounds="True">
+              <TextBlock Text="60 giây" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+            </Grid>
+            <TextBlock DockPanel.Dock="Right" Width="{Binding CurrentWidth}" Text="Hiện tại" Style="{StaticResource Cell}" Foreground="White"/>
+            <TextBlock Text="Chỉ số" VerticalAlignment="Center"/>
+          </DockPanel>
+        </Border>
+        <Grid>
+          <ItemsControl x:Name="Readings" AutomationProperties.Name="Cảm biến phần cứng theo thiết bị"
+                        VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                        VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.CacheLength="0.5" KeyboardNavigation.TabNavigation="Continue">
+            <ItemsControl.Template>
+              <ControlTemplate TargetType="ItemsControl">
+                <ScrollViewer x:Name="HardwareScroll" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled"
+                              CanContentScroll="True" PanningMode="VerticalOnly" Focusable="True">
+                  <ScrollViewer.Resources>
+                    <Style TargetType="ScrollBar">
+                      <Setter Property="Width" Value="12"/>
+                      <Setter Property="Template">
+                        <Setter.Value>
+                          <ControlTemplate TargetType="ScrollBar">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                              <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+                              <Track.Thumb>
+                                <Thumb Margin="2,0" MinHeight="24">
+                                  <Thumb.Template><ControlTemplate TargetType="Thumb">
+                                    <Border x:Name="Grip" Background="#486480" CornerRadius="4"/>
+                                    <ControlTemplate.Triggers>
+                                      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="#78A2C8"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                  </ControlTemplate></Thumb.Template>
+                                </Thumb>
+                              </Track.Thumb>
+                              <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+                            </Track>
+                          </ControlTemplate>
+                        </Setter.Value>
+                      </Setter>
+                    </Style>
+                  </ScrollViewer.Resources>
+                  <ItemsPresenter/>
+                </ScrollViewer>
+              </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+          </ItemsControl>
+          <StackPanel x:Name="Empty" Margin="16,0" VerticalAlignment="Center">
+            <TextBlock x:Name="Message" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Nexalyt.MutedBrush}"/>
+            <Button x:Name="Reset" Style="{StaticResource Plain}" Content="Xem tất cả" Foreground="#65DBFF"
+                    HorizontalAlignment="Center" Padding="12,6" Click="ResetFilters"/>
+          </StackPanel>
+        </Grid>
+      </DockPanel>
+    </Border>
+    <DockPanel Grid.Row="3" Margin="0,6,0,0" TextElement.FontSize="13">
+      <ToggleButton x:Name="Info" DockPanel.Dock="Right" Content="ⓘ  Nguồn và thời gian" Foreground="#C3D6EC">
+        <ToggleButton.Template>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Frame" Background="Transparent" CornerRadius="5" Padding="7,4"><ContentPresenter/></Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Frame" Property="Background" Value="#1D3450"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Frame" Property="Background" Value="#244461"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </ToggleButton.Template>
+      </ToggleButton>
+      <TextBlock x:Name="Count" VerticalAlignment="Center" Foreground="#AEC3DB" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+    <Border Grid.Row="2" Margin="6" VerticalAlignment="Bottom" HorizontalAlignment="Right" BorderBrush="#46617C" BorderThickness="1"
+            Background="#15263C" Padding="14" MaxWidth="420" CornerRadius="9" Visibility="{Binding IsChecked, ElementName=Info, Converter={StaticResource Show}}">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+          <DockPanel>
+            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Padding="8,2" Content="×" FontSize="18" Click="CloseInfo" ToolTip="Đóng"/>
+            <TextBlock Text="Nguồn và thời gian" VerticalAlignment="Center" FontWeight="SemiBold"/>
+          </DockPanel>
+          <TextBlock Margin="0,8" TextWrapping="Wrap" Text="Chọn một dòng để xem nguồn và giờ lấy mẫu. Biểu đồ dùng 60 giây gần nhất trong lần mở tab này. Mỗi dòng có thang riêng."/>
+          <TextBlock TextWrapping="Wrap" Text="Min, Max, TB theo lịch sử Live hoặc từ lúc mở tab với cảm biến nâng cao. N/A khi nguồn chưa có số đo."/>
+          <TextBlock Text="{Binding PortableSensorStatus}" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}"/>
+        </StackPanel>
+      </ScrollViewer>
+    </Border>
+  </Grid>
+</UserControl>

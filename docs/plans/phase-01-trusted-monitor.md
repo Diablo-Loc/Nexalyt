@@ -1,5 +1,15 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Hardware Monitor table · UI only
+
+Create the view on first selection. Refresh from the existing visible-page projection.
+Keep source, device, metric and unit distinct. Plot raw numeric samples at their
+timestamps (receipt time for Intel CPU and SPD), with a 60 s / 128-point bound
+per channel. Break on unavailable readings or gaps over five seconds. Drop plots
+when the tab closes. Preserve filter choices and pins for this window only.
+Offscreen WPF fixtures cover layout and scrolling. Real mouse, high-DPI transitions
+and sustained Live resource cost with this layout remain unverified.
+
 ## Gaming Lab thermal projection
 
 Reuse existing Live samples only while capturing a benchmark. The 1.5 s freshness

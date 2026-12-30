@@ -1,5 +1,13 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · grouped sensor table
+
+The selected first layout uses a fixed header, virtualized rows, session-only pins,
+device and temperature filters, accent-insensitive search and per-channel 60 s plots.
+Supplied WPF fixtures covered 308 readings at 320, 690 and 1024 DIP, scroll during
+updates and return from Settings. No new acquisition, install or on-device performance
+qualification. Existing rc.18 monitoring measurements predate this UI.
+
 ## Gaming Lab · thermal evidence after rc.18
 
 Source and offline fixtures for archive, charts, A/B and anonymized Gemini context.

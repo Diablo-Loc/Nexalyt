@@ -9,6 +9,8 @@ namespace Nexalyt.Desktop;
 public sealed record SensorDisplayRow(string Name, string Current, string Unit, string Minimum, string Maximum,
     string Average, string Source, string Status, DateTimeOffset? Timestamp)
 {
+    // The plot consumes measured values in display units, never rounded/localized text.
+    internal double? PlotValue { get; init; }
     public string Category => Name.StartsWith("PCH · ", StringComparison.Ordinal) ? "Chipset · PCH"
         : Name.StartsWith("ACPI · ", StringComparison.Ordinal) ? "Vùng nhiệt · ACPI"
         : Unit switch
@@ -107,6 +109,7 @@ public sealed partial class MainViewModel
         RefreshSensorPage();
     }
 
+    internal event Action? SensorRowsUpdated;
     public IReadOnlyList<SensorDisplayGroup> SensorGroups { get; private set; } = [];
 
     internal void SetSensorPageVisible(bool visible)
@@ -132,6 +135,7 @@ public sealed partial class MainViewModel
         {
             SensorGroups = [];
             PropertyChanged?.Invoke(this, new(nameof(SensorGroups)));
+            SensorRowsUpdated?.Invoke();
         }
     }
 
@@ -323,6 +327,7 @@ public sealed partial class MainViewModel
             AddRow(groups, group, PerformanceCounterReading.IsBatterySensor(counter.Kind)
                 ? new(multipleBatteries ? $"Pin {int.Parse(counter.Alias.AsSpan(^2), CultureInfo.InvariantCulture) + 1} · {label}" : label,
                     row.ValueText, row.Unit, "—", "—", "—", counter.Measurement.Source, row.StatusText, counter.Measurement.TimestampUtc)
+                    { PlotValue = counter.Measurement.Quality == MeasurementQuality.Measured ? counter.Measurement.Value : null }
                 : ProjectSensor(label, row.ValueText, row.Unit, row.StatusText,
                     counter.Measurement, counter.Alias, stats, counter.Measurement.Source));
         }
@@ -371,23 +376,23 @@ public sealed partial class MainViewModel
 
         if (advancedCpu is { } cpu)
         {
-            AddRow(groups, "CPU", AdvancedSensor("Nhiệt CPU package", cpu.PackageC, "°C", "Intel DTS", newAdvancedCpu));
-            AddRow(groups, "CPU", AdvancedSensor("Công suất CPU package", cpu.PackageW, "W", "Intel RAPL", newAdvancedCpu));
-            AddRow(groups, "CPU", AdvancedSensor("Xung hiệu dụng trung bình", CpuEffectiveMhz, "MHz", "Intel APERF/MPERF", newAdvancedCpu));
+            AddRow(groups, "CPU", AdvancedSensor("Nhiệt CPU package", cpu.PackageC, "°C", "Intel DTS", newAdvancedCpu, receivedAt: _intelCpuReceived));
+            AddRow(groups, "CPU", AdvancedSensor("Công suất CPU package", cpu.PackageW, "W", "Intel RAPL", newAdvancedCpu, receivedAt: _intelCpuReceived));
+            AddRow(groups, "CPU", AdvancedSensor("Xung hiệu dụng trung bình", CpuEffectiveMhz, "MHz", "Intel APERF/MPERF", newAdvancedCpu, receivedAt: _intelCpuReceived));
             for (var i = 0; i < cpu.Cores.Length; i++)
             {
                 var core = cpu.Cores[i];
-                AddRow(groups, "CPU · Từng nhân", AdvancedSensor($"Nhiệt nhân {i + 1} ({core.Group}:{core.FirstLogical})", core.C, "°C", "Intel DTS", newAdvancedCpu));
+                AddRow(groups, "CPU · Từng nhân", AdvancedSensor($"Nhiệt nhân {i + 1} ({core.Group}:{core.FirstLogical})", core.C, "°C", "Intel DTS", newAdvancedCpu, receivedAt: _intelCpuReceived));
             }
             foreach (var logical in cpu.Logical)
             {
-                AddRow(groups, "CPU · Từng luồng", AdvancedSensor($"Xung hiệu dụng {logical.Group}:{logical.Index}", logical.EffectiveMHz, "MHz", "Intel APERF/MPERF", newAdvancedCpu));
+                AddRow(groups, "CPU · Từng luồng", AdvancedSensor($"Xung hiệu dụng {logical.Group}:{logical.Index}", logical.EffectiveMHz, "MHz", "Intel APERF/MPERF", newAdvancedCpu, receivedAt: _intelCpuReceived));
             }
         }
 
         foreach (var dimm in _spdTemperatures)
         {
-            var row = AdvancedSensor($"Nhiệt module {dimm.Alias}", dimm.Celsius, "°C", "DDR5 SPD", newSpd);
+            var row = AdvancedSensor($"Nhiệt module {dimm.Alias}", dimm.Celsius, "°C", "DDR5 SPD", newSpd, receivedAt: _gamingSpdReceived);
             AddRow(groups, "RAM", row with { Status = "Đo trực tiếp · chưa xác minh khe vật lý" });
         }
 
@@ -521,6 +526,7 @@ public sealed partial class MainViewModel
             SensorGroups = next.AsReadOnly();
             PropertyChanged?.Invoke(this, new(nameof(SensorGroups)));
         }
+        SensorRowsUpdated?.Invoke();
     }
 
 
@@ -529,7 +535,7 @@ public sealed partial class MainViewModel
             "Chỉ số chưa khả dụng qua nguồn hiện tại", null);
 
     private SensorDisplayRow AdvancedSensor(string name, double? value, string unit, string source,
-        bool newSample, string device = "", DateTimeOffset? timestamp = null)
+        bool newSample, string device = "", DateTimeOffset? timestamp = null, long? receivedAt = null)
     {
         var key = (source, device, name);
         var hasStats = _advancedStatistics.TryGetValue(key, out var entry);
@@ -538,13 +544,14 @@ public sealed partial class MainViewModel
             (timestamp is null || entry.Timestamp is null || timestamp > entry.Timestamp))
         {
             entry.Values.Add(value!.Value, MeasurementQuality.Measured);
-            entry.Timestamp = timestamp;
+            entry.Timestamp = timestamp ?? (receivedAt is { } ticks ? _time.GetUtcNow() - _time.GetElapsedTime(ticks) : null);
             _advancedStatistics[key] = entry;
             hasStats = true;
         }
         return new(name, valid ? Format(value!.Value) : "N/A", unit, hasStats ? Format(entry.Values.Minimum) : "—",
             hasStats ? Format(entry.Values.Maximum) : "—", hasStats ? Format(entry.Values.Average) : "—",
-            source, valid ? "Đo trực tiếp" : "Chưa có mẫu hợp lệ", timestamp);
+            source, valid ? "Đo trực tiếp" : "Chưa có mẫu hợp lệ", timestamp ?? (valid ? entry.Timestamp : null))
+            { PlotValue = valid ? value : null };
     }
 
     private static void AddRow(Dictionary<string, List<SensorDisplayRow>> groups, string group, SensorDisplayRow row)
@@ -556,12 +563,14 @@ public sealed partial class MainViewModel
     private static SensorDisplayRow ProjectSensor(string name, string current, string unit, string status,
         Measurement? measurement, string? device, Dictionary<(string Metric, string Device, string Source), SensorStatistics> stats, string source)
     {
+        var scale = unit is "MiB" or "MiB/s" && measurement?.Unit is "B" or "B/s" ? 1048576d : 1d;
+        var plot = unit.Length != 0 && measurement?.Quality is MeasurementQuality.Measured or MeasurementQuality.Synthetic
+            ? measurement.Value / scale : null;
         if (measurement is null || device is null || !stats.TryGetValue((measurement.MetricId, device, measurement.Source), out var values) || values.IsMixed)
-        { return new(name, current, unit, "—", "—", "—", measurement?.Source ?? source, status, measurement?.TimestampUtc); }
-        var scale = unit is "MiB" or "MiB/s" && measurement.Unit is "B" or "B/s" ? 1048576d : 1d;
+        { return new(name, current, unit, "—", "—", "—", measurement?.Source ?? source, status, measurement?.TimestampUtc) { PlotValue = plot }; }
         var digits = measurement.MetricId == "gpu.nvidia.voltage.core" ? "0.000" : "0.##";
         return new(name, current, unit, Format(values.Minimum / scale, digits), Format(values.Maximum / scale, digits),
-            Format(values.Average / scale, digits), measurement.Source, status, measurement.TimestampUtc);
+            Format(values.Average / scale, digits), measurement.Source, status, measurement.TimestampUtc) { PlotValue = plot };
     }
 
     private static string Format(double value, string digits = "0.##") => value.ToString(digits, CultureInfo.CurrentCulture);
