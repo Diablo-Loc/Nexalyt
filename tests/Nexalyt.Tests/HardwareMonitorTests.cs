@@ -8,6 +8,7 @@ using Nexalyt.Desktop;
 namespace Nexalyt.Tests;
 
 [TestClass]
+[DoNotParallelize] // WPF BAML member caches are shared across STA fixtures.
 public sealed class HardwareMonitorTests
 {
     private static SensorDisplayRow Sample(string name, string unit, int seconds, double value = 64) =>
@@ -50,10 +51,11 @@ public sealed class HardwareMonitorTests
         }
     }
 
-    private static HardwareMonitorView CreateView()
+    private static HardwareMonitorView CreateView(bool compact = false)
     {
         var view = new HardwareMonitorView { FontFamily = new FontFamily("Segoe UI"), Background = new SolidColorBrush(Color.FromRgb(7, 12, 22)) };
         view.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/Nexalyt;component/Themes/Dashboard.xaml", UriKind.Relative) });
+        if (!compact) { view.All.IsChecked = true; }
         return view;
     }
 
@@ -116,6 +118,45 @@ public sealed class HardwareMonitorTests
         var reopened = (MonitorReading)view.Readings.Items[1];
         Assert.AreEqual(1, reopened.Series.Count);
         Assert.IsGreaterThan(1000d, scroll.VerticalOffset);
+    }
+
+    [STATestMethod]
+    public void CompactShowsDistinctAdaptersAndSearchReachesHiddenCpuBranches()
+    {
+        var view = CreateView(compact: true);
+        var cpu = new SensorDisplayGroup("CPU");
+        var cores = new SensorDisplayGroup("CPU · Từng nhân");
+        var gpuA = new SensorDisplayGroup("GPU · A");
+        var gpuB = new SensorDisplayGroup("GPU · B");
+        var temperature = Sample("Nhiệt CPU package", "°C", 1);
+        var load = Sample("Tải toàn CPU", "%", 1) with { MetricId = "cpu.utilization" };
+        var gpu = Sample("VRAM", "MiB", 1) with { MetricId = "gpu.nvidia.memory.used" };
+        cpu.ReplaceRows([temperature, load, Sample("Điện áp", "V", 1)]);
+        cores.ReplaceRows([Sample("Nhiệt nhân 1", "°C", 1)]);
+        gpuA.ReplaceRows([gpu]);
+        gpuB.ReplaceRows([gpu]);
+        SensorDisplayGroup[] groups = [cpu, cores, gpuA, gpuB];
+        view.Present(groups);
+        Layout(view, 320, 520);
+        Assert.IsTrue(view.Compact.IsChecked);
+        Assert.AreEqual(4, view.Readings.Items.OfType<MonitorReading>().Count());
+        gpuA.ReplaceRows([gpu with { Current = "N/A", PlotValue = null }]);
+        view.Present(groups);
+        Assert.AreEqual(3, view.Readings.Items.OfType<MonitorReading>().Count());
+        view.Search.Text = "nhiet nhan";
+        Assert.AreEqual(cores.Name, view.Readings.Items.OfType<MonitorReading>().Single().Device);
+        view.All.IsChecked = true;
+        Layout(view);
+        Assert.AreEqual(6, view.Readings.Items.OfType<MonitorReading>().Count());
+        Assert.IsTrue(view.Readings.Items.OfType<MonitorSection>().Single(x => x.Name == cores.Name).Nested);
+        var header = view.Readings.Items[0];
+        var sectionButton = Visuals<Button>(view.TableScroll).First(b => ReferenceEquals(b.DataContext, header));
+        sectionButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.IsFalse(view.Readings.Items.OfType<MonitorSection>().Any(x => x.Name == cores.Name));
+        view.Compact.IsChecked = true;
+        view.Devices.SelectedIndex = 1;
+        Assert.IsTrue(view.All.IsChecked);
+        Assert.AreEqual(3, view.Readings.Items.OfType<MonitorReading>().Count());
     }
 
     [STATestMethod]

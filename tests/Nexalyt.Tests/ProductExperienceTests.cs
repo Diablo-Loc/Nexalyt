@@ -378,6 +378,12 @@ public sealed class ProductExperienceTests
             Assert.IsNull(page.Content);
             window.OpenHardwareMonitor();
             var sensors = (HardwareMonitorView)page.Content;
+            Assert.IsTrue(sensors.Compact.IsChecked);
+            Assert.AreEqual(0, sensors.Readings.Items.Count);
+            Assert.AreEqual(System.Windows.Visibility.Visible, sensors.Empty.Visibility);
+            Assert.AreEqual(System.Windows.Visibility.Visible, sensors.Reset.Visibility);
+            sensors.Reset.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            Assert.IsTrue(sensors.All.IsChecked);
             Assert.IsTrue(sensors.Readings.Items.Count > 0);
             sensors.Search.Text = "cpu";
             window.OpenGeminiSettings();

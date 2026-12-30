@@ -1,5 +1,12 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Grouped sensor table · compact follow-up
+
+Keep the existing physical device boundaries. Compact mode prioritizes a measured
+channel for each role per source device, and includes explicit pins. No cross-GPU
+deduplication by model or index. Searching bypasses compact mode. Full view groups
+core and logical thread rows under CPU. Changes are presentation-only.
+
 ## Hardware Monitor table · UI only
 
 Create the view on first selection. Refresh from the existing visible-page projection.

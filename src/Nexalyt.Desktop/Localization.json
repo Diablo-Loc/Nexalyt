@@ -1,5 +1,9 @@
 {
-  "Tìm cảm biến…": "Find a sensor…",
+  "Tìm mọi cảm biến…": "Search all sensors…",
+  "Gọn": "Compact",
+  "Chưa có số đo chính. Chọn Tất cả để xem từng nguồn.": "No primary readings yet. Select All to see every source.",
+  "Từng nhân": "Cores",
+  "Từng luồng": "Threads",
   "Tất cả": "All",
   "Đã ghim": "Pinned",
   "Mọi thiết bị": "All devices",

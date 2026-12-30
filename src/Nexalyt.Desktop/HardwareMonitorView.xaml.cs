@@ -52,14 +52,16 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     protected override Size MeasureOverride(Size constraint)
     {
         var w = constraint.Width;
-        var narrow = w < 750;
+        var narrow = w < 805;
+        PinIcon.Visibility = w < 370 ? Visibility.Collapsed : Visibility.Visible;
+        Filters.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, w < 370 ? 12d : 14d);
         var shortView = constraint.Height < 330;
         TitleBar.Visibility = shortView ? Visibility.Collapsed : Visibility.Visible;
         Title.FontSize = w < 470 ? 18 : 24;
         Grid.SetRow(Filters, narrow ? 1 : 0);
         Grid.SetColumn(Filters, narrow ? 0 : 1);
         Grid.SetColumnSpan(Filters, narrow ? 3 : 1);
-        Filters.Width = narrow ? double.NaN : 277;
+        Filters.Width = narrow ? double.NaN : 350;
         Filters.Margin = narrow ? new Thickness(0, 7, 0, 0) : new Thickness(10, 0, 0, 0);
         Devices.Width = Math.Clamp(w * .32, 136, 198);
         var stats = w >= 680 ? Math.Clamp(Math.Round(w * .31), 246, 420) : 0;
@@ -106,6 +108,7 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         }
 
         var wasEmpty = _ordered.Count == 0;
+        var availabilityChanged = false;
         var end = _latest;
         foreach (var group in groups)
         {
@@ -132,11 +135,17 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
                     row.Expand(key == _open);
                     _readings.Add(key, row);
                 }
+                if (row.CompactPriority.HasValue && (row.Reading.Current == "N/A") != (sensor.Current == "N/A"))
+                { availabilityChanged = true; }
                 row.Update(sensor, end);
                 _next.Add(row);
             }
         }
-        if (_ordered.Count == _next.Count && _ordered.SequenceEqual(_next)) { return; }
+        if (_ordered.SequenceEqual(_next))
+        {
+            if (availabilityChanged && IsCompact) { Rebuild(); }
+            return;
+        }
         _ordered.Clear();
         _ordered.AddRange(_next);
         if (_readings.Count != _ordered.Count)
@@ -157,10 +166,10 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     private static int Rank(string device) => device switch
     {
         "CPU" => 0,
-        "RAM" => 2,
-        "CPU · Từng nhân" or "CPU · Từng luồng" => 4,
-        _ when IsGpu(device) => 1,
-        _ => 3,
+        "RAM" => 3,
+        "CPU · Từng nhân" or "CPU · Từng luồng" => 1,
+        _ when IsGpu(device) => 2,
+        _ => 4,
     };
 
     private static bool IsGpu(string name) =>
@@ -194,6 +203,19 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         finally { _adjusting = false; }
     }
 
+    private bool IsCompact => Compact.IsChecked == true && string.IsNullOrWhiteSpace(Search.Text) && _device is null;
+
+    private static IEnumerable<MonitorReading> Primary(IEnumerable<MonitorReading> rows)
+    {
+        // Prefer a measured value, preserving the original row and device key.
+        return rows.Where(row => row.CompactPriority.HasValue && row.Reading.Current != "N/A")
+            .GroupBy(row => row.CompactPriority!.Value.Slot)
+            .OrderBy(group => group.Key)
+            .Select(group => group.MinBy(row => row.CompactPriority!.Value.Preference)!)
+            .Concat(rows.Where(row => row.Pinned))
+            .Distinct();
+    }
+
     private HashSet<string> ClosedGroups => Search.Text.Length > 0 || All.IsChecked != true || _device != null
         ? _filteredCollapsed : _collapsed;
 
@@ -207,21 +229,25 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         var matches = _ordered.Where(row => (_device is null || row.Device == _device)
             && (!heatOnly || row.Reading.Unit == "°C") && (!pinOnly || row.Pinned)
             && words.All(word => row.Search.Contains(word, StringComparison.Ordinal))).ToLookup(row => row.Device);
+        var compact = IsCompact;
         var visible = new List<object>();
         var total = 0;
         foreach (var device in _devices)
         {
-            var rows = matches[device];
-            var count = rows.Count();
-            if (count == 0) { continue; }
-            total += count;
+            var rows = compact ? Primary(matches[device]).ToArray() : matches[device].ToArray();
+            if (rows.Length == 0) { continue; }
+            total += rows.Length;
+            var nested = !compact && matches.Contains("CPU") && device is "CPU · Từng nhân" or "CPU · Từng luồng";
+            if (nested && ClosedGroups.Contains("CPU")) { continue; }
             var expanded = !ClosedGroups.Contains(device);
             var (icon, accent) = StyleFor(device);
-            visible.Add(new MonitorSection(device, UiText.Translate(device), icon, accent, $"{count} {UiText.Translate("chỉ số")}", expanded));
+            var title = nested ? device["CPU · ".Length..] : device;
+            visible.Add(new MonitorSection(device, UiText.Translate(title), icon, accent,
+                $"{rows.Length} {UiText.Translate("chỉ số")}", expanded, nested));
             if (expanded)
             {
                 // Keep a stable order even if a measurement temporarily becomes unavailable.
-                visible.AddRange(rows.OrderBy(row => row.Placeholder ? 2 : row.Key.Unit == "°C" ? 0 : 1));
+                visible.AddRange(compact ? rows : rows.OrderBy(row => row.Placeholder ? 2 : row.Key.Unit == "°C" ? 0 : 1));
             }
         }
         ReplaceRange(visible);
@@ -229,6 +255,7 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         Empty.Visibility = total == 0 ? Visibility.Visible : Visibility.Collapsed;
         Reset.Visibility = _ordered.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         Message.Text = UiText.Translate(_ordered.Count == 0 ? "Chưa có số đo. Các nhóm sẽ hiện khi Live có dữ liệu từ thiết bị."
+            : compact ? "Chưa có số đo chính. Chọn Tất cả để xem từng nguồn."
             : pinOnly ? "Chọn ngôi sao cạnh chỉ số để ghim." : "Không có chỉ số khớp.");
         if (resetScroll) { TableScroll.ScrollToTop(); }
     }
@@ -263,11 +290,30 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         Rebuild(true);
     }
 
-    private void FilterChanged(object sender, RoutedEventArgs e) => Rebuild(true);
+    private void FilterChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_ready || _adjusting) { return; }
+        if (sender == Compact || sender == All)
+        {
+            _adjusting = true;
+            if (sender == All) { _collapsed.Clear(); }
+            _device = null;
+            Devices.SelectedIndex = 0;
+            Search.Clear();
+            _adjusting = false;
+        }
+        Rebuild(true);
+    }
     private void DeviceChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_adjusting) { return; }
         _device = Devices.SelectedIndex > 0 ? _devices[Devices.SelectedIndex - 1] : null;
+        if (_device != null && Compact.IsChecked == true)
+        {
+            _adjusting = true;
+            All.IsChecked = true;
+            _adjusting = false;
+        }
         Rebuild(true);
     }
 

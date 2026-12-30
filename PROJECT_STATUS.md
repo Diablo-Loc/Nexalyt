@@ -1,5 +1,24 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · compact default after private rc.19
+
+Private rc.19 (ac4d31b) upgraded in place with 533/533 files checked. The operator
+reported smooth scrolling and switching but too much information. Four processes
+were present before and after tab switches and exited on ordinary close. Local
+usage.csv windows (seconds from startup) on 20 logical CPUs, private memory sum:
+
+| Approximate activity | Seconds | Mean CPU | Mean MiB |
+| --- | --- | --- | --- |
+| Overview | 35–130 | 0.202% | 237.1 |
+| Monitor | 151–169 | 0.199% | 250.1 |
+| User interaction window | 173–199 | 0.233% | 252.6 |
+| Returned | 206–227 | 0.221% | 248.3 |
+
+Intervals are based on user confirmations, not input traces or frame timings.
+rc.20 defaults to primary readings and pinned rows. All exposes every channel,
+including CPU branches. A search in compact mode looks across all sensors.
+No new data sources, no release publication.
+
 ## Hardware Monitor · grouped sensor table
 
 The selected first layout uses a fixed header, virtualized rows, session-only pins,

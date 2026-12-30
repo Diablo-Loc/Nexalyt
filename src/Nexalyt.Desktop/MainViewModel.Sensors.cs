@@ -11,6 +11,7 @@ public sealed record SensorDisplayRow(string Name, string Current, string Unit, 
 {
     // The plot consumes measured values in display units, never rounded/localized text.
     internal double? PlotValue { get; init; }
+    internal string? MetricId { get; init; }
     public string Category => Name.StartsWith("PCH · ", StringComparison.Ordinal) ? "Chipset · PCH"
         : Name.StartsWith("ACPI · ", StringComparison.Ordinal) ? "Vùng nhiệt · ACPI"
         : Unit switch
@@ -420,7 +421,7 @@ public sealed partial class MainViewModel
                 if (measurement.Reason == "IntelTelemetryUnsupported") { row = row with { Status = "Driver không hỗ trợ" }; }
                 if (_oldestDisplayedIntelGpuUtc is null || measurement.TimestampUtc < _oldestDisplayedIntelGpuUtc)
                 { _oldestDisplayedIntelGpuUtc = measurement.TimestampUtc; }
-                AddRow(groups, GpuGroup(adapter.Observation.Alias), row);
+                AddRow(groups, GpuGroup(adapter.Observation.Alias), row with { MetricId = measurement.MetricId });
             }
         }
 
@@ -446,7 +447,7 @@ public sealed partial class MainViewModel
                 };
                 var source = "Windows MSFT_Disk";
                 AddRow(groups, group, new("Trạng thái ổ theo Windows", health, "", "—", "—", "—", source,
-                    disk.HealthStatus.HasValue ? "Trạng thái Windows lúc mở phiên" : "Windows chưa báo trạng thái", measuredAt));
+                    disk.HealthStatus.HasValue ? "Trạng thái Windows lúc mở phiên" : "Windows chưa báo trạng thái", measuredAt) { MetricId = "storage.windows.disk.health" });
                 AddRow(groups, group, new("Dung lượng", Format(disk.CapacityBytes / 1073741824d), "GiB", "—", "—", "—", source, bus, measuredAt));
                 if (disk.Smart is { } smart)
                 {
@@ -457,7 +458,7 @@ public sealed partial class MainViewModel
                         var capability = StorageHealthSnapshot.Capabilities[index];
                         var value = smart[index];
                         AddRow(groups, group, new(labels[index], value is { } measured ? Format(measured) : "N/A", capability.Unit,
-                            "—", "—", "—", capability.Api, value.HasValue ? "Ảnh chụp lúc mở phiên" : "Ổ không trả giá trị hợp lệ", measuredAt));
+                            "—", "—", "—", capability.Api, value.HasValue ? "Ảnh chụp lúc mở phiên" : "Ổ không trả giá trị hợp lệ", measuredAt) { MetricId = capability.MetricId });
                     }
                 }
             }
@@ -567,10 +568,10 @@ public sealed partial class MainViewModel
         var plot = unit.Length != 0 && measurement?.Quality is MeasurementQuality.Measured or MeasurementQuality.Synthetic
             ? measurement.Value / scale : null;
         if (measurement is null || device is null || !stats.TryGetValue((measurement.MetricId, device, measurement.Source), out var values) || values.IsMixed)
-        { return new(name, current, unit, "—", "—", "—", measurement?.Source ?? source, status, measurement?.TimestampUtc) { PlotValue = plot }; }
+        { return new(name, current, unit, "—", "—", "—", measurement?.Source ?? source, status, measurement?.TimestampUtc) { PlotValue = plot, MetricId = measurement?.MetricId }; }
         var digits = measurement.MetricId == "gpu.nvidia.voltage.core" ? "0.000" : "0.##";
         return new(name, current, unit, Format(values.Minimum / scale, digits), Format(values.Maximum / scale, digits),
-            Format(values.Average / scale, digits), measurement.Source, status, measurement.TimestampUtc) { PlotValue = plot };
+            Format(values.Average / scale, digits), measurement.Source, status, measurement.TimestampUtc) { PlotValue = plot, MetricId = measurement?.MetricId };
     }
 
     private static string Format(double value, string digits = "0.##") => value.ToString(digits, CultureInfo.CurrentCulture);

@@ -36,7 +36,7 @@ internal sealed class MonitorSeries
 internal readonly record struct MonitorKey(string Device, string Name, string Unit, string Source, int Instance);
 
 internal sealed record MonitorSection(string Name, string Title, string Icon, SolidColorBrush Accent,
-    string Summary, bool Expanded);
+    string Summary, bool Expanded, bool Nested = false);
 
 internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) : INotifyPropertyChanged
 {
@@ -44,6 +44,49 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
     internal MonitorSeries Series { get; } = new();
     public SensorDisplayRow Reading { get; private set; } = reading;
     internal bool Placeholder { get; } = reading.Current == "N/A" && reading.Timestamp is null;
+
+    // A preference within one device only. Keep junction, core and memory temperature distinct.
+    internal (int Slot, int Preference)? CompactPriority { get; } = Priority(key, reading);
+
+    private static (int, int)? Priority(MonitorKey key, SensorDisplayRow row)
+    {
+        if (key.Device == "CPU" && row.Unit == "°C")
+        {
+            var rank = PortableSensorProtocol.PackageRank("Temperature", row.Name);
+            if (rank != int.MaxValue) { return (0, rank + 1); }
+            if (row.Name == "Nhiệt CPU package") { return (0, 0); }
+        }
+        if (key.Device.Contains("/gpu-", StringComparison.Ordinal))
+        {
+            return (row.Name, row.Unit) switch
+            {
+                ("GPU Core", "°C") => (0, 0),
+                ("GPU Core", "%") => (1, 0),
+                ("GPU Memory Used", "MiB") => (2, 0),
+                ("D3D Dedicated Memory Used", "MiB") => (2, 1),
+                ("GPU Memory Junction" or "GPU Memory" or "GPU Memory Junction Temperature", "°C") => (3, 0),
+                _ => null,
+            };
+        }
+        return row.MetricId switch
+        {
+            "cpu.external.package.temperature" => (0, 8),
+            "cpu.utilization" => (1, 0),
+            "memory.physical.used" => (0, 0),
+            "memory.physical.used.percent" => (1, 0),
+            "gpu.nvidia.temperature" or "gpu.intel.temperature" => (0, 0),
+            "gpu.nvidia.nvapi.core.temperature" => (0, 1),
+            "gpu.nvidia.utilization" => (1, 0),
+            "gpu.windows.engine.peak" => (1, 1),
+            "gpu.nvidia.memory.used" => (2, 0),
+            "gpu.nvidia.memory.junction.temperature" => (3, 0),
+            "gpu.nvidia.memory.temperature" => (3, 1),
+            "storage.nvme.temperature" => (0, 0),
+            "storage.volume.available" => (1, 0),
+            "battery.remaining" => (0, 0),
+            _ => null,
+        };
+    }
     public string Device => Key.Device;
     public string Name { get; } = UiText.Translate(key.Name);
     internal string Search { get; } = Fold($"{key.Device} {key.Name} {UiText.Translate(key.Name)} {reading.Category} {key.Unit} {key.Source}");

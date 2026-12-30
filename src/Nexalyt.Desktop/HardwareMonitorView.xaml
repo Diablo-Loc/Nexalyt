@@ -70,8 +70,21 @@
       </Style.Triggers>
     </Style>
     <DataTemplate DataType="{x:Type local:MonitorSection}">
-      <Button Style="{StaticResource Plain}" Click="ToggleSection" Height="43" Padding="14,0,12,0" Background="#142237"
-              ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+      <Button Click="ToggleSection" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+        <Button.Style>
+          <Style TargetType="Button" BasedOn="{StaticResource Plain}">
+            <Setter Property="Height" Value="43"/>
+            <Setter Property="Padding" Value="14,0,12,0"/>
+            <Setter Property="Background" Value="#142237"/>
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding Nested}" Value="True">
+                <Setter Property="Padding" Value="38,0,12,0"/>
+                <Setter Property="Height" Value="37"/>
+                <Setter Property="Background" Value="#101F32"/>
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Button.Style>
         <DockPanel>
           <Path Style="{StaticResource SensorIcon}" Width="18" Height="18"/>
           <Path DockPanel.Dock="Right" Stroke="#B7CBE5" StrokeThickness="1.6" Width="12" VerticalAlignment="Center">
@@ -200,7 +213,7 @@
           <Button x:Name="Clear" DockPanel.Dock="Right" Width="30" Style="{StaticResource Plain}" Click="ClearSearch"
                   Visibility="Collapsed" HorizontalContentAlignment="Center" ToolTip="Xóa tìm kiếm" Content="×" FontSize="19"/>
           <Grid>
-            <TextBlock x:Name="Hint" Text="Tìm cảm biến…" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+            <TextBlock x:Name="Hint" Text="Tìm mọi cảm biến…" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                        Margin="4,0" Foreground="#A7BCD5" IsHitTestVisible="False"/>
             <TextBox x:Name="Search" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" MaxLength="96"
                      Padding="2,0" TextChanged="SearchChanged" AutomationProperties.Name="Tìm cảm biến" ToolTip="Ctrl+F"/>
@@ -208,13 +221,14 @@
         </DockPanel>
       </Border>
       <Border Grid.Column="1" x:Name="Filters" Margin="10,0,0,0" CornerRadius="8" BorderThickness="1" BorderBrush="#2C405C"
-              Background="#0E1B2D" Width="277" Height="38" Padding="3">
-        <UniformGrid Rows="1" Columns="3">
-          <RadioButton x:Name="All" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Tất cả" IsChecked="True" Checked="FilterChanged"/>
+              Background="#0E1B2D" Width="350" Height="38" Padding="3">
+        <UniformGrid Rows="1" Columns="4">
+          <RadioButton x:Name="Compact" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Gọn" IsChecked="True" Checked="FilterChanged"/>
+          <RadioButton x:Name="All" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Tất cả" Checked="FilterChanged"/>
           <RadioButton x:Name="Heat" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Nhiệt độ" Checked="FilterChanged"/>
           <RadioButton x:Name="Pins" GroupName="MonitorFilters" Style="{StaticResource Filter}" Checked="FilterChanged" AutomationProperties.Name="Đã ghim">
             <StackPanel Orientation="Horizontal">
-              <Path Width="13" Height="13" Stretch="Uniform" Margin="0,0,5,0" StrokeThickness="1.3" StrokeLineJoin="Round"
+              <Path x:Name="PinIcon" Width="13" Height="13" Stretch="Uniform" Margin="0,0,5,0" StrokeThickness="1.3" StrokeLineJoin="Round"
                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}" Data="M9,1 L11.5,6 L17,7 L13,11 L14,17 L9,14 L4,17 L5,11 L1,7 L6.5,6 Z"/>
               <TextBlock Text="Đã ghim"/>
             </StackPanel>
