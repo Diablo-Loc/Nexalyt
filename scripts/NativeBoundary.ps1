@@ -21,8 +21,8 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/HardwareGpu.cs' = 'D7AAB3F03AE163901F102C1A89E5642E486127A840972D5273FE7C1EFAAE8923'
         'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'B8225CC11DF1A8D789D977024C4D3DF6C418C6153D5F4C25C4AC5E9611A26D23'
         'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0C6456E869B6050860EFB9D5DA66B95466EBC2E79CA4CD87FAA598CBA53B7D46'
-        # rc.17 only adds idempotent success-exit journal close. No helper, native or workload changes.
-        'src/Nexalyt.Desktop/App.xaml.cs' = '67DFDCAB0918D8F0E63DB693C9FDACA2794A9B42C3CE62FDF59827F7EFF791C4'
+        # rc.25 only exposes the manual, pinned Acer reader to a matching installed preview.
+        'src/Nexalyt.Desktop/App.xaml.cs' = '4B7931850C74E853F3D4359B103B199373434FF4A2A70E2316B9CA81A162F520'
     }
     if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))

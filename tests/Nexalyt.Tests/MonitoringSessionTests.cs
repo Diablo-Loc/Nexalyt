@@ -231,6 +231,29 @@ public sealed class MonitoringSessionTests
     }
 
     [TestMethod]
+    public async Task ManualLiveOnlyDefersTheFirstOrdinaryGuardedSession()
+    {
+        await using var model = new MainViewModel(new SuppliedProvider(), enableMonitoring: true,
+            extendedSessions: true, privatePreview: true, continuousMonitoring: true);
+        Assert.IsFalse(model.DeferInitialLive(new ProductPreferences().StartLiveAutomatically));
+        Assert.IsFalse(model.CanResumePreview);
+        Assert.IsTrue(model.DeferInitialLive(false));
+        Assert.IsTrue(model.CanResumePreview);
+        Assert.AreEqual(0, model.MonitoringSamples);
+        await model.PrepareMonitoringGuardAsync(default);
+        Assert.IsFalse(model.CanResumePreview);
+        Assert.IsFalse(model.DeferInitialLive(false));
+        model.CompleteMonitoringGuard();
+        Assert.IsFalse(model.CanResumePreview);
+        Assert.IsFalse(MainWindow.CanSampleProcesses(false, 5, true, null));
+        Assert.IsFalse(MainWindow.CanSampleProcesses(false, 7, true, "Starting"));
+        Assert.IsTrue(MainWindow.CanSampleProcesses(false, 12, true, "Starting"));
+        Assert.IsTrue(MainWindow.CanSampleProcesses(false, 6, true, "Ready"));
+        Assert.IsTrue(MainWindow.CanSampleProcesses(false, 5, false, null));
+        Assert.IsTrue(MainWindow.CanSampleProcesses(true, 5, true, "Starting"));
+    }
+
+    [TestMethod]
     public async Task OrdinaryLiveCanPassTenMinutesAndRetainsOnlyRecentHistory()
     {
         var clock = new FastDelayClock { FixedTimestamp = 0 };

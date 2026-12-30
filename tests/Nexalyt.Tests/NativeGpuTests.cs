@@ -126,6 +126,31 @@ public sealed class NativeGpuTests
 
     private static readonly string[] TwoGpuNumbers = ["1", "2"];
     [TestMethod]
+    public async Task BoardSnapshotNeverReplacesSystemAndRetiresAfterPauseOrExpiry()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        await model.LoadAsync(default);
+        model.SetSensorPageVisible(true);
+        var system = new PortableSensorValue("/mainboard/owned", "Fixture", "Temperature", "System", "board-temp", 39);
+        model.PresentPortableSensors(new(0, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 1048576, true, "Ready", [system]));
+        var sample = new AcerSensorSnapshot.Snapshot(DateTimeOffset.UtcNow, 43, 1500, 0, 57, "Measured");
+        model.SetAcerSnapshot(sample);
+        SensorDisplayRow[] Rows() => model.SensorGroups.SelectMany(g => g.Rows).ToArray();
+        Assert.IsTrue(Rows().Any(r => r.Name == "System" && r.Current == "39"));
+        Assert.IsTrue(Rows().Any(r => r.Name.Contains("HM770", StringComparison.Ordinal) && r.Current == "57" && r.PlotValue is null));
+        Assert.IsTrue(Rows().Any(r => r.Source == "Acer WMI" && r.Current == "43"));
+        model.ExpireAcerSnapshot(false);
+        Assert.IsFalse(Rows().Any(r => r.Source is "Acer WMI" or "Intel HM770 DTS · PawnIO"));
+        model.SetAcerSnapshot(sample with { Captured = sample.Captured.AddMinutes(-6) });
+        model.ExpireAcerSnapshot(true);
+        Assert.IsFalse(Rows().Any(r => r.Source is "Acer WMI" or "Intel HM770 DTS · PawnIO"));
+        model.SetAcerSnapshot(sample with { PchStatus = "Invalid", PchTemperature = null });
+        Assert.IsNotNull(model.AcerNotice);
+        Assert.IsFalse(Rows().Any(r => r.Source == "Intel HM770 DTS · PawnIO"));
+        Assert.IsTrue(Rows().Any(r => r.Name == "System" && r.Current == "39"));
+    }
+
+    [TestMethod]
     public async Task GenericHardwareDoesNotAdvertiseLegacyAcerChannelsOrDuplicateMissingBoardReadings()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource());

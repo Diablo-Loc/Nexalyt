@@ -265,6 +265,23 @@ public sealed class HardwareMonitorTests
     }
 
     [STATestMethod]
+    public void CompactIncludesNamedThermalsOutsideBoardAndMarksManualSnapshots()
+    {
+        var view = CreateView(compact: true);
+        var device = new SensorDisplayGroup("Cảm biến · Fixture");
+        var snapshot = Sample("PCH · Intel HM770", "°C", 0) with { Source = "Intel HM770 DTS · PawnIO", PlotValue = null };
+        device.ReplaceRows([snapshot, Sample("System", "°C", 0), Sample("VRM MOS", "°C", 0),
+            Sample("Chipset", "°C", 0), Sample("System limit", "°C", 0), Sample("System Fan", "RPM", 0)]);
+        view.Present([device]);
+        var rows = view.Readings.Items.OfType<MonitorReading>().ToList();
+        Assert.AreEqual(4, rows.Count);
+        var pch = rows.Single(r => r.Name.Contains("HM770", StringComparison.Ordinal));
+        StringAssert.Contains(pch.Name, snapshot.Timestamp!.Value.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture));
+        Assert.AreEqual(0, pch.Series.Count);
+        Assert.AreEqual(Visibility.Collapsed, view.ReadAcer.Visibility);
+    }
+
+    [STATestMethod]
     public void CompactKeepsBoardAndFirmwareChannelsSeparateWithoutReadingIcons()
     {
         var view = CreateView(compact: true);

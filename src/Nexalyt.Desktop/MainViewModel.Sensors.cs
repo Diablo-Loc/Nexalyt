@@ -99,13 +99,33 @@ public sealed partial class MainViewModel
 
     private AcerSensorSnapshot.Snapshot? _acerSensors;
 
-    private string? _acerSnapshotStatus;
+    internal string? AcerNotice { get; private set; }
+
+    internal void ExpireAcerSnapshot(bool live)
+    {
+        if (_acerSensors is { } snapshot)
+        {
+            var age = _time.GetUtcNow() - snapshot.Captured;
+            if (live && age >= TimeSpan.Zero && age < TimeSpan.FromMinutes(5) &&
+                _time.GetElapsedTime(_gamingAcerReceived) < TimeSpan.FromMinutes(5)) { return; }
+        }
+        else if (live || AcerNotice is null) { return; }
+        SetAcerSnapshot(null);
+    }
 
     internal void SetAcerSnapshot(AcerSensorSnapshot.Snapshot? snapshot, string? status = null)
     {
         _gamingAcerReceived = _time.GetTimestamp();
         _acerSensors = snapshot;
-        _acerSnapshotStatus = status;
+        AcerNotice = snapshot?.PchStatus switch
+        {
+            null => status,
+            "Measured" => null,
+            "Missing" => "Thiếu bộ đọc PCH.",
+            "Unverified" => "Chưa xác minh được phần cứng hoặc các tệp đọc PCH.",
+            "Unavailable" => "PawnIO hoặc cảm biến PCH chưa trả được dữ liệu.",
+            _ => "PCH không trả đủ mẫu hợp lệ.",
+        };
         _presentedSensorState = null;
         RefreshSensorPage();
     }
@@ -184,26 +204,10 @@ public sealed partial class MainViewModel
                 new(name, value is { } number ? Format(number) : "N/A", unit, "—", "—", "—", "Acer WMI",
                     value.HasValue ? $"Đo tại {acer.Captured.ToLocalTime():HH:mm:ss}" : "Firmware không công bố kênh", acer.Captured);
         }
-        else if (_acerSnapshotStatus is not null)
+        if (_acerSensors is { PchStatus: "Measured", PchTemperature: { } pch } chipset)
         {
-            AddRow(groups, board, new("Tốc độ quạt", "N/A", "RPM", "—", "—", "—",
-                "Acer WMI", _acerSnapshotStatus ?? "Chưa có số đo quạt Acer.", null));
-        }
-        var pchStatus = _acerSensors?.PchStatus switch
-        {
-            "Measured" => $"Đo tại {_acerSensors.Captured.ToLocalTime():HH:mm:ss}",
-            "Missing" => "Chưa có bộ đọc PCH đã xác minh trong gói.",
-            "Unverified" => "Chưa xác minh được phần cứng hoặc các tệp đọc PCH.",
-            "Unavailable" => "PawnIO hoặc cảm biến PCH chưa trả được dữ liệu.",
-            "Invalid" => "PCH không trả đủ mẫu hợp lệ.",
-            _ => _acerSnapshotStatus ?? "Nguồn HM770 tự đọc khi Advanced Live khởi động trên máy hỗ trợ.",
-        };
-        // These channels belong only to an explicitly enabled, qualified legacy
-        // source. Do not advertise Acer/HM770 placeholders on arbitrary hardware.
-        if (_acerSensors is not null || _acerSnapshotStatus is not null)
-        {
-            AddRow(groups, board, new("PCH · Nhiệt độ chipset", _acerSensors?.PchTemperature is { } pch ? Format(pch) : "N/A",
-                "°C", "—", "—", "—", "Intel HM770 DTS · PawnIO", pchStatus, _acerSensors?.Captured));
+            AddRow(groups, board, new("PCH · Intel HM770", Format(pch), "°C", "—", "—", "—",
+                "Intel HM770 DTS · PawnIO", $"Đo tại {chipset.Captured.ToLocalTime():HH:mm:ss}", chipset.Captured));
         }
         if (!CounterRows.Any(row => row.Observation.Kind == PerformanceCounterKind.AcpiThermalZoneTemperature))
         {

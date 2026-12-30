@@ -604,7 +604,17 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         _previewReadAttempts < MonitoringSampleLimit && PreviewRemaining > TimeSpan.Zero);
     private TimeSpan PreviewRemaining => _previewBudgetStarted is { } started
         ? MonitoringTimeLimit - _time.GetElapsedTime(started) : MonitoringTimeLimit;
-    public bool CanResumePreview => IsPrivatePreview && CanStartMonitoring && CanRenewSession;
+    private bool _manualFirstStart;
+    public bool CanResumePreview => IsPrivatePreview && CanStartMonitoring &&
+        (CanRenewSession || _manualFirstStart && !_monitoringUsed && !_monitoringGuardActive);
+
+    internal bool DeferInitialLive(bool autoStart)
+    {
+        if (autoStart || !ContinuousMonitoring || !IsPrivatePreview || !CanStartMonitoring || _monitoringUsed) { return false; }
+        _manualFirstStart = true;
+        PropertyChanged?.Invoke(this, new(nameof(CanResumePreview)));
+        return true;
+    }
 
     internal void MarkOperatorPause()
     {
@@ -1060,6 +1070,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         var renew = CanRenewSession;
         ClearGuardFailure();
         _monitoringGuardReady = false;
+        _manualFirstStart = false;
         _monitoringPreparation = true;
         _monitoringGuardActive = true;
         NotifyMonitoring();

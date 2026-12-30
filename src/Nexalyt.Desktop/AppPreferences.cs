@@ -15,6 +15,7 @@ internal sealed record ProductPreferences
     public bool MinimizeOnClose { get; init; }
     public bool ConfirmUnsaved { get; init; } = true;
     public bool RememberWindow { get; init; } = true;
+    public bool StartLiveAutomatically { get; init; } = true;
     public bool CheckUpdatesAutomatically { get; init; } = true;
     public DateTimeOffset? LastUpdateAttemptUtc { get; init; }
     public double Width { get; init; } = 1400;

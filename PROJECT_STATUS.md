@@ -1,5 +1,23 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · private rc.25
+
+The owner approved the two previously qualified Acer files for local use only.
+The normal RC launch offers a manual reading on matching Compass_RTX hardware
+with both companions installed. The original snapshot boundary still validates
+the host, model, firmware, driver, PCI device and samples. It never runs on launch.
+Readings are timestamped, expire within five minutes and clear on Live stop.
+Firmware System, PCH, Acer external channel 2 and ACPI are distinct.
+The two private files are outside the installer and are not licensed for release
+by this change. No new driver, import or firmware command. The App.xaml.cs pin
+change covers only the RC availability guard.
+
+The optional first process scan waits during sensor discovery, up to sample
+12, except during game capture. Automatic Live remains the default and can
+be disabled for the next launch in General. Focused Release checks passed
+336/336 plus 27 packaging regressions. Real readings and the USB DAC playback
+symptom require separate observation. No audio recording or Windows change.
+
 ## Hardware Monitor · private rc.24
 
 Device headers retain their icons. Nested headers and sensor values omit

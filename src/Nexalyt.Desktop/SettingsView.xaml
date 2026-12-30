@@ -9,6 +9,7 @@
     <CheckBox x:Name="MinimizeClose" Content="Thu nhỏ xuống thanh tác vụ khi bấm Đóng" Margin="0,0,0,10"/>
     <CheckBox x:Name="ConfirmClose" Content="Hỏi trước khi đóng nếu có dữ liệu chưa lưu hoặc tác vụ đang chạy" Margin="0,0,0,10"/>
     <CheckBox x:Name="RememberWindow" Content="Ghi nhớ kích thước cửa sổ" Margin="0,0,0,10"/>
+    <CheckBox x:Name="AutoLive" Content="Tự bật Live khi mở Nexalyt" Margin="0,0,0,10"/>
     <CheckBox x:Name="AutomaticUpdates" Content="Tự tải, cài đặt và mở lại Nexalyt"/>
     <TextBlock Text="Khi khởi động, chỉ cài bản ổn định đã xác thực. Windows có thể hỏi quyền quản trị. Giữ nguyên dữ liệu." Foreground="{DynamicResource Nexalyt.MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="24,5,0,0"/>
    </StackPanel></GroupBox></StackPanel>

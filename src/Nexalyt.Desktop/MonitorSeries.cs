@@ -75,6 +75,14 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
             return key.Source.EndsWith("/temperature/0", StringComparison.Ordinal);
         }
         return IsBoard(key.Device) || metric == "thermal.acpi.zone.temperature" ||
+            key.Device.Contains(" · /ec/", StringComparison.Ordinal) ||
+            key.Device.Contains(" · /embeddedcontroller/", StringComparison.Ordinal) ||
+            key.Name.Contains("PCH", StringComparison.OrdinalIgnoreCase) ||
+            key.Name.StartsWith("Chipset", StringComparison.OrdinalIgnoreCase) ||
+            key.Name.Equals("System", StringComparison.OrdinalIgnoreCase) ||
+            key.Name.StartsWith("System ", StringComparison.OrdinalIgnoreCase) ||
+            key.Name.StartsWith("VRM", StringComparison.OrdinalIgnoreCase) ||
+            key.Name.StartsWith("VR MOS", StringComparison.OrdinalIgnoreCase) ||
             key.Device is "RAM" or "Pin và nguồn" ||
             key.Device.Contains(" · /gpu-", StringComparison.Ordinal) ||
             key.Device == "CPU" && (key.Name.StartsWith("CCD", StringComparison.OrdinalIgnoreCase) ||
@@ -153,7 +161,10 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
         };
     }
     public string Device => Key.Device;
-    public string Name { get; } = UiText.Translate(key.Name);
+    private readonly string _label = UiText.Translate(key.Name);
+    private bool IsSnapshot => Key.Source is "Intel HM770 DTS · PawnIO" or "Acer WMI";
+    public string Name => IsSnapshot && Reading.Timestamp is { } stamp && Reading.Current != "N/A"
+        ? $"{_label} · {UiText.Translate("Mẫu lúc")} {stamp.ToLocalTime():HH:mm:ss}" : _label;
     internal string Search { get; } = Fold($"{key.Device} {key.Name} {UiText.Translate(key.Name)} {reading.Category} {key.Unit} {key.Source}");
     public bool Pinned { get; private set; }
     public DateTimeOffset End { get; private set; }
@@ -199,6 +210,7 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
         if (changed)
         {
             Notify(nameof(Reading));
+            if (IsSnapshot) { Notify(nameof(Name)); Notify(nameof(PinAction)); }
             Notify(nameof(Caption));
         }
         Notify(nameof(End));

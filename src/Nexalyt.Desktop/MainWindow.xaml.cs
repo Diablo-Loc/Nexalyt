@@ -278,7 +278,8 @@ public partial class MainWindow : Window
         if (_viewModel.IsPrivatePreview)
         {
             // This task owns the whole Live lifetime; start it without delaying the readonly follow-up.
-            var monitoring = _developmentLab ? StartPrivatePreviewAsync() : Task.CompletedTask;
+            var manual = EnablePortableSensors && _viewModel.DeferInitialLive(AppPreferences.Current.StartLiveAutomatically);
+            var monitoring = _developmentLab && !manual ? StartPrivatePreviewAsync() : Task.CompletedTask;
             if (!_closing) { await _maintenance.CheckFollowupAsync(); }
             await monitoring;
             return; // A missing/untrusted Preview must not refresh as if it were Live.
@@ -430,9 +431,17 @@ public partial class MainWindow : Window
     {
         if (HardwareTab.IsSelected && HardwareTab.Content is null)
         {
-            HardwareTab.Content = new HardwareMonitorView();
+            var monitor = new HardwareMonitorView();
+            HardwareTab.Content = monitor;
+            if (EnableAcerSnapshot && System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "PchTrial.dll"))
+                && System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "IntelPCHThermal.bin")))
+            {
+                monitor.ReadAcer.Visibility = Visibility.Visible;
+                monitor.ReadAcer.Click += OnReadAcer;
+            }
         }
         _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
+        TickAcerSnapshot();
     }
 
     internal void OpenHardwareMonitor() => HardwareTab.IsSelected = true;
@@ -1003,28 +1012,47 @@ public partial class MainWindow : Window
         {
             await _viewModel.UpdateProcessResourcesAsync(
                 ((LiveTab.IsSelected && !_viewModel.IsMinimized) || _gamingLabPage?.IsCapturing == true) &&
-                    _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5),
+                    _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5) &&
+                    CanSampleProcesses(_gamingLabPage?.IsCapturing == true, _viewModel.MonitoringSamples,
+                        _portableSensorTask is { IsCompleted: false }, _portableSensorResource?.Status),
                 _windowLifetime.Token, _gamingLabPage?.CaptureTarget);
         }
     }
 
+    // Avoid scheduling the first background-process scan during hardware discovery.
+    // Never hold a game capture or block indefinitely on a missing sensor frame.
+    internal static bool CanSampleProcesses(bool gaming, int samples, bool sensorsRunning, string? status) =>
+        gaming || !sensorsRunning || samples >= 12 || status is not (null or "Starting");
+
+    private bool CanReadAcer => EnableAcerSnapshot && !_closing && HardwareTab.IsSelected && !WaitingForMaintenanceClose &&
+        !HasActiveBenchmark && !_maintenance.IsWorking && _viewModel.LiveIndicator == "Live" &&
+        (_acerTask is null || _acerTask.IsCompletedSuccessfully && _acerTask.Result) &&
+        (_portableSensorTask is not { IsCompleted: false } || _portableSensorResource is { Status: not "Starting" });
+
     private void TickAcerSnapshot()
     {
         if (!EnableAcerSnapshot || _closing) { return; }
-        if (_viewModel.LiveIndicator != "Live")
-        {
-            _acerStop?.Cancel();
-            return;
-        }
-        // Each existing helper publishes only after its UAC prompt has completed.
-        if (_acerTask is not null || !ReadyForOptionalWork(15) ||
-            EnableIntelCpu && (_intelCpuTask is null || _intelCpuTask is { IsCompleted: false } && _intelCpuResource is null) ||
-            EnableDimm && (_dimmTask is null || _dimmTask is { IsCompleted: false } && _dimmResource is null))
-        { return; }
+        if (_viewModel.LiveIndicator != "Live") { _acerStop?.Cancel(); }
+        _viewModel.ExpireAcerSnapshot(_viewModel.LiveIndicator == "Live");
+        if (!HardwareTab.IsSelected || HardwareTab.Content is not HardwareMonitorView monitor ||
+            monitor.ReadAcer.Visibility != Visibility.Visible) { return; }
+        monitor.ReadAcer.IsEnabled = CanReadAcer;
+        monitor.ReadAcer.Content = UiText.Translate(_acerTask is { IsCompleted: false } ? "Đang đọc Acer…" : "Đọc PCH · Acer");
+        var notice = _viewModel.AcerNotice;
+        monitor.AcerNotice.Text = notice ?? string.Empty;
+        monitor.AcerNotice.Visibility = notice is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
+    private async void OnReadAcer(object sender, RoutedEventArgs e)
+    {
+        if (!CanReadAcer || HardwareTab.Content is not HardwareMonitorView page || sender != page.ReadAcer) { return; }
+        _acerStop?.Dispose();
         _acerStop = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
         _viewModel.SetAcerSnapshot(null, "Đang đọc cảm biến Acer và PCH.");
         _acerTask = ReadAcerSnapshotAsync(_acerStop.Token);
+        TickAcerSnapshot();
+        await _acerTask;
+        TickAcerSnapshot();
     }
 
     private async Task<bool> ReadAcerSnapshotAsync(CancellationToken token)
@@ -1044,8 +1072,7 @@ public partial class MainWindow : Window
             if (!_closing && !token.IsCancellationRequested)
             { _viewModel.SetAcerSnapshot(null, "Đã từ chối quyền đọc cảm biến Acer."); }
         }
-        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
-            Win32Exception or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception error) when (SensorReadFailure(error) || error is ArgumentException)
         {
             if (!_closing && !token.IsCancellationRequested)
             {
@@ -1059,11 +1086,11 @@ public partial class MainWindow : Window
 
     private async Task<bool> StopAcerSnapshotAsync()
     {
-        _acerStop?.Cancel();
+        var stop = _acerStop;
+        stop?.Cancel();
         if (_acerTask is not { } task) { return true; }
         var exited = await task;
-        _acerStop?.Dispose();
-        _acerStop = null;
+        if (ReferenceEquals(stop, _acerStop)) { stop?.Dispose(); _acerStop = null; }
         return exited;
     }
 

@@ -3221,3 +3221,8 @@ Owner-approved wizard/list changes preserve Live/collector APIs, lifecycle and r
 ## Uninstaller presentation cleanup · 08/12/2026
 
 Friendly current-user Store names and bounded manifest PNG decoration do not change Live/sensor sources, collector APIs or resource guards. Package identity/flags and cleanup guards remain separate. Full safe 1628 pass plus final related 37 pass; read-only Store display/icon evidence in artifacts/uninstaller-display-20261208. No Windows change or real app removal; not hardware/endurance qualification.
+## Review scope for optional Acer board temperatures and launch audio
+
+The previous portable transition (71098e2) disabled the one-shot reader. Local qualification files in PCH-HM770-ReadOnly-20261122-01 match the two SHA-256 pins in AcerSensorSnapshot.cs. Proposed local-only test uses those exact two files in the installed, administrator-protected pch directory beside ui. No public redistribution, driver install, new native binding or widening of device identity. Explicit Hardware Monitor request only, standard parent, same-user UAC, existing fixed shell, Acer PHN16-71 WMI and existing running verified PawnIO + 8086:7A0C + subsystem + location + route + three valid samples. Keep timestamped readings distinct from continuous System, PCH and ACPI data. No automatic retry.
+
+Owner approved local installation of the pinned pair and manual read. For USB DAC playback, separate optional process enumeration from sensor discovery and support manual Live startup. No audio capture, new trace source or Windows changes. No attribution without matching observations.
