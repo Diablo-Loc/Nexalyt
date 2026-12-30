@@ -15,10 +15,10 @@
     <NuGetAuditLevel>low</NuGetAuditLevel>
     <PlatformTarget>x64</PlatformTarget>
     <IsPackable>false</IsPackable>
-    <Version>1.0.7-rc.18</Version>
+    <Version>1.0.7-rc.19</Version>
     <!-- File build revision stays monotonic so Setup can upgrade every RC safely. -->
-    <FileVersion>1.0.7.88</FileVersion>
-    <InformationalVersion>1.0.7-rc.18</InformationalVersion>
+    <FileVersion>1.0.7.89</FileVersion>
+    <InformationalVersion>1.0.7-rc.19</InformationalVersion>
     <Product>Nexalyt (System Performance Suite)</Product>
   </PropertyGroup>
 </Project>
