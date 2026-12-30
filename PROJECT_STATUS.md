@@ -1,5 +1,14 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · private rc.24
+
+Device headers retain their icons. Nested headers and sensor values omit
+decorative icons. Compact places board readings after CPU and keeps distinct
+firmware zones, LPC, board, battery, CCD and GPU temperature channels. Real
+earlier Windows samples include ACPI _TZ.TZ01, which has no proven mapping
+to System or PCH. No change to acquisition, permissions or the disabled Acer
+snapshot. Release tests passed 333/333 plus 27 packaging checks.
+
 ## Hardware Monitor · rc.22 review and private rc.23
 
 rc.22 installed and verified (532 entries plus manifest). Operator confirmed

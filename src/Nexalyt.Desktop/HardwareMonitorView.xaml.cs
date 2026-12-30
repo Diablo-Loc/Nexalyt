@@ -36,7 +36,6 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     public double StatsWidth { get; private set; } = 300;
     public double TrendWidth { get; private set; } = 150;
     public double CurrentWidth { get; private set; } = 120;
-    public Visibility Icons { get; private set; } = Visibility.Visible;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     internal ScrollViewer TableScroll
@@ -66,13 +65,11 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         var stats = w >= 680 ? Math.Clamp(Math.Round(w * .31), 246, 420) : 0;
         var trend = w >= 870 || w is >= 520 and < 680 ? Math.Clamp(Math.Round(w * .15), 106, 220) : 0;
         var current = w < 420 ? 93 : w < 870 ? 113 : 135;
-        var icons = w < 430 ? Visibility.Collapsed : Visibility.Visible;
-        if (StatsWidth != stats || TrendWidth != trend || Icons != icons || CurrentWidth != current)
+        if (StatsWidth != stats || TrendWidth != trend || CurrentWidth != current)
         {
             StatsWidth = stats;
             TrendWidth = trend;
             CurrentWidth = current;
-            Icons = icons;
             PropertyChanged?.Invoke(this, new(string.Empty));
         }
         return base.MeasureOverride(constraint);
@@ -166,10 +163,11 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     private static int Rank(string device) => device switch
     {
         "CPU" => 0,
-        "RAM" => 3,
+        "RAM" => 4,
         _ when IsCpuBranch(device) => 1,
-        _ when IsGpu(device) => 2,
-        _ => 4,
+        _ when MonitorReading.IsBoard(device) => 2,
+        _ when IsGpu(device) => 3,
+        _ => 5,
     };
 
     private static bool IsGpu(string name) =>
@@ -184,7 +182,7 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         "RAM" => ("MemoryStick", MonitorReading.Mint),
         "Pin và nguồn" => ("Energy", MonitorReading.Mint),
         _ when device.StartsWith("CPU", StringComparison.Ordinal) => ("Hardware", MonitorReading.Cyan),
-        _ when device.StartsWith("Bo mạch", StringComparison.Ordinal) => ("Bus", MonitorReading.Amber),
+        _ when MonitorReading.IsBoard(device) => ("Bus", MonitorReading.Amber),
         _ when IsGpu(device) => ("GraphicsCard", MonitorReading.Violet),
         _ when device.StartsWith("Ổ ", StringComparison.Ordinal) || device.Contains("Đĩa ", StringComparison.Ordinal)
             || device.Contains("NVMe", StringComparison.Ordinal) => ("Storage", MonitorReading.Blue),

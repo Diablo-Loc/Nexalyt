@@ -16,6 +16,11 @@ row for that device. CPU includes its core and logical thread branches.
 Hide the arrow when there is nothing more to show. Selecting Compact again
 resets the expanded devices. Search and the full table retain their own state.
 
+Keep thermal channels separate by source. Board and LPC temperatures are
+eligible independently of vendor wording. Retain ACPI zone names and exclude
+programmed DIMM thresholds from primary temperatures. Device icons belong on
+top-level headers, and the star is the only action on individual readings.
+
 ## Hardware Monitor table · UI only
 
 Create the view on first selection. Refresh from the existing visible-page projection.

@@ -51,13 +51,35 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
     // A preference within one device only. Keep junction, core and memory temperature distinct.
     internal (int Slot, int Preference)? CompactPriority { get; } = Priority(key, reading);
 
-    // Module temperatures and fans can occur more than once in the same group.
+    internal static bool IsBoard(string device) => device.StartsWith("Bo mạch", StringComparison.Ordinal) ||
+        device.Contains(" · /lpc/", StringComparison.Ordinal);
+
+    // Different zones on one board are not interchangeable. Keep their source names,
+    // including anonymous ACPI zones, rather than synthesizing a single system value.
     internal bool ShowEach { get; } =
-        key.Device == "RAM" && key.Unit == "°C" ||
-        key.Device.StartsWith("Bo mạch", StringComparison.Ordinal) && key.Unit == "RPM" ||
+        key.Unit == "°C" && ShowTemperature(key, reading.MetricId) ||
+        IsBoard(key.Device) && key.Unit == "RPM" ||
         key.Device == "CPU" && key.Name.Contains(" CPU ", StringComparison.Ordinal) &&
             key.Name.Contains(" · ", StringComparison.Ordinal) && (key.Unit is "°C" or "W") &&
             PortableSensorProtocol.PackageRank(key.Unit == "°C" ? "Temperature" : "Power", key.Name[(key.Name.IndexOf(" · ", StringComparison.Ordinal) + 3)..]) != int.MaxValue;
+
+    private static bool ShowTemperature(MonitorKey key, string? metric)
+    {
+        if (key.Name.Contains("limit", StringComparison.OrdinalIgnoreCase) ||
+            key.Name.Contains("threshold", StringComparison.OrdinalIgnoreCase) ||
+            key.Name.Contains("distance", StringComparison.OrdinalIgnoreCase) ||
+            key.Name.Contains("TjMax", StringComparison.OrdinalIgnoreCase)) { return false; }
+        if (key.Device == "RAM" && key.Source.Contains("/memory/dimm/", StringComparison.Ordinal))
+        {
+            // SPD also exposes programmed warning and critical thresholds.
+            return key.Source.EndsWith("/temperature/0", StringComparison.Ordinal);
+        }
+        return IsBoard(key.Device) || metric == "thermal.acpi.zone.temperature" ||
+            key.Device is "RAM" or "Pin và nguồn" ||
+            key.Device.Contains(" · /gpu-", StringComparison.Ordinal) ||
+            key.Device == "CPU" && (key.Name.StartsWith("CCD", StringComparison.OrdinalIgnoreCase) ||
+                key.Name.StartsWith("CPU CCD", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static (int, int)? Priority(MonitorKey key, SensorDisplayRow row)
     {
@@ -77,13 +99,6 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
                 if (rank != int.MaxValue) { return (3, rank + 1); }
             }
             if (row.Name is "Core Max" or "CPU Core Max" && row.Unit == "°C") { return (4, 0); }
-        }
-        if (key.Device.StartsWith("Bo mạch", StringComparison.Ordinal) && row.Unit == "°C")
-        {
-            if (row.Name.Contains("PCH", StringComparison.OrdinalIgnoreCase) ||
-                row.Name.Contains("Chipset", StringComparison.OrdinalIgnoreCase)) { return (0, 0); }
-            if (row.Name.Contains("VRM", StringComparison.OrdinalIgnoreCase)) { return (1, 0); }
-            if (row.Name is "System" or "Motherboard" or "Mainboard") { return (2, 0); }
         }
         if (key.Device.Contains("/gpu-", StringComparison.Ordinal))
         {
@@ -144,12 +159,6 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
     public DateTimeOffset End { get; private set; }
     public string PinAction => (Pinned ? UiText.Translate("Bỏ ghim") : UiText.Translate("Ghim")) + " · " + Name;
     public string Caption => $"{Name}  ·  {Reading.CurrentWithUnit}";
-    public string Icon { get; } = key.Unit switch
-    {
-        "°C" => "Thermometer", "W" or "V" or "mWh" => "Energy",
-        "GHz" or "MHz" or "MT/s" => "Clock", "MiB" or "GiB" or "B" => "MemoryStick",
-        "%" => "NavReports", _ => "Pulse",
-    };
     public SolidColorBrush Accent { get; } = key.Unit switch
     {
         "°C" => Amber, "W" or "V" or "mWh" => Pink, "%" => Mint,

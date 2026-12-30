@@ -52,7 +52,7 @@
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="Margin" Value="4,0,5,0"/>
       <Setter Property="Typography.NumeralAlignment" Value="Tabular"/>
     </Style>
-    <Style x:Key="SensorIcon" TargetType="Path">
+    <Style x:Key="DeviceIcon" TargetType="Path">
       <Setter Property="Stroke" Value="{Binding Accent}"/><Setter Property="StrokeThickness" Value="1.4"/>
       <Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="Stretch" Value="Uniform"/>
       <Setter Property="Width" Value="16"/><Setter Property="Height" Value="16"/><Setter Property="Margin" Value="0,0,10,0"/>
@@ -63,9 +63,7 @@
         <DataTrigger Binding="{Binding Icon}" Value="MemoryStick"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconMemoryStick}"/></DataTrigger>
         <DataTrigger Binding="{Binding Icon}" Value="Storage"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconStorage}"/></DataTrigger>
         <DataTrigger Binding="{Binding Icon}" Value="Energy"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconEnergy}"/></DataTrigger>
-        <DataTrigger Binding="{Binding Icon}" Value="Thermometer"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconThermometer}"/></DataTrigger>
-        <DataTrigger Binding="{Binding Icon}" Value="Clock"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconClock}"/></DataTrigger>
-        <DataTrigger Binding="{Binding Icon}" Value="NavReports"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconNavReports}"/></DataTrigger>
+        <DataTrigger Binding="{Binding Nested}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
         <DataTrigger Binding="{Binding Icon}" Value="Bus"><Setter Property="Data" Value="{DynamicResource Nexalyt.IconBus}"/></DataTrigger>
       </Style.Triggers>
     </Style>
@@ -87,7 +85,7 @@
           </Style>
         </Button.Style>
         <DockPanel>
-          <Path Style="{StaticResource SensorIcon}" Width="18" Height="18"/>
+          <Path Style="{StaticResource DeviceIcon}" Width="18" Height="18"/>
           <Path DockPanel.Dock="Right" Stroke="#B7CBE5" StrokeThickness="1.6" Width="12" VerticalAlignment="Center"
                 Visibility="{Binding CanToggle, Converter={StaticResource Show}}">
             <Path.Style>
@@ -141,7 +139,6 @@
                 </Style>
               </TextBlock.Style>
             </TextBlock>
-            <Path Style="{StaticResource SensorIcon}" Visibility="{Binding Icons, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}"/>
             <TextBlock VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
         </DockPanel>

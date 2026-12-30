@@ -446,6 +446,30 @@ public sealed class NativeGpuTests
     }
 
     [TestMethod]
+    public async Task CompactIncludesPortableBoardAndLpcButExcludesSpdThresholds()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        model.SetSensorPageVisible(true);
+        PortableSensorValue[] supplied = [
+            new("/mainboard", "Board", "Temperature", "PCH Core", "/lpc/0/temperature/0", 61),
+            new("/lpc/0", "Controller", "Temperature", "System 1", "/lpc/0/temperature/1", 44),
+            new("/battery/0", "Battery", "Temperature", "Battery", "/battery/0/temperature/0", 35),
+            new("/amdcpu/0", "CPU", "Temperature", "CCD1 (Tdie)", "/amdcpu/0/temperature/1", 64),
+            new("/gpu-amd/0", "GPU", "Temperature", "GPU VR SoC", "/gpu-amd/0/temperature/1", 55),
+            new("/memory/dimm/0", "RAM", "Temperature", "Module", "/memory/dimm/0/temperature/0", 42),
+            new("/memory/dimm/0", "RAM", "Temperature", "Critical", "/memory/dimm/0/temperature/3", 95)
+        ];
+        model.PresentPortableSensors(new(1, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 1024, true, "Ready",
+            PortableSensorProtocol.Normalize(supplied, out _)));
+        model.RefreshSensorPage();
+        var shown = model.SensorGroups.SelectMany(g => g.Rows.Where(r => r.Unit == "°C" && r.PlotValue.HasValue)
+            .Select(r => new MonitorReading(new(g.Name, r.Name, r.Unit, r.Source, 0), r)))
+            .Where(r => r.ShowEach || r.CompactPriority.HasValue).Select(r => r.Reading.PlotValue!.Value).ToArray();
+        double[] expected = [61, 44, 35, 64, 55, 42];
+        CollectionAssert.AreEquivalent(expected, shown);
+    }
+
+    [TestMethod]
     public async Task HardwareMonitorDropsUnavailablePortableFrameWithoutWaitingForOtherSources()
     {
         await using var model = new MainViewModel(new SuppliedDashboardSource());

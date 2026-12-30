@@ -265,6 +265,40 @@ public sealed class HardwareMonitorTests
     }
 
     [STATestMethod]
+    public void CompactKeepsBoardAndFirmwareChannelsSeparateWithoutReadingIcons()
+    {
+        var view = CreateView(compact: true);
+        var board = new SensorDisplayGroup("Bo mạch chủ · Fixture");
+        var gpu = new SensorDisplayGroup("GPU · Fixture");
+        var cpu = new SensorDisplayGroup("CPU");
+        var zone = Sample("ACPI · _TZ.TZ01", "°C", 1, 55.1) with { MetricId = "thermal.acpi.zone.temperature" };
+        var pch = Sample("PCH", "°C", 1);
+        var unavailable = pch with { Current = "N/A", PlotValue = null };
+        cpu.ReplaceRows([Sample("CPU Package", "°C", 1)]);
+        gpu.ReplaceRows([Sample("Nhiệt điểm nóng GPU", "°C", 1) with { MetricId = "gpu.nvidia.hotspot.temperature" }]);
+        board.ReplaceRows([zone, unavailable]);
+        SensorDisplayGroup[] groups = [gpu, cpu, board];
+        view.Present(groups);
+        string[] BoardNames() => view.Readings.Items.OfType<MonitorReading>().Where(r => r.Device == board.Name)
+            .Select(r => r.Key.Name).ToArray();
+        CollectionAssert.AreEqual(new[] { zone.Name }, BoardNames());
+        board.ReplaceRows([zone, pch]);
+        view.Present(groups);
+        CollectionAssert.AreEqual(new[] { zone.Name, "PCH" }, BoardNames());
+        board.ReplaceRows([zone, pch, Sample("System Temperature", "°C", 2), Sample("System 2", "°C", 2),
+            Sample("VR MOS", "°C", 2), Sample("VRM", "°C", 2), Sample("System high limit", "°C", 2)]);
+        view.Present(groups);
+        Layout(view, 1060, 950);
+        CollectionAssert.AreEqual(new[] { zone.Name, "PCH", "System Temperature", "System 2", "VR MOS", "VRM" }, BoardNames());
+        CollectionAssert.AreEqual(new[] { cpu.Name, board.Name, gpu.Name }, view.Readings.Items.OfType<MonitorSection>().Select(s => s.Name).ToArray());
+        var paths = Visuals<System.Windows.Shapes.Path>(view.TableScroll).Where(p => p.DataContext is MonitorReading).ToList();
+        Assert.AreEqual(8, paths.Count);
+        Assert.IsTrue(paths.All(p => p.Parent is Button button && button.Content == p));
+        view.All.IsChecked = true;
+        CollectionAssert.Contains(BoardNames(), "System high limit");
+    }
+
+    [STATestMethod]
     public void CompactRetainsThermalsCoolingAndRatesWithoutHoverPanels()
     {
         var view = CreateView(compact: true);
