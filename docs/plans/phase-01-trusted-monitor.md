@@ -3,7 +3,8 @@
 ## Grouped sensor table · compact follow-up
 
 Keep the existing physical device boundaries. Compact mode prioritizes a measured
-channel for each role per source device, and includes explicit pins. No cross-GPU
+channel for each role per source device, and includes explicit pins. Click to inspect source details without hover popups. Retain available clocks,
+power, hotspot, memory temperatures, fans and disk rates in compact. No cross-GPU
 deduplication by model or index. Searching bypasses compact mode. Full view groups
 core and logical thread rows under CPU. Changes are presentation-only.
 

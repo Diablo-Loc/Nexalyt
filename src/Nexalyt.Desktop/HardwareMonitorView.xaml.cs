@@ -53,6 +53,7 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     {
         var w = constraint.Width;
         var narrow = w < 805;
+        DetailHint.Visibility = w < 640 ? Visibility.Collapsed : Visibility.Visible;
         PinIcon.Visibility = w < 370 ? Visibility.Collapsed : Visibility.Visible;
         Filters.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, w < 370 ? 12d : 14d);
         var shortView = constraint.Height < 330;
@@ -135,7 +136,7 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
                     row.Expand(key == _open);
                     _readings.Add(key, row);
                 }
-                if (row.CompactPriority.HasValue && (row.Reading.Current == "N/A") != (sensor.Current == "N/A"))
+                if ((row.CompactPriority.HasValue || row.ShowEach) && (row.Reading.Current == "N/A") != (sensor.Current == "N/A"))
                 { availabilityChanged = true; }
                 row.Update(sensor, end);
                 _next.Add(row);
@@ -212,7 +213,7 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
             .GroupBy(row => row.CompactPriority!.Value.Slot)
             .OrderBy(group => group.Key)
             .Select(group => group.MinBy(row => row.CompactPriority!.Value.Preference)!)
-            .Concat(rows.Where(row => row.Pinned))
+            .Concat(rows.Where(row => row.Pinned || (row.ShowEach && row.Reading.Current != "N/A")))
             .Distinct();
     }
 

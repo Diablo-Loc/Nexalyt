@@ -48,6 +48,14 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
     // A preference within one device only. Keep junction, core and memory temperature distinct.
     internal (int Slot, int Preference)? CompactPriority { get; } = Priority(key, reading);
 
+    // Module temperatures and fans can occur more than once in the same group.
+    internal bool ShowEach { get; } =
+        key.Device == "RAM" && key.Unit == "°C" ||
+        key.Device.StartsWith("Bo mạch", StringComparison.Ordinal) && key.Unit == "RPM" ||
+        key.Device == "CPU" && key.Name.Contains(" CPU ", StringComparison.Ordinal) &&
+            key.Name.Contains(" · ", StringComparison.Ordinal) && (key.Unit is "°C" or "W") &&
+            PortableSensorProtocol.PackageRank(key.Unit == "°C" ? "Temperature" : "Power", key.Name[(key.Name.IndexOf(" · ", StringComparison.Ordinal) + 3)..]) != int.MaxValue;
+
     private static (int, int)? Priority(MonitorKey key, SensorDisplayRow row)
     {
         if (key.Device == "CPU" && row.Unit == "°C")
@@ -55,6 +63,24 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
             var rank = PortableSensorProtocol.PackageRank("Temperature", row.Name);
             if (rank != int.MaxValue) { return (0, rank + 1); }
             if (row.Name == "Nhiệt CPU package") { return (0, 0); }
+        }
+        if (key.Device == "CPU")
+        {
+            if (row.Name == "Xung hiệu dụng trung bình" && row.Unit == "MHz") { return (2, 0); }
+            if (row.Unit == "W")
+            {
+                if (row.Name == "Công suất CPU package") { return (3, 0); }
+                var rank = PortableSensorProtocol.PackageRank("Power", row.Name);
+                if (rank != int.MaxValue) { return (3, rank + 1); }
+            }
+            if (row.Name is "Core Max" or "CPU Core Max" && row.Unit == "°C") { return (4, 0); }
+        }
+        if (key.Device.StartsWith("Bo mạch", StringComparison.Ordinal) && row.Unit == "°C")
+        {
+            if (row.Name.Contains("PCH", StringComparison.OrdinalIgnoreCase) ||
+                row.Name.Contains("Chipset", StringComparison.OrdinalIgnoreCase)) { return (0, 0); }
+            if (row.Name.Contains("VRM", StringComparison.OrdinalIgnoreCase)) { return (1, 0); }
+            if (row.Name is "System" or "Motherboard" or "Mainboard") { return (2, 0); }
         }
         if (key.Device.Contains("/gpu-", StringComparison.Ordinal))
         {
@@ -64,7 +90,14 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
                 ("GPU Core", "%") => (1, 0),
                 ("GPU Memory Used", "MiB") => (2, 0),
                 ("D3D Dedicated Memory Used", "MiB") => (2, 1),
-                ("GPU Memory Junction" or "GPU Memory" or "GPU Memory Junction Temperature", "°C") => (3, 0),
+                ("GPU Memory Junction" or "GPU Memory Junction Temperature", "°C") => (3, 0),
+                ("GPU Memory", "°C") => (4, 0),
+                ("GPU Hot Spot" or "GPU Hotspot", "°C") => (5, 0),
+                ("GPU Core", "MHz") => (6, 0),
+                ("GPU Package" or "GPU Power" or "GPU Board Power", "W") => (7, 0),
+                (_, "RPM") => (8, 0),
+                ("GPU Memory", "MHz") => (9, 0),
+                ("D3D Shared Memory Used", "MiB") => (10, 0),
                 _ => null,
             };
         }
@@ -72,18 +105,32 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
         {
             "cpu.external.package.temperature" => (0, 8),
             "cpu.utilization" => (1, 0),
+            "cpu.windows.pdh.frequency.maximum" => (2, 1),
+            "cpu.windows.reported.clock" => (2, 2),
+            "cpu.external.package.power" => (3, 8),
             "memory.physical.used" => (0, 0),
             "memory.physical.used.percent" => (1, 0),
+            "memory.physical.available" => (2, 0),
             "gpu.nvidia.temperature" or "gpu.intel.temperature" => (0, 0),
             "gpu.nvidia.nvapi.core.temperature" => (0, 1),
             "gpu.nvidia.utilization" => (1, 0),
             "gpu.windows.engine.peak" => (1, 1),
             "gpu.nvidia.memory.used" => (2, 0),
             "gpu.nvidia.memory.junction.temperature" => (3, 0),
-            "gpu.nvidia.memory.temperature" => (3, 1),
+            "gpu.nvidia.memory.temperature" => (4, 0),
+            "gpu.nvidia.hotspot.temperature" => (5, 0),
+            "gpu.nvidia.clock.core" or "gpu.intel.clock" => (6, 0),
+            "gpu.nvidia.power" or "gpu.intel.power" => (7, 0),
+            "gpu.nvidia.fan.rpm.maximum" => (8, 0),
+            "gpu.nvidia.clock.memory" => (9, 0),
+            "gpu.windows.memory.shared.resident" => (10, 0),
             "storage.nvme.temperature" => (0, 0),
             "storage.volume.available" => (1, 0),
+            "storage.device.read.rate" or "storage.physical.read.rate" => (2, 0),
+            "storage.device.write.rate" or "storage.physical.write.rate" => (3, 0),
+            "storage.windows.disk.health" or "storage.windows.nvme.health" => (4, 0),
             "battery.remaining" => (0, 0),
+            "power.ac" => (1, 0),
             _ => null,
         };
     }
@@ -98,7 +145,7 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
     public string Statistics => $"Min  {Reading.Minimum}     Max  {Reading.Maximum}     {UiText.Translate("TB")}  {Reading.Average}";
     public string Details => $"{Device}  ·  {UiText.Translate(Reading.Category)}\n{UiText.Translate(Reading.Status)}  ·  {Reading.Source}" +
         (Reading.Timestamp is { } time ? $"  ·  {time.ToLocalTime():HH:mm:ss.fff}" : "");
-    public string Caption => $"{Name}  ·  {Reading.CurrentWithUnit}\n{Statistics}\n{Details}";
+    public string Caption => $"{Name}  ·  {Reading.CurrentWithUnit}";
     public string Icon { get; } = key.Unit switch
     {
         "°C" => "Thermometer", "W" or "V" or "mWh" => "Energy",

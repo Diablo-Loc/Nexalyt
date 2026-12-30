@@ -1,5 +1,15 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · compact details after private rc.20
+
+rc.20 installed and verified 533/533 files. Four processes during the operator
+review of compact/full and CPU expansion. Over seconds 56–81, average CPU across
+20 logical processors was 0.486% and private memory averaged 248 MiB. These are
+process samples, not frame timing. The operator flagged hover clutter and missing
+primary readings. rc.21 moves details to explicit row selection and includes
+available power, clocks, cooling, distinct GPU temperatures, DIMMs and drive I/O.
+No new collection or change to the monitoring guard.
+
 ## Hardware Monitor · compact default after private rc.19
 
 Private rc.19 (ac4d31b) upgraded in place with 533/533 files checked. The operator

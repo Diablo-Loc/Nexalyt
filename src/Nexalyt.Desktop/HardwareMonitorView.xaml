@@ -70,16 +70,16 @@
       </Style.Triggers>
     </Style>
     <DataTemplate DataType="{x:Type local:MonitorSection}">
-      <Button Click="ToggleSection" ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+      <Button Click="ToggleSection" AutomationProperties.Name="{Binding Name}">
         <Button.Style>
           <Style TargetType="Button" BasedOn="{StaticResource Plain}">
-            <Setter Property="Height" Value="43"/>
+            <Setter Property="MinHeight" Value="43"/>
             <Setter Property="Padding" Value="14,0,12,0"/>
             <Setter Property="Background" Value="#142237"/>
             <Style.Triggers>
               <DataTrigger Binding="{Binding Nested}" Value="True">
                 <Setter Property="Padding" Value="38,0,12,0"/>
-                <Setter Property="Height" Value="37"/>
+                <Setter Property="MinHeight" Value="37"/>
                 <Setter Property="Background" Value="#101F32"/>
               </DataTrigger>
             </Style.Triggers>
@@ -97,7 +97,7 @@
           </Path>
           <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,15,0" FontSize="13"
                      Foreground="{DynamicResource Nexalyt.MutedBrush}" Text="{Binding Summary}"/>
-          <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Text="{Binding Title}"/>
+          <TextBlock VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Title}"/>
         </DockPanel>
       </Button>
     </DataTemplate>
@@ -105,7 +105,7 @@
       <Border BorderThickness="0,0,0,1" BorderBrush="#1B2B42">
         <StackPanel>
           <DockPanel Height="41">
-            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Width="40" Click="TogglePin" ToolTip="{Binding PinAction}"
+            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Width="40" Click="TogglePin"
                     AutomationProperties.Name="{Binding PinAction}">
               <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4" StrokeLineJoin="Round"
                     Data="M9,1 L11.5,6 L17,7 L13,11 L14,17 L9,14 L4,17 L5,11 L1,7 L6.5,6 Z">
@@ -119,7 +119,7 @@
                 </Path.Style>
               </Path>
             </Button>
-            <Button Click="ToggleDetails" ToolTip="{Binding Caption}" Padding="14,0,0,0" AutomationProperties.Name="{Binding Caption}">
+            <Button Click="ToggleDetails" Padding="14,0,0,0" AutomationProperties.Name="{Binding Caption}">
               <Button.Style>
                 <Style BasedOn="{StaticResource Plain}" TargetType="Button">
                   <Style.Triggers><DataTrigger Binding="{Binding Expanded}" Value="True">
@@ -182,7 +182,7 @@
       <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
     <DockPanel x:Name="TitleBar" Margin="2,0,2,12">
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding PortableSensorStatus}">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
         <Ellipse Width="7" Height="7" Margin="0,0,8,0">
           <Ellipse.Style>
             <Style TargetType="Ellipse">
@@ -237,9 +237,9 @@
       </Border>
       <ComboBox Grid.Column="2" x:Name="Devices" Margin="10,0,0,0" Height="38" Width="178"
                 Style="{DynamicResource Nexalyt.MetricSelector}" SelectionChanged="DeviceChanged"
-                AutomationProperties.Name="Chọn thiết bị" ToolTip="{Binding SelectedItem, RelativeSource={RelativeSource Self}}">
+                AutomationProperties.Name="Chọn thiết bị">
         <ComboBox.ItemTemplate>
-          <DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" ToolTip="{Binding}"/></DataTemplate>
+          <DataTemplate><TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis"/></DataTemplate>
         </ComboBox.ItemTemplate>
       </ComboBox>
     </Grid>
@@ -251,7 +251,7 @@
             <UniformGrid DockPanel.Dock="Right" Rows="1" Columns="3" Width="{Binding StatsWidth}" ClipToBounds="True">
               <TextBlock Style="{StaticResource Cell}" Text="Min"/>
               <TextBlock Style="{StaticResource Cell}" Text="Max"/>
-              <TextBlock Style="{StaticResource Cell}" Text="TB" ToolTip="Trung bình"/>
+              <TextBlock Style="{StaticResource Cell}" Text="TB"/>
             </UniformGrid>
             <Grid DockPanel.Dock="Right" Width="{Binding TrendWidth}" ClipToBounds="True">
               <TextBlock Text="60 giây" VerticalAlignment="Center" HorizontalAlignment="Center"/>
@@ -321,7 +321,10 @@
           </ControlTemplate>
         </ToggleButton.Template>
       </ToggleButton>
-      <TextBlock x:Name="Count" VerticalAlignment="Center" Foreground="#AEC3DB" TextTrimming="CharacterEllipsis"/>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock x:Name="Count" Foreground="#AEC3DB" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="DetailHint" Foreground="#A2B6CC" Margin="20,0,0,0" Text="Chọn dòng để xem chi tiết"/>
+      </StackPanel>
     </DockPanel>
     <Border Grid.Row="2" Margin="6" VerticalAlignment="Bottom" HorizontalAlignment="Right" BorderBrush="#46617C" BorderThickness="1"
             Background="#15263C" Padding="14" MaxWidth="420" CornerRadius="9" Visibility="{Binding IsChecked, ElementName=Info, Converter={StaticResource Show}}">

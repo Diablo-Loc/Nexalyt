@@ -160,6 +160,40 @@ public sealed class HardwareMonitorTests
     }
 
     [STATestMethod]
+    public void CompactRetainsThermalsCoolingAndRatesWithoutHoverPanels()
+    {
+        var view = CreateView(compact: true);
+        var cpu = new SensorDisplayGroup("CPU");
+        cpu.ReplaceRows([Sample("CPU Package", "°C", 0), Sample("CPU Package", "W", 0),
+            Sample("Xung hiệu dụng trung bình", "MHz", 0), Sample("Điện áp", "V", 0)]);
+        var gpu = new SensorDisplayGroup("GPU");
+        gpu.ReplaceRows([Sample("VRAM", "°C", 0) with { MetricId = "gpu.nvidia.memory.temperature" },
+            Sample("Junction", "°C", 0) with { MetricId = "gpu.nvidia.memory.junction.temperature" },
+            Sample("Hotspot", "°C", 0) with { MetricId = "gpu.nvidia.hotspot.temperature" },
+            Sample("Power", "W", 0) with { MetricId = "gpu.nvidia.power" }]);
+        var board = new SensorDisplayGroup("Bo mạch chủ");
+        board.ReplaceRows([Sample("PCH", "°C", 0), Sample("Quạt 1", "RPM", 0), Sample("Quạt 2", "RPM", 0)]);
+        var ram = new SensorDisplayGroup("RAM");
+        ram.ReplaceRows([Sample("DIMM 1", "°C", 0), Sample("DIMM 2", "°C", 0)]);
+        var disk = new SensorDisplayGroup("Ổ vật lý");
+        disk.ReplaceRows([Sample("Read", "MiB/s", 0) with { MetricId = "storage.device.read.rate" },
+            Sample("Write", "MiB/s", 0) with { MetricId = "storage.device.write.rate" }]);
+        view.Present([cpu, gpu, ram, board, disk]);
+        Layout(view);
+        var rows = view.Readings.Items.OfType<MonitorReading>().ToArray();
+        Assert.AreEqual(14, rows.Length);
+        Assert.IsFalse(rows.Any(r => r.Key.Unit == "V"));
+        var controls = Visuals<Button>(view.TableScroll).Where(b => b.DataContext is MonitorReading or MonitorSection).ToList();
+        Assert.IsTrue(controls.Count > 0);
+        Assert.IsTrue(controls.All(button => button.ToolTip is null));
+        controls.First(button => button.DataContext == rows[0] && button.Content is DockPanel).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.IsTrue(rows[0].Expanded);
+        StringAssert.Contains(rows[0].Details, "Fixture");
+        view.All.IsChecked = true;
+        Assert.AreEqual(15, view.Readings.Items.OfType<MonitorReading>().Count());
+    }
+
+    [STATestMethod]
     public void SameNameAndUnitFromDifferentSourcesDoNotShareHistoryWhenReordered()
     {
         var view = CreateView();
