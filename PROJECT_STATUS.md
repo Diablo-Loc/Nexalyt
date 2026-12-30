@@ -1,5 +1,38 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · private rc.18 verified · 29/12/2026
+
+Installed 1.0.7.88 from cea07a6, verified 533/533 payload files. ReleaseReview
+passed 2,038 ordinary and 3 recovery tests plus 27 packaging checks. Clean
+build. No UI, driver, guard or public release changes. See the Phase 01 plan
+for the NVIDIA ABI review and limits.
+
+Installed paired snapshot at 16:00:22 UTC matched nvidia-smi on temperature
+(50.32 °C), graphics clock (1,335 MHz), active VRAM (0 MiB) and total VRAM
+(8,188 MiB). 232 MiB were reserved. Power was 16.248 vs 20.87 W in the same
+query interval. The two readers sample independently. Exact power parity is
+open. Operator stop and close completed, 26 samples, worker and UI exit 0.
+
+Ordinary Live ran for 1,037.9 s with four stable process IDs. No forced GC
+in the app. Owner requested ending observation while the app stayed open.
+Combined CPU normalized over 20 logical processors, combined private MiB.
+Windows exclude transitions. Local artifacts/hw-live-ordinary-02/usage.csv.
+
+| View | Seconds | CPU | Mean MiB |
+| --- | --- | --- | --- |
+| Overview | 240–315 | 0.132% | 237.71 |
+| Hardware Monitor | 390–517 | 0.384% | 263.65 |
+| Overview | 560–668 | 0.177% | 269.99 |
+| Monitor after repeated switches | 770–920 | 0.461% | 272.64 |
+| Final Overview | 960–1037 | 0.193% | 271.40 |
+
+Peak observed 285.64 MiB from seconds 20–1037. Memory dropped during the
+second visible interval and ended above the initial baseline. Separate
+supplied-data view-model harness released 34,800/34,800 weak targets across
+600 visibility cycles after explicit GC in that harness only. This does not
+rule out long-term WPF retention. Other GPU vendors, full-load accuracy and
+physical sleep/resume remain separate qualification items.
+
 ## Hardware Monitor · Live cost and visibility after e35f9d1 · 29/12/2026
 
 Hardware Monitor now retains its rolling summaries only while visible.
