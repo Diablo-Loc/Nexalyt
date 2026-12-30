@@ -1,5 +1,14 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · rc.22 review and private rc.23
+
+rc.22 installed and verified (532 entries plus manifest). Operator confirmed
+smooth group toggles, scrolling, switching tabs, compact reset and uninterrupted
+Live. Seconds 16–61, four processes on 20 logical CPUs, mean CPU 0.33% and
+peak private memory 249.3 MiB. This is a short observation, not frame timing.
+rc.23 removes per-reading expansion and the duplicate plot after operator
+review. Section expansion, inline statistics and pinning stay available.
+
 ## Hardware Monitor · after private rc.21
 
 Compact now expands per device and returns to primary rows, including pins.

@@ -20,7 +20,6 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     private readonly List<MonitorReading> _next = [];
     private string[] _devices = [];
     private string? _device;
-    private MonitorKey? _open;
     private DateTimeOffset _latest;
     private bool _adjusting;
     private bool _ready;
@@ -38,7 +37,6 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     public double TrendWidth { get; private set; } = 150;
     public double CurrentWidth { get; private set; } = 120;
     public Visibility Icons { get; private set; } = Visibility.Visible;
-    public Visibility SmallChart => TrendWidth > 0 ? Visibility.Collapsed : Visibility.Visible;
     public event PropertyChangedEventHandler? PropertyChanged;
 
     internal ScrollViewer TableScroll
@@ -133,7 +131,6 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
                 {
                     row = new MonitorReading(key, sensor);
                     row.SetPinned(_pins.Contains(key));
-                    row.Expand(key == _open);
                     _readings.Add(key, row);
                 }
                 if ((row.CompactPriority.HasValue || row.ShowEach) && (row.Reading.Current == "N/A") != (sensor.Current == "N/A"))
@@ -352,8 +349,6 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
 
     private void ResetCompact(object sender, RoutedEventArgs e)
     {
-        if (_open is { } key && _readings.TryGetValue(key, out var detail)) { detail.Expand(false); }
-        _open = null;
         if (_expandedCompact.Count == 0 && Search.Text.Length == 0) { return; }
         _expandedCompact.Clear();
         if (Search.Text.Length != 0) { Search.Clear(); }
@@ -400,22 +395,6 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         if (!_pins.Add(row.Key)) { _pins.Remove(row.Key); }
         row.SetPinned(_pins.Contains(row.Key));
         Rebuild();
-    }
-
-    private void ToggleDetails(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { DataContext: MonitorReading row }) { return; }
-        var expand = !row.Expanded;
-        if (_open is { } old && _readings.TryGetValue(old, out var previous)) { previous.Expand(false); }
-        _open = expand ? row.Key : null;
-        row.Expand(expand);
-        if (expand && sender is Button { Parent: DockPanel { Parent: StackPanel panel } })
-        {
-            panel.Dispatcher.InvokeAsync(() =>
-            {
-                if (panel.IsVisible && ReferenceEquals(panel.DataContext, row) && row.Expanded) { panel.BringIntoView(); }
-            }, System.Windows.Threading.DispatcherPriority.Loaded);
-        }
     }
 
     private void CloseInfo(object sender, RoutedEventArgs e) => Info.IsChecked = false;

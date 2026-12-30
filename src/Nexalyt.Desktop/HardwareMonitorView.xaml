@@ -105,78 +105,46 @@
     </DataTemplate>
     <DataTemplate DataType="{x:Type local:MonitorReading}">
       <Border BorderThickness="0,0,0,1" BorderBrush="#1B2B42">
-        <StackPanel>
-          <DockPanel Height="41">
-            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Width="40" Click="TogglePin"
-                    AutomationProperties.Name="{Binding PinAction}">
-              <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4" StrokeLineJoin="Round"
-                    Data="M9,1 L11.5,6 L17,7 L13,11 L14,17 L9,14 L4,17 L5,11 L1,7 L6.5,6 Z">
-                <Path.Style>
-                  <Style TargetType="Path">
-                    <Setter Property="Stroke" Value="#8CA4C4"/>
-                    <Style.Triggers><DataTrigger Binding="{Binding Pinned}" Value="True">
-                      <Setter Property="Stroke" Value="#51DAFF"/><Setter Property="Fill" Value="#51DAFF"/>
-                    </DataTrigger></Style.Triggers>
-                  </Style>
-                </Path.Style>
-              </Path>
-            </Button>
-            <Button Click="ToggleDetails" Padding="14,0,0,0" AutomationProperties.Name="{Binding Caption}">
-              <Button.Style>
-                <Style BasedOn="{StaticResource Plain}" TargetType="Button">
-                  <Style.Triggers><DataTrigger Binding="{Binding Expanded}" Value="True">
-                    <Setter Property="Background" Value="#1B3049"/>
+        <DockPanel Height="41">
+          <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Width="40" Click="TogglePin"
+                  AutomationProperties.Name="{Binding PinAction}">
+            <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.4" StrokeLineJoin="Round"
+                  Data="M9,1 L11.5,6 L17,7 L13,11 L14,17 L9,14 L4,17 L5,11 L1,7 L6.5,6 Z">
+              <Path.Style>
+                <Style TargetType="Path">
+                  <Setter Property="Stroke" Value="#8CA4C4"/>
+                  <Style.Triggers><DataTrigger Binding="{Binding Pinned}" Value="True">
+                    <Setter Property="Stroke" Value="#51DAFF"/><Setter Property="Fill" Value="#51DAFF"/>
                   </DataTrigger></Style.Triggers>
                 </Style>
-              </Button.Style>
-              <DockPanel>
-                <UniformGrid DockPanel.Dock="Right" Rows="1" Columns="3" TextElement.Foreground="#ADC0D6"
-                             Width="{Binding StatsWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}" ClipToBounds="True">
-                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Minimum}"/>
-                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Maximum}"/>
-                  <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Average}"/>
-                </UniformGrid>
-                <Grid DockPanel.Dock="Right" Width="{Binding TrendWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}" ClipToBounds="True">
-                  <local:MonitorPlot Margin="9,0" Height="27" End="{Binding End}" VerticalAlignment="Center"/>
-                </Grid>
-                <TextBlock DockPanel.Dock="Right" Width="{Binding CurrentWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}"
-                           FontWeight="SemiBold" FontSize="15" Text="{Binding Reading.CurrentWithUnit}">
-                  <TextBlock.Style>
-                    <Style BasedOn="{StaticResource Cell}" TargetType="TextBlock">
-                      <Setter Property="Foreground" Value="{Binding Accent}"/>
-                      <Style.Triggers><DataTrigger Binding="{Binding Reading.Current}" Value="N/A">
-                        <Setter Property="Foreground" Value="#A2B5CB"/>
-                      </DataTrigger></Style.Triggers>
-                    </Style>
-                  </TextBlock.Style>
-                </TextBlock>
-                <Path Style="{StaticResource SensorIcon}" Visibility="{Binding Icons, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}"/>
-                <TextBlock VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-              </DockPanel>
-            </Button>
+              </Path.Style>
+            </Path>
+          </Button>
+          <DockPanel Margin="15,0,1,0" AutomationProperties.Name="{Binding Caption}" AutomationProperties.HelpText="{Binding Reading.Details}">
+            <UniformGrid DockPanel.Dock="Right" Rows="1" Columns="3" TextElement.Foreground="#ADC0D6"
+                         Width="{Binding StatsWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}" ClipToBounds="True">
+              <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Minimum}"/>
+              <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Maximum}"/>
+              <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Average}"/>
+            </UniformGrid>
+            <Grid DockPanel.Dock="Right" Width="{Binding TrendWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}" ClipToBounds="True">
+              <local:MonitorPlot Margin="9,0" Height="27" End="{Binding End}" VerticalAlignment="Center"/>
+            </Grid>
+            <TextBlock DockPanel.Dock="Right" Width="{Binding CurrentWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}"
+                       FontWeight="SemiBold" FontSize="15" Text="{Binding Reading.CurrentWithUnit}">
+              <TextBlock.Style>
+                <Style BasedOn="{StaticResource Cell}" TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{Binding Accent}"/>
+                  <Style.Triggers><DataTrigger Binding="{Binding Reading.Current}" Value="N/A">
+                    <Setter Property="Foreground" Value="#A2B5CB"/>
+                  </DataTrigger></Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
+            <Path Style="{StaticResource SensorIcon}" Visibility="{Binding Icons, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}"/>
+            <TextBlock VerticalAlignment="Center" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
-          <Border Background="#122135" Padding="16,9" BorderBrush="{Binding Accent}" BorderThickness="3,0,0,0"
-                  Visibility="{Binding Expanded, Converter={StaticResource Show}}">
-            <StackPanel>
-              <DockPanel>
-                <TextBlock DockPanel.Dock="Right" MaxWidth="140" TextWrapping="Wrap" Text="{Binding Reading.CurrentWithUnit}" Foreground="{Binding Accent}" Margin="6,0,0,0"/>
-                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-              </DockPanel>
-              <TextBlock Text="{Binding Statistics}" Foreground="{Binding Accent}" TextWrapping="Wrap" Margin="0,4"/>
-              <local:MonitorPlot End="{Binding End}" Height="48" Margin="0,2,0,7">
-                <local:MonitorPlot.Style>
-                  <Style TargetType="local:MonitorPlot">
-                    <Setter Property="Visibility" Value="{Binding SmallChart, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}"/>
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding HasPlot}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </local:MonitorPlot.Style>
-              </local:MonitorPlot>
-              <TextBlock Text="{Binding Details}" Foreground="{DynamicResource Nexalyt.MutedBrush}" TextWrapping="Wrap"/>
-            </StackPanel>
-          </Border>
-        </StackPanel>
+        </DockPanel>
       </Border>
     </DataTemplate>
   </UserControl.Resources>
@@ -334,7 +302,7 @@
             <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Padding="8,2" Content="×" FontSize="18" Click="CloseInfo" AutomationProperties.Name="Đóng"/>
             <TextBlock Text="Nguồn và thời gian" VerticalAlignment="Center" FontWeight="SemiBold"/>
           </DockPanel>
-          <TextBlock Margin="0,8" TextWrapping="Wrap" Text="Chọn một dòng để xem nguồn và giờ lấy mẫu. Biểu đồ dùng 60 giây gần nhất trong lần mở tab này. Mỗi dòng có thang riêng."/>
+          <TextBlock Margin="0,8" TextWrapping="Wrap" Text="Biểu đồ dùng 60 giây gần nhất trong lần mở tab này. Mỗi dòng có thang riêng."/>
           <TextBlock TextWrapping="Wrap" Text="Min, Max, TB theo lịch sử Live hoặc từ lúc mở tab với cảm biến nâng cao. N/A khi nguồn chưa có số đo."/>
           <TextBlock Text="{Binding PortableSensorStatus}" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{DynamicResource Nexalyt.MutedBrush}"/>
         </StackPanel>

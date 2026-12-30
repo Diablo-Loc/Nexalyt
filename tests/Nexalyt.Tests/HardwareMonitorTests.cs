@@ -291,9 +291,12 @@ public sealed class HardwareMonitorTests
         var controls = Visuals<Button>(view.TableScroll).Where(b => b.DataContext is MonitorReading or MonitorSection).ToList();
         Assert.IsTrue(controls.Count > 0);
         Assert.IsTrue(controls.All(button => button.ToolTip is null));
-        controls.First(button => button.DataContext == rows[0] && button.Content is DockPanel).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Assert.IsTrue(rows[0].Expanded);
-        StringAssert.Contains(rows[0].Details, "Fixture");
+        var pin = controls.Single(button => button.DataContext == rows[0]);
+        Assert.IsInstanceOfType<System.Windows.Shapes.Path>(pin.Content);
+        var data = Visuals<DockPanel>(view.TableScroll).Single(panel => panel.DataContext == rows[0] &&
+            System.Windows.Automation.AutomationProperties.GetName(panel) == rows[0].Caption);
+        StringAssert.Contains(System.Windows.Automation.AutomationProperties.GetHelpText(data), "Fixture");
+        Assert.AreEqual(1, Visuals<MonitorPlot>(view.TableScroll).Count(plot => plot.DataContext == rows[0]));
         view.All.IsChecked = true;
         Assert.AreEqual(15, view.Readings.Items.OfType<MonitorReading>().Count());
     }
@@ -336,7 +339,7 @@ public sealed class HardwareMonitorTests
     }
 
     [STATestMethod]
-    public void PinsAndDetailsAreDeviceSpecificAndFiltersSupportVietnameseWithoutAccents()
+    public void PinsAreDeviceSpecificAndFiltersSupportVietnameseWithoutAccents()
     {
         var view = CreateView();
         var cpu = new SensorDisplayGroup("CPU");
@@ -347,16 +350,16 @@ public sealed class HardwareMonitorTests
         view.Present([cpu, gpu]);
         Layout(view);
         var first = (MonitorReading)view.Readings.Items[1];
-        void Click(object item, int index)
+        void Click(object item)
         {
-            var button = Visuals<Button>(view.TableScroll).Where(b => ReferenceEquals(b.DataContext, item)).ElementAt(index);
+            var button = Visuals<Button>(view.TableScroll).Single(b => ReferenceEquals(b.DataContext, item));
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Layout(view);
         }
-        Click(first, 0);
+        var height = view.TableScroll.ExtentHeight;
+        Click(first);
         Assert.IsTrue(first.Pinned);
-        Click(first, 1);
-        Assert.IsTrue(first.Expanded);
+        Assert.AreEqual(height, view.TableScroll.ExtentHeight);
         view.Pins.IsChecked = true;
         Assert.AreEqual(2, view.Readings.Items.Count);
         view.Present([]);
@@ -369,9 +372,9 @@ public sealed class HardwareMonitorTests
         Assert.AreEqual(2, view.Readings.Items.Count);
         Assert.IsFalse(((MonitorReading)view.Readings.Items[1]).Pinned);
         Layout(view);
-        Click(view.Readings.Items[0], 0);
+        Click(view.Readings.Items[0]);
         Assert.AreEqual(1, view.Readings.Items.Count);
-        Click(view.Readings.Items[0], 0);
+        Click(view.Readings.Items[0]);
         Assert.AreEqual(2, view.Readings.Items.Count);
         view.Search.Clear();
         view.Devices.SelectedIndex = 0;

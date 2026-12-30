@@ -140,14 +140,9 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
     public string Device => Key.Device;
     public string Name { get; } = UiText.Translate(key.Name);
     internal string Search { get; } = Fold($"{key.Device} {key.Name} {UiText.Translate(key.Name)} {reading.Category} {key.Unit} {key.Source}");
-    public bool HasPlot => Series.Count > 0;
     public bool Pinned { get; private set; }
-    public bool Expanded { get; private set; }
     public DateTimeOffset End { get; private set; }
     public string PinAction => (Pinned ? UiText.Translate("Bỏ ghim") : UiText.Translate("Ghim")) + " · " + Name;
-    public string Statistics => $"Min  {Reading.Minimum}     Max  {Reading.Maximum}     {UiText.Translate("TB")}  {Reading.Average}";
-    public string Details => $"{Device}  ·  {UiText.Translate(Reading.Category)}\n{UiText.Translate(Reading.Status)}  ·  {Reading.Source}" +
-        (Reading.Timestamp is { } time ? $"  ·  {time.ToLocalTime():HH:mm:ss.fff}" : "");
     public string Caption => $"{Name}  ·  {Reading.CurrentWithUnit}";
     public string Icon { get; } = key.Unit switch
     {
@@ -188,9 +183,7 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
     internal void Update(SensorDisplayRow next, DateTimeOffset end)
     {
         if (Reading == next && End == end) { return; }
-        var hadPlot = HasPlot;
         Series.Append(next, end);
-        if (hadPlot != HasPlot) { Notify(nameof(HasPlot)); }
         var changed = Reading != next;
         Reading = next;
         End = end;
@@ -198,7 +191,6 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
         {
             Notify(nameof(Reading));
             Notify(nameof(Caption));
-            if (Expanded) { Notify(nameof(Statistics)); Notify(nameof(Details)); }
         }
         Notify(nameof(End));
     }
@@ -209,14 +201,6 @@ internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) :
         Pinned = pinned;
         Notify(nameof(Pinned));
         Notify(nameof(PinAction));
-    }
-
-    internal void Expand(bool expanded)
-    {
-        if (Expanded == expanded) { return; }
-        Expanded = expanded;
-        Notify(nameof(Expanded));
-        if (Expanded) { Notify(nameof(Statistics)); Notify(nameof(Details)); }
     }
 
     private void Notify(string name) => PropertyChanged?.Invoke(this, new(name));
