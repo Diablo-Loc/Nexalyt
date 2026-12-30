@@ -9,6 +9,11 @@ deduplication by model or index. Searching bypasses compact mode. Full view grou
 core and logical thread rows under CPU. Keep search and close controls free of
 hover tips, with accessible names and Ctrl+F. Changes are presentation-only.
 
+Compact headers switch between the primary rows (including pins) and every
+row for that device. CPU includes its core and logical thread branches.
+Hide the arrow when there is nothing more to show. Selecting Compact again
+resets the expanded devices. Search and the full table retain their own state.
+
 ## Hardware Monitor table · UI only
 
 Create the view on first selection. Refresh from the existing visible-page projection.

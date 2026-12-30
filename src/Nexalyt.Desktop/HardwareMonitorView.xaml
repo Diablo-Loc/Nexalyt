@@ -70,13 +70,14 @@
       </Style.Triggers>
     </Style>
     <DataTemplate DataType="{x:Type local:MonitorSection}">
-      <Button Click="ToggleSection" AutomationProperties.Name="{Binding Name}">
+      <Button Click="ToggleSection" AutomationProperties.Name="{Binding Caption}" IsEnabled="{Binding CanToggle}">
         <Button.Style>
           <Style TargetType="Button" BasedOn="{StaticResource Plain}">
             <Setter Property="MinHeight" Value="43"/>
             <Setter Property="Padding" Value="14,0,12,0"/>
             <Setter Property="Background" Value="#142237"/>
             <Style.Triggers>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="IsHitTestVisible" Value="False"/></Trigger>
               <DataTrigger Binding="{Binding Nested}" Value="True">
                 <Setter Property="Padding" Value="38,0,12,0"/>
                 <Setter Property="MinHeight" Value="37"/>
@@ -87,11 +88,12 @@
         </Button.Style>
         <DockPanel>
           <Path Style="{StaticResource SensorIcon}" Width="18" Height="18"/>
-          <Path DockPanel.Dock="Right" Stroke="#B7CBE5" StrokeThickness="1.6" Width="12" VerticalAlignment="Center">
+          <Path DockPanel.Dock="Right" Stroke="#B7CBE5" StrokeThickness="1.6" Width="12" VerticalAlignment="Center"
+                Visibility="{Binding CanToggle, Converter={StaticResource Show}}">
             <Path.Style>
               <Style TargetType="Path">
-                <Setter Property="Data" Value="M3,0 L8,5 L3,10"/>
-                <Style.Triggers><DataTrigger Binding="{Binding Expanded}" Value="True"><Setter Property="Data" Value="M0,1 L5,6 L10,1"/></DataTrigger></Style.Triggers>
+                <Setter Property="Data" Value="M0,1 L5,6 L10,1"/>
+                <Style.Triggers><DataTrigger Binding="{Binding Expanded}" Value="True"><Setter Property="Data" Value="M0,6 L5,1 L10,6"/></DataTrigger></Style.Triggers>
               </Style>
             </Path.Style>
           </Path>
@@ -128,7 +130,8 @@
                 </Style>
               </Button.Style>
               <DockPanel>
-                <UniformGrid DockPanel.Dock="Right" Rows="1" Columns="3" Width="{Binding StatsWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}" ClipToBounds="True">
+                <UniformGrid DockPanel.Dock="Right" Rows="1" Columns="3" TextElement.Foreground="#ADC0D6"
+                             Width="{Binding StatsWidth, RelativeSource={RelativeSource AncestorType=local:HardwareMonitorView}}" ClipToBounds="True">
                   <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Minimum}"/>
                   <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Maximum}"/>
                   <TextBlock Style="{StaticResource Cell}" Text="{Binding Reading.Average}"/>
@@ -223,7 +226,7 @@
       <Border Grid.Column="1" x:Name="Filters" Margin="10,0,0,0" CornerRadius="8" BorderThickness="1" BorderBrush="#2C405C"
               Background="#0E1B2D" Width="350" Height="38" Padding="3">
         <UniformGrid Rows="1" Columns="4">
-          <RadioButton x:Name="Compact" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Gọn" IsChecked="True" Checked="FilterChanged"/>
+          <RadioButton x:Name="Compact" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Gọn" IsChecked="True" Checked="FilterChanged" Click="ResetCompact"/>
           <RadioButton x:Name="All" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Tất cả" Checked="FilterChanged"/>
           <RadioButton x:Name="Heat" GroupName="MonitorFilters" Style="{StaticResource Filter}" Content="Nhiệt độ" Checked="FilterChanged"/>
           <RadioButton x:Name="Pins" GroupName="MonitorFilters" Style="{StaticResource Filter}" Checked="FilterChanged" AutomationProperties.Name="Đã ghim">

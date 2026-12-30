@@ -13,6 +13,7 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     private readonly Dictionary<MonitorKey, MonitorReading> _readings = [];
     private readonly List<MonitorReading> _ordered = [];
     private readonly HashSet<MonitorKey> _pins = [];
+    private readonly HashSet<string> _expandedCompact = new(StringComparer.Ordinal);
     private readonly HashSet<string> _collapsed = new(StringComparer.Ordinal);
     private readonly HashSet<string> _filteredCollapsed = new(StringComparer.Ordinal);
     private readonly Dictionary<(string Device, string Name, string Unit, string Source), int> _instances = [];
@@ -163,11 +164,13 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         if (wasEmpty && _savedOffset > 0) { TableScroll.ScrollToVerticalOffset(_savedOffset); }
     }
 
+    private static bool IsCpuBranch(string device) => device is "CPU · Từng nhân" or "CPU · Từng luồng";
+
     private static int Rank(string device) => device switch
     {
         "CPU" => 0,
         "RAM" => 3,
-        "CPU · Từng nhân" or "CPU · Từng luồng" => 1,
+        _ when IsCpuBranch(device) => 1,
         _ when IsGpu(device) => 2,
         _ => 4,
     };
@@ -219,6 +222,36 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     private HashSet<string> ClosedGroups => Search.Text.Length > 0 || All.IsChecked != true || _device != null
         ? _filteredCollapsed : _collapsed;
 
+    // In Compact the primary rows are the minimum view. CPU branches share one switch.
+    private int AddCompactDevice(List<object> visible, string device, IEnumerable<string> members,
+        ILookup<string, MonitorReading> matches)
+    {
+        var parts = members.Select(name => (Name: name, Main: Primary(matches[name]).ToArray())).ToArray();
+        var mainCount = parts.Sum(part => part.Main.Length);
+        var fullCount = parts.Sum(part => matches[part.Name].Count());
+        var more = fullCount - mainCount;
+        var expanded = more > 0 && _expandedCompact.Contains(device);
+        if (fullCount == 0 || (mainCount == 0 && !expanded)) { return 0; }
+        var (icon, accent) = StyleFor(device);
+        var action = more == 0 ? "" : expanded ? UiText.Translate("Thu gọn") : $"{UiText.Translate("Xem thêm")} ({more})";
+        visible.Add(new MonitorSection(device, UiText.Translate(device), icon, accent, action, expanded, CanToggle: more > 0));
+        foreach (var part in parts)
+        {
+            if (part.Main.Length == 0 && (!expanded || !matches.Contains(part.Name))) { continue; }
+            if (part.Name != device)
+            {
+                visible.Add(new MonitorSection(part.Name, UiText.Translate(part.Name["CPU · ".Length..]),
+                    icon, accent, "", true, Nested: true, CanToggle: false));
+            }
+            visible.AddRange(part.Main);
+            if (expanded)
+            {
+                visible.AddRange(matches[part.Name].Except(part.Main).OrderBy(row => row.Placeholder));
+            }
+        }
+        return expanded ? fullCount : mainCount;
+    }
+
     private void Rebuild(bool resetScroll = false)
     {
         if (!_ready || _adjusting) { return; }
@@ -232,22 +265,33 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         var compact = IsCompact;
         var visible = new List<object>();
         var total = 0;
-        foreach (var device in _devices)
+        if (compact)
         {
-            var rows = compact ? Primary(matches[device]).ToArray() : matches[device].ToArray();
-            if (rows.Length == 0) { continue; }
-            total += rows.Length;
-            var nested = !compact && matches.Contains("CPU") && device is "CPU · Từng nhân" or "CPU · Từng luồng";
-            if (nested && ClosedGroups.Contains("CPU")) { continue; }
-            var expanded = !ClosedGroups.Contains(device);
-            var (icon, accent) = StyleFor(device);
-            var title = nested ? device["CPU · ".Length..] : device;
-            visible.Add(new MonitorSection(device, UiText.Translate(title), icon, accent,
-                $"{rows.Length} {UiText.Translate("chỉ số")}", expanded, nested));
-            if (expanded)
+            foreach (var group in _devices.GroupBy(name => IsCpuBranch(name) ? "CPU" : name))
             {
-                // Keep a stable order even if a measurement temporarily becomes unavailable.
-                visible.AddRange(compact ? rows : rows.OrderBy(row => row.Placeholder ? 2 : row.Key.Unit == "°C" ? 0 : 1));
+                total += AddCompactDevice(visible, group.Key, group, matches);
+            }
+        }
+        else
+        {
+            foreach (var device in _devices)
+            {
+                var rows = matches[device];
+                var count = rows.Count();
+                if (count == 0) { continue; }
+                total += count;
+                var nested = matches.Contains("CPU") && IsCpuBranch(device);
+                if (nested && ClosedGroups.Contains("CPU")) { continue; }
+                var expanded = !ClosedGroups.Contains(device);
+                var (icon, accent) = StyleFor(device);
+                var title = nested ? device["CPU · ".Length..] : device;
+                visible.Add(new MonitorSection(device, UiText.Translate(title), icon, accent,
+                    $"{count} {UiText.Translate("chỉ số")}", expanded, nested));
+                if (expanded)
+                {
+                    // Keep a stable order even if a measurement temporarily becomes unavailable.
+                    visible.AddRange(rows.OrderBy(row => row.Placeholder ? 2 : row.Key.Unit == "°C" ? 0 : 1));
+                }
             }
         }
         ReplaceRange(visible);
@@ -297,6 +341,7 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         {
             _adjusting = true;
             if (sender == All) { _collapsed.Clear(); }
+            else { _expandedCompact.Clear(); }
             _device = null;
             Devices.SelectedIndex = 0;
             Search.Clear();
@@ -304,6 +349,17 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
         }
         Rebuild(true);
     }
+
+    private void ResetCompact(object sender, RoutedEventArgs e)
+    {
+        if (_open is { } key && _readings.TryGetValue(key, out var detail)) { detail.Expand(false); }
+        _open = null;
+        if (_expandedCompact.Count == 0 && Search.Text.Length == 0) { return; }
+        _expandedCompact.Clear();
+        if (Search.Text.Length != 0) { Search.Clear(); }
+        else { Rebuild(true); }
+    }
+
     private void DeviceChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_adjusting) { return; }
@@ -332,8 +388,9 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
 
     private void ToggleSection(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { DataContext: MonitorSection section }) { return; }
-        if (!ClosedGroups.Add(section.Name)) { ClosedGroups.Remove(section.Name); }
+        if (sender is not Button { DataContext: MonitorSection { CanToggle: true } section }) { return; }
+        var toggled = IsCompact ? _expandedCompact : ClosedGroups;
+        if (!toggled.Add(section.Name)) { toggled.Remove(section.Name); }
         Rebuild();
     }
 

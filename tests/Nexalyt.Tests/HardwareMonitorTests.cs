@@ -160,6 +160,111 @@ public sealed class HardwareMonitorTests
     }
 
     [STATestMethod]
+    [DataRow(320)]
+    [DataRow(720)]
+    [DataRow(1100)]
+    public void CompactHeadersSwitchOnlyTheirDeviceBetweenPrimaryAndFull(int width)
+    {
+        var view = CreateView(compact: true);
+        view.DataContext = new { LiveIndicator = "Dữ liệu thử", PortableSensorStatus = "Fixture" };
+        var cpu = new SensorDisplayGroup("CPU");
+        var cores = new SensorDisplayGroup("CPU · Từng nhân");
+        var threads = new SensorDisplayGroup("CPU · Từng luồng");
+        var gpu = new SensorDisplayGroup("GPU · A");
+        var ram = new SensorDisplayGroup("RAM");
+        cpu.ReplaceRows([Sample("Điện áp", "V", 1), Sample("Nhiệt CPU package", "°C", 1)]);
+        cores.ReplaceRows([Sample("Nhiệt nhân 1", "°C", 1)]);
+        threads.ReplaceRows([Sample("Xung hiệu dụng 0:1", "MHz", 1, 2200)]);
+        gpu.ReplaceRows([Sample("VRAM", "MiB", 1) with { MetricId = "gpu.nvidia.memory.used" }, Sample("Bus", "MHz", 1)]);
+        ram.ReplaceRows([Sample("DIMM 1", "°C", 1)]);
+        SensorDisplayGroup[] groups = [cpu, cores, threads, gpu, ram];
+        view.Present(groups);
+        void Render()
+        {
+            Layout(view, width, 880);
+            Assert.AreEqual(0d, view.TableScroll.ScrollableWidth);
+            var bitmap = new RenderTargetBitmap(width, 880, 96, 96, PixelFormats.Pbgra32);
+            bitmap.Render(view);
+        }
+        MonitorSection Section(string name) => view.Readings.Items.OfType<MonitorSection>().Single(s => s.Name == name);
+        MonitorReading[] Rows() => view.Readings.Items.OfType<MonitorReading>().ToArray();
+        void Toggle(string name)
+        {
+            var section = Section(name);
+            var button = Visuals<Button>(view.TableScroll).Single(b => ReferenceEquals(b.DataContext, section));
+            Assert.IsTrue(button.IsEnabled);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Render();
+        }
+        Render();
+        var primary = Rows();
+        Assert.AreEqual(3, primary.Length);
+        Assert.IsFalse(Section("CPU").Expanded);
+        Assert.IsFalse(Section("RAM").CanToggle);
+        Toggle("CPU");
+        Assert.AreEqual(6, Rows().Length);
+        Assert.AreSame(primary[0], Rows()[0]);
+        Assert.IsTrue(Section(cores.Name).Nested);
+        Assert.IsFalse(Section(threads.Name).CanToggle);
+        Toggle(gpu.Name);
+        Assert.AreEqual(7, Rows().Length);
+        Toggle("CPU");
+        Assert.AreEqual(4, Rows().Length);
+        Assert.IsTrue(Section(gpu.Name).Expanded);
+        view.Search.Text = "nhiet nhan";
+        Assert.AreEqual(cores.Name, Rows().Single().Device);
+        view.Search.Clear();
+        Assert.IsTrue(Section(gpu.Name).Expanded);
+        view.Compact.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        CollectionAssert.AreEqual(primary, Rows());
+        Render();
+        Toggle("CPU");
+        view.All.IsChecked = true;
+        Assert.AreEqual(7, Rows().Length);
+        view.Compact.IsChecked = true;
+        CollectionAssert.AreEqual(primary, Rows());
+    }
+
+    [STATestMethod]
+    public void LargeCompactExpansionKeepsPinnedCoreAndLiveScroll()
+    {
+        var view = CreateView(compact: true);
+        var cpu = new SensorDisplayGroup("CPU");
+        var cores = new SensorDisplayGroup("CPU · Từng nhân");
+        cpu.ReplaceRows([Sample("Nhiệt CPU package", "°C", 1)]);
+        void Frame(int second)
+        {
+            cores.ReplaceRows(Enumerable.Range(1, 160).Select(i => Sample($"Nhiệt nhân {i}", "°C", second)).ToList());
+            view.Present([cpu, cores]);
+            Layout(view);
+        }
+        void Click(object item)
+        {
+            Visuals<Button>(view.TableScroll).First(b => ReferenceEquals(b.DataContext, item))
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Layout(view);
+        }
+        Frame(1);
+        Click(view.Readings.Items[0]);
+        Assert.AreEqual(161, view.Readings.Items.OfType<MonitorReading>().Count());
+        var firstCore = (MonitorReading)view.Readings.Items[3];
+        Click(firstCore);
+        Assert.IsTrue(firstCore.Pinned);
+        view.TableScroll.ScrollToVerticalOffset(1400);
+        Layout(view);
+        var offset = view.TableScroll.VerticalOffset;
+        Assert.IsGreaterThan(1000d, offset);
+        Frame(2);
+        Assert.AreEqual(offset, view.TableScroll.VerticalOffset, 1);
+        view.TableScroll.ScrollToTop();
+        Layout(view);
+        Click(view.Readings.Items[0]);
+        Assert.AreEqual(2, view.Readings.Items.OfType<MonitorReading>().Count());
+        Assert.AreSame(firstCore, view.Readings.Items[3]);
+        Assert.AreEqual(2, firstCore.Series.Count);
+    }
+
+    [STATestMethod]
     public void CompactRetainsThermalsCoolingAndRatesWithoutHoverPanels()
     {
         var view = CreateView(compact: true);

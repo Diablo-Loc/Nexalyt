@@ -36,7 +36,10 @@ internal sealed class MonitorSeries
 internal readonly record struct MonitorKey(string Device, string Name, string Unit, string Source, int Instance);
 
 internal sealed record MonitorSection(string Name, string Title, string Icon, SolidColorBrush Accent,
-    string Summary, bool Expanded, bool Nested = false);
+    string Summary, bool Expanded, bool Nested = false, bool CanToggle = true)
+{
+    public string Caption => Summary.Length == 0 ? Title : $"{Title} · {Summary}";
+}
 
 internal sealed class MonitorReading(MonitorKey key, SensorDisplayRow reading) : INotifyPropertyChanged
 {

@@ -2,6 +2,11 @@
 
 ## Hardware Monitor · after private rc.21
 
+Compact now expands per device and returns to primary rows, including pins.
+Release HardwareMonitorTests covered 320/720/1100 px, independent expansion,
+search, reset and a 160-core fixture during updates. Reviewed WPF renders with
+supplied samples. Installed rc.21 does not contain these changes.
+
 Kept the existing table and filters. Removed the three remaining hover tips
 and the footer hint. Release HardwareMonitorTests passed 9/9 with supplied data,
 including accessible search and close controls. Source only, rc.21 unchanged.
