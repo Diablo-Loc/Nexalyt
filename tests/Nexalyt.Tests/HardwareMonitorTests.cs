@@ -194,6 +194,24 @@ public sealed class HardwareMonitorTests
     }
 
     [STATestMethod]
+    public void SearchAndSourceControlsKeepAccessibleNamesWithoutHoverPopups()
+    {
+        var view = CreateView(compact: true);
+        view.Search.Text = "CPU";
+        view.Info.IsChecked = true;
+        Layout(view);
+        Assert.IsTrue(Visuals<FrameworkElement>(view).All(element => element.ToolTip is null));
+        Assert.AreEqual("Ctrl+F", System.Windows.Automation.AutomationProperties.GetAcceleratorKey(view.Search));
+        var buttons = Visuals<Button>(view).Where(button => button.Content is "×").ToList();
+        Assert.AreEqual(2, buttons.Count);
+        Assert.IsTrue(buttons.All(button => !string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(button))));
+        view.Clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.AreEqual(string.Empty, view.Search.Text);
+        buttons.Single(button => button != view.Clear).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.IsFalse(view.Info.IsChecked);
+    }
+
+    [STATestMethod]
     public void SameNameAndUnitFromDifferentSourcesDoNotShareHistoryWhenReordered()
     {
         var view = CreateView();

@@ -1,5 +1,11 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · after private rc.21
+
+Kept the existing table and filters. Removed the three remaining hover tips
+and the footer hint. Release HardwareMonitorTests passed 9/9 with supplied data,
+including accessible search and close controls. Source only, rc.21 unchanged.
+
 ## Hardware Monitor · compact details after private rc.20
 
 rc.20 installed and verified 533/533 files. Four processes during the operator

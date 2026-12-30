@@ -53,7 +53,6 @@ public partial class HardwareMonitorView : UserControl, INotifyPropertyChanged
     {
         var w = constraint.Width;
         var narrow = w < 805;
-        DetailHint.Visibility = w < 640 ? Visibility.Collapsed : Visibility.Visible;
         PinIcon.Visibility = w < 370 ? Visibility.Collapsed : Visibility.Visible;
         Filters.SetValue(System.Windows.Documents.TextElement.FontSizeProperty, w < 370 ? 12d : 14d);
         var shortView = constraint.Height < 330;

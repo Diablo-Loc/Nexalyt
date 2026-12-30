@@ -6,7 +6,8 @@ Keep the existing physical device boundaries. Compact mode prioritizes a measure
 channel for each role per source device, and includes explicit pins. Click to inspect source details without hover popups. Retain available clocks,
 power, hotspot, memory temperatures, fans and disk rates in compact. No cross-GPU
 deduplication by model or index. Searching bypasses compact mode. Full view groups
-core and logical thread rows under CPU. Changes are presentation-only.
+core and logical thread rows under CPU. Keep search and close controls free of
+hover tips, with accessible names and Ctrl+F. Changes are presentation-only.
 
 ## Hardware Monitor table · UI only
 

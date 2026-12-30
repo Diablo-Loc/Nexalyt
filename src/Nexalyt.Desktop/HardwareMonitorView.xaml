@@ -211,12 +211,12 @@
           <Path Margin="12,0,8,0" VerticalAlignment="Center" Stroke="#ACBED6" StrokeThickness="1.45"
                 Data="M1,7 A6,6 0 1 1 13,7 A6,6 0 1 1 1,7 M11,11 L16,16"/>
           <Button x:Name="Clear" DockPanel.Dock="Right" Width="30" Style="{StaticResource Plain}" Click="ClearSearch"
-                  Visibility="Collapsed" HorizontalContentAlignment="Center" ToolTip="Xóa tìm kiếm" Content="×" FontSize="19"/>
+                  Visibility="Collapsed" HorizontalContentAlignment="Center" AutomationProperties.Name="Xóa tìm kiếm" Content="×" FontSize="19"/>
           <Grid>
             <TextBlock x:Name="Hint" Text="Tìm mọi cảm biến…" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                        Margin="4,0" Foreground="#A7BCD5" IsHitTestVisible="False"/>
             <TextBox x:Name="Search" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" MaxLength="96"
-                     Padding="2,0" TextChanged="SearchChanged" AutomationProperties.Name="Tìm cảm biến" ToolTip="Ctrl+F"/>
+                     Padding="2,0" TextChanged="SearchChanged" AutomationProperties.Name="Tìm cảm biến" AutomationProperties.AcceleratorKey="Ctrl+F"/>
           </Grid>
         </DockPanel>
       </Border>
@@ -321,17 +321,14 @@
           </ControlTemplate>
         </ToggleButton.Template>
       </ToggleButton>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <TextBlock x:Name="Count" Foreground="#AEC3DB" TextTrimming="CharacterEllipsis"/>
-        <TextBlock x:Name="DetailHint" Foreground="#A2B6CC" Margin="20,0,0,0" Text="Chọn dòng để xem chi tiết"/>
-      </StackPanel>
+      <TextBlock x:Name="Count" VerticalAlignment="Center" Foreground="#AEC3DB" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
     <Border Grid.Row="2" Margin="6" VerticalAlignment="Bottom" HorizontalAlignment="Right" BorderBrush="#46617C" BorderThickness="1"
             Background="#15263C" Padding="14" MaxWidth="420" CornerRadius="9" Visibility="{Binding IsChecked, ElementName=Info, Converter={StaticResource Show}}">
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
           <DockPanel>
-            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Padding="8,2" Content="×" FontSize="18" Click="CloseInfo" ToolTip="Đóng"/>
+            <Button DockPanel.Dock="Right" Style="{StaticResource Plain}" Padding="8,2" Content="×" FontSize="18" Click="CloseInfo" AutomationProperties.Name="Đóng"/>
             <TextBlock Text="Nguồn và thời gian" VerticalAlignment="Center" FontWeight="SemiBold"/>
           </DockPanel>
           <TextBlock Margin="0,8" TextWrapping="Wrap" Text="Chọn một dòng để xem nguồn và giờ lấy mẫu. Biểu đồ dùng 60 giây gần nhất trong lần mở tab này. Mỗi dòng có thang riêng."/>
