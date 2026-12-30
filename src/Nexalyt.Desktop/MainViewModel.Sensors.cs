@@ -100,6 +100,7 @@ public sealed partial class MainViewModel
 
     internal void SetAcerSnapshot(AcerSensorSnapshot.Snapshot? snapshot, string? status = null)
     {
+        _gamingAcerReceived = _time.GetTimestamp();
         _acerSensors = snapshot;
         _acerSnapshotStatus = status;
         _presentedSensorState = null;

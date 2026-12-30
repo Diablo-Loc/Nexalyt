@@ -368,7 +368,7 @@ public sealed class GamingTraceTests
         {
             GpuIdentityVerified = false, Gpu = null, GpuTemperature = null, GpuPower = null, GpuAdapterKey = null,
             SeparateAdapters = [new("secret-id", "secret-device", 10, null, null, null, null, null),
-                new("private-id", "private-device", 42, 61, 36, 1300, 2, 8)]
+                new("private-id", "private-device", 42, 61, 36, 1300, 2, 8) { Heat = new(75, 90, null, 6000, 1500) }]
         }).ToArray();
         session = session with { Hardware = session.Hardware with { Timeline = samples, GpuMean = null } };
         var spike = GamingDiagnosis.Events(session, stream)[0];
@@ -378,6 +378,8 @@ public sealed class GamingTraceTests
         StringAssert.Contains(data, "device=2,load_pct=42.00,temperature_c=61.00");
         StringAssert.Contains(data, "system_adapters_not_render_identity");
         StringAssert.Contains(data, "device=2 load_pct=42(");
+        StringAssert.Contains(data, "vram_junction_C=90.00");
+        StringAssert.Contains(data, "hotspot_C=75(");
         Assert.IsFalse(data.Contains("secret-", StringComparison.Ordinal));
         Assert.IsFalse(data.Contains("private-", StringComparison.Ordinal));
         Assert.IsFalse(GamingDiagnosis.SelectedEvidence(session, stream, null).Contains("nearest_devices_", StringComparison.Ordinal));
@@ -808,10 +810,16 @@ public sealed class GamingTraceTests
             [Row(Nexalyt.Contracts.PerformanceCounterKind.OverviewProcessGpu, process, 40, adapters: ["dxcore-gpu-01"]),
              Row(Nexalyt.Contracts.PerformanceCounterKind.WindowsGpuIntegratedRole, "dxcore-gpu-01", 0, "NVIDIA RTX", luid: 99),
              Row(Nexalyt.Contracts.PerformanceCounterKind.NvidiaTemperature, "nvml-gpu-00", 81, luid: 99),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.NvidiaHotspotTemperature, "nvml-gpu-00", 86, luid: 99),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.NvidiaMemoryJunctionTemperature, "nvml-gpu-00", 90, luid: 99),
+             Row(Nexalyt.Contracts.PerformanceCounterKind.NvidiaMemoryTemperature, "nvml-gpu-01", 70, luid: 100),
              Row(Nexalyt.Contracts.PerformanceCounterKind.NvidiaPower, "nvml-gpu-01", 33, luid: 100)]);
         var joinedWire = System.Text.Json.JsonSerializer.Deserialize<Nexalyt.Contracts.PerformanceCounterSnapshot>(System.Text.Json.JsonSerializer.Serialize(joined))!;
         var gameGpu = GamingLabViewModel.AttributeGameGpu(original, joinedWire, frame, target);
         Assert.AreEqual(81, gameGpu.GpuTemperature);
+        Assert.AreEqual(86, gameGpu.GpuHeat!.Hotspot);
+        Assert.AreEqual(90, gameGpu.GpuHeat.Junction);
+        Assert.IsNull(gameGpu.GpuHeat.Memory);
         Assert.IsNull(gameGpu.GpuPower, "Foreign adapter power must stay unavailable.");
         Assert.IsNull(GamingDiagnosis.QualifiedGpu(original)!.Gpu);
         Assert.IsFalse(GamingDiagnosis.PlainSuspected(100, default, original).Contains("Tải GPU", StringComparison.Ordinal));

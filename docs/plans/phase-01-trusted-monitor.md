@@ -1,5 +1,15 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Gaming Lab thermal projection
+
+Reuse existing Live samples only while capturing a benchmark. The 1.5 s freshness
+window for auxiliary samples applies on the capture clock, with one consumption per
+source timestamp. The Acer PCH snapshot stays one-shot. Portable explicitly named PCH
+channels can form a time series. No new helper, driver, native call, polling or limit
+override. Unknown GPU identity retains device-specific samples without identifying a
+renderer. Temperature maxima and clock changes are context, not hardware limit flags.
+Old archives remain readable and cannot supply missing channels retroactively.
+
 ## NVIDIA readout qualification for rc.18 · 29 December 2026
 
 Owner approved local read-only measurements, the required NVML bindings,

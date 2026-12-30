@@ -19,6 +19,29 @@ public sealed class GamingBenchmarkArchiveTests
     }
 
     [TestMethod]
+    public async Task ThermalChannelsRoundTripAndInvalidOrUnattributedHeatIsRejected()
+    {
+        var original = Snapshot();
+        var point = original.Hardware[0] with
+        {
+            GpuAdapterKey = "test", GpuHeat = new(72, 90, null, 8000, 1500),
+            SystemHeat = new(89, 66, 42, 55, 47, 56, 40, null, .3, null)
+        };
+        var file = original with { Schema = 2, Hardware = [point] };
+        using var buffer = new MemoryStream();
+        await GamingBenchmarkArchive.WriteAsync(buffer, file, CancellationToken.None);
+        var replay = await GamingBenchmarkArchive.ReadAsync(buffer, CancellationToken.None);
+        Assert.AreEqual(point.GpuHeat, replay.Hardware[0].GpuHeat);
+        Assert.AreEqual(point.SystemHeat, replay.Hardware[0].SystemHeat);
+        Assert.IsNull(original.Hardware[0].GpuHeat);
+        foreach (var bad in new[] { point with { GpuIdentityVerified = false },
+            point with { GpuHeat = point.GpuHeat! with { Junction = 200 } },
+            point with { SystemHeat = point.SystemHeat! with { Pch = double.NaN } },
+            point with { SystemHeat = point.SystemHeat! with { PortableAgeSeconds = 8 } } })
+        { Assert.ThrowsExactly<InvalidDataException>(() => (file with { Hardware = [bad] }).Validate()); }
+    }
+
+    [TestMethod]
     public async Task DriverInventoryRoundTripsWithoutGuessingHistoricalConfiguration()
     {
         var setup = GamingMachine.Snapshot(SystemOverview.Unavailable, 22631,

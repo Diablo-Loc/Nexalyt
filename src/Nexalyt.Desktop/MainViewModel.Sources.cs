@@ -122,6 +122,7 @@ public sealed partial class MainViewModel
     internal void PresentSpdTemperatures(IntelCpuLiveSession.DimmSensor[]? sensors)
     {
         if (sensors is null && _spdTemperatures.Count == 0) { return; }
+        _gamingSpdReceived = _time.GetTimestamp();
         _spdTemperatures = sensors is null ? ReadOnlyCollection<OverviewDimmReading>.Empty : Array.AsReadOnly(sensors.OrderBy(sensor => sensor.Address)
             .Select(sensor => new OverviewDimmReading(
                 FormattableString.Invariant($"SPD 0x{sensor.Address:X2}"),

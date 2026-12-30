@@ -1,5 +1,22 @@
 # Nexalyt — current progress
 
+## Gaming Lab · thermal evidence after rc.18
+
+Source and offline fixtures for archive, charts, A/B and anonymized Gemini context.
+The optional channels include GPU hotspot, memory junction, memory temperature,
+memory clock, fan, hottest CPU core, PCH, board, VRM, RAM, drives, ACPI and battery.
+Availability depends on existing validated providers. No new trace or API call.
+Test on a fresh installed benchmark before claiming hardware coverage. GPU and CPU
+thermal/power limit flags are not available from the current Gaming Lab sources.
+
+ReleaseReview passed 2,043 ordinary and 3 recovery tests, 27 packaging checks,
+zero build warnings/errors. Five new fixtures cover independent thermal channels,
+archive validation, capture gaps, per-device ordering and warm-window comparison.
+Read-only replay via the Release archive reader and the local Gemini projection
+preserved 60.36 FPS in all three existing BH3 sessions (34.81, 60.18 and 60.16 s).
+No hotspot or VRAM temperatures were inferred for those files. Live thermal
+coverage, UI rendering and Gemini responses remain unverified on this revision.
+
 ## Hardware Monitor · private rc.18 verified · 29/12/2026
 
 Installed 1.0.7.88 from cea07a6, verified 533/533 payload files. ReleaseReview

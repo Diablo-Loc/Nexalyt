@@ -89,7 +89,7 @@ public sealed partial class MainViewModel
     private double? PortableCpuTemperature => CpuPackageValue(PortableCpuValues, "Temperature");
     private double? PortableCpuPower => CpuPackageValue(PortableCpuValues, "Power");
     private OverviewDimmReading[] PortableDimmTemperatures => DimmTemperatures(PortableSensors?.Sensors ?? []);
-    private static IEnumerable<PortableSensorValue> DimmReadings(IEnumerable<PortableSensorValue> sensors) => sensors
+    internal static IEnumerable<PortableSensorValue> DimmReadings(IEnumerable<PortableSensorValue> sensors) => sensors
         .Where(s => s.Device.StartsWith("/memory/dimm/", StringComparison.Ordinal) && s.Kind == "Temperature" &&
             (s.RawId ?? s.Id).EndsWith("/temperature/0", StringComparison.Ordinal) && s.Value is >= 0 and <= 125)
         .GroupBy(s => s.Device, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single());

@@ -74,11 +74,13 @@ function Assert-NexalytNativeSource {
     # 1000-file/32MiB history bounds and no new imports. Full-selection backup
     # preflight retains4GiB/reserve limits. Helper preserves preview skip counts;
     # coordinator stops on cancellation/accounting mismatch, never widens targets.
+    # Gaming: stamp reception of existing SPD updates. DimmReadings changes only
+    # from private to internal to share the exact rejection of duplicate DIMM channels.
     $portablePins = @{
-        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '015F198B248637FE0DF0CAA96E6D3EEEB4DE309BA4BCF0D9BF063C5F07C82D8A'
+        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = 'BF7C0BC950FE31FA1C05C6D4F1024B8E7C4F9A6E361697ED24990A0677FD33E2'
         # Hardware Monitor. QPC sample identity, source loss, device labels and single-package attribution.
         # Acquisition, native interfaces, privileges and freshness limits are unchanged.
-        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'EA0B08D9C66A34AEB8F92BFFD1D48045C014841253F804208F1BA6FD8AADA847'
+        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'ACD3648BBF930F0D8FAB55868DF8F6D30CC01337397F0E0D34ADAAA99BEC4A72'
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '5B9CB1E1EEF68F2DF63D905F206100813E696E08EE4E752D9F4CD0FF7F93F917'
         'src/Nexalyt.Desktop/PortableSensorSession.cs' = 'E26907FE913E03D22F2F490C4676D01CC6BAF1D766BB25DE689B4D475EE21F51'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
@@ -424,6 +426,12 @@ function Assert-NexalytNativeSource {
     # Owner11Dec: optional latency-specific instruction +24KiB projected evidence cap, same transport; ADR0017.
     # Optional Gaming Lab/Diagnostics query: fixed Google endpoint, explicit send, bounded selected evidence; no disk or process access.
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingThermals.cs') {
+        # Optional hardware series share the same explicit Gaming send as the main projection.
+        # Outgoing labels are fixed keys or anonymous device ordinals, never source/device names.
+        $thermalHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
+        if ($thermalHash -cne 'C2FD99B892030232078F2589EC37CF8E31421DD6C05A09B9E86B274B39AD9A9D') { throw 'Review Gaming thermal projection, freshness, device identity and privacy.' }
+    }
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
         # Owner10Dec: same fixed Google host/headers/no redirects, 32KiB wire response and60s per request; administration schema4096tokens/16000chars only, existing chat defaults retained.
@@ -439,7 +447,9 @@ function Assert-NexalytNativeSource {
         # range, CPU window overlaps and per-adapter summaries. No process, service, path or adapter names.
         # rc.16 anonymous times, categories and counts only. Checked against cc4d2e3
         # from MaxQuestion to EOF: identical transport, limits and consent path.
-        if ($geminiHash -cne '3A54B25619AD77B5A01FC02AA43A4A377415AD7BAF7FB03F5FE94E43A7AFDF98') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # Post rc.18: numeric thermal observations, anonymous adapter phases and fixed advice codes.
+        # Transport from MaxQuestion through EOF unchanged. Existing 24 KiB gate and explicit Send retained.
+        if ($geminiHash -cne '777CC9E9736E4F14D8ADDEC737929D4DB2CD198EB7D1F7C5D4D06D9061DB7720') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

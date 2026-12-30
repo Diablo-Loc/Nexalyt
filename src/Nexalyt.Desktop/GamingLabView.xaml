@@ -752,11 +752,23 @@
               </ListBox>
               <TextBlock Text="{Binding DiagnosticEmptyExplanation}" FontSize="14" TextWrapping="Wrap" Margin="0,0,0,12"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Items.Count, ElementName=DiagnosisSpikes}" Value="0"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
               <Border BorderBrush="#FF2A4055" BorderThickness="0,1,0,1" Padding="0,13" Margin="0,5,0,18">
-                <StackPanel><WrapPanel><TextBlock Text="Diễn biến cùng thời gian" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,8"/><ComboBox x:Name="DiagnosisChannel" SelectedValuePath="Tag" SelectedIndex="0" SelectionChanged="DiagnosisChannelChanged" MinWidth="180" Margin="0,0,0,8" Style="{DynamicResource Nexalyt.MetricSelector}" AutomationProperties.Name="Dữ liệu phần cứng trên biểu đồ"><ComboBoxItem Content="I/O toàn máy · MB/s" Tag="Io"/><ComboBoxItem Content="GPU Busy / Wait · ms" Tag="GpuTime"/><ComboBoxItem Content="Tải CPU / GPU · %" Tag="Load"/><ComboBoxItem Content="Nhiệt CPU / GPU · °C" Tag="Thermal"/><ComboBoxItem Content="Xung CPU / GPU · MHz" Tag="Clock"/><ComboBoxItem Content="Công suất CPU / GPU · W" Tag="Power"/><ComboBoxItem Content="RAM / VRAM · GiB" Tag="Memory"/></ComboBox></WrapPanel>
+                <StackPanel><WrapPanel><TextBlock Text="Diễn biến cùng thời gian" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,8"/><ComboBox x:Name="DiagnosisChannel" SelectedValuePath="Tag" SelectedIndex="0" SelectionChanged="DiagnosisChannelChanged" MinWidth="180" Margin="0,0,0,8" Style="{DynamicResource Nexalyt.MetricSelector}" AutomationProperties.Name="Dữ liệu phần cứng trên biểu đồ"><ComboBoxItem Content="I/O toàn máy · MB/s" Tag="Io"/><ComboBoxItem Content="GPU Busy / Wait · ms" Tag="GpuTime"/><ComboBoxItem Content="Tải CPU / GPU · %" Tag="Load"/><ComboBoxItem Content="Nhiệt CPU / GPU · °C" Tag="Thermal"/>
+                    <ComboBoxItem Content="CPU / GPU Hotspot · °C" Tag="Hotspot" Visibility="Collapsed"/>
+                    <ComboBoxItem Content="CPU / VRAM Junction · °C" Tag="Junction" Visibility="Collapsed"/>
+                    <ComboBoxItem Content="CPU / Bộ nhớ GPU · °C" Tag="GpuMemoryTemp" Visibility="Collapsed"/>
+                    <ComboBoxItem Content="PCH / VRM · °C" Tag="BoardHeat" Visibility="Collapsed"/>
+                    <ComboBoxItem Content="RAM / Ổ lưu trữ · °C" Tag="StorageHeat" Visibility="Collapsed"/>
+                    <ComboBoxItem Content="Xung CPU / GPU · MHz" Tag="Clock"/><ComboBoxItem Content="Công suất CPU / GPU · W" Tag="Power"/><ComboBoxItem Content="RAM / VRAM · GiB" Tag="Memory"/></ComboBox></WrapPanel>
                   <local:GamingDiagnosticChart x:Name="DiagnosisChart" Height="248" Series="{Binding AnalysisStream.Stream}" Points="{Binding AnalysisSession.Hardware.Timeline}" StartSeconds="{Binding AnalysisPlotStart}" EndSeconds="{Binding AnalysisPlotEnd}" SelectedSeconds="{Binding SelectedItem.StartSeconds, ElementName=DiagnosisSpikes}" SelectedMilliseconds="{Binding SelectedItem.DurationMilliseconds, ElementName=DiagnosisSpikes}" AutomationProperties.Name="Frametime và phần cứng dùng chung trục thời gian"/>
                   <TextBlock Text="{Binding SelectedItem.SampleScope, ElementName=DiagnosisSpikes}" Foreground="#FFA9BFD4" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0"/>
                 </StackPanel>
               </Border>
+              <Expander Header="Nhiệt độ trong khoảng đang xem" Foreground="#FFFFC775" Margin="0,0,0,12">
+                <Expander.Style><Style TargetType="Expander"><Style.Triggers>
+                  <DataTrigger Binding="{Binding ThermalSummary}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                </Style.Triggers></Style></Expander.Style>
+                <TextBlock Text="{Binding ThermalSummary}" TextWrapping="Wrap" FontSize="14" LineHeight="23" Foreground="#FFE1EDF8" Margin="0,8,0,0"/>
+              </Expander>
               <Grid x:Name="DiagnosisEvidenceGrid">
                 <Grid.Style>
                   <Style TargetType="Grid">

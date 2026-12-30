@@ -129,11 +129,11 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             Processes is null || Processes.Length > 1802)
         { throw new InvalidDataException("Phiên benchmark không hợp lệ hoặc dùng phiên bản/đồng hồ chưa hỗ trợ."); }
         static bool InvalidAdapters(GamingHardwarePoint p) => p.SeparateAdapters is { } rows &&
-            (p.GpuIdentityVerified || p.GpuAdapterKey is not null || p.Gpu is not null || p.GpuTemperature is not null ||
+            (p.GpuIdentityVerified || p.GpuHeat is not null || p.GpuAdapterKey is not null || p.Gpu is not null || p.GpuTemperature is not null ||
              p.GpuPower is not null || p.GpuClockMhz is not null || p.VramUsed is not null || p.VramTotal is not null ||
              rows.Length is < 1 or > 8 || rows.Any(r => r is null || string.IsNullOrWhiteSpace(r.Key) || r.Key.Length > 128 ||
                 r.Name is null || !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(r.Name) ||
-                !Optional(r.Load, 100) || !Optional(r.Temperature, 150) || !Optional(r.Power) || !Optional(r.ClockMhz) ||
+                r.Heat is { Valid: false } || !Optional(r.Load, 100) || !Optional(r.Temperature, 150) || !Optional(r.Power) || !Optional(r.ClockMhz) ||
                 !Optional(r.UsedGiB) || !Optional(r.CapacityGiB)) || rows.Select(r => r.Key).Distinct(StringComparer.Ordinal).Count() != rows.Length);
         long ranges = 0;
         foreach (var stream in Trace.Streams)
@@ -155,7 +155,8 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             ValidateFrameConsistency(stream);
         }
         if (!Trace.Streams.Any(s => s.IntervalCount > 0) || !Ordered(Hardware.Select(p => p?.Seconds ?? double.NaN)) || !Ordered(Processes.Select(p => p?.Seconds ?? double.NaN)) ||
-            Hardware.Any(p => p is null || InvalidAdapters(p) || !Time(p.Seconds) || p.GpuIdentityNote is null || p.GpuIdentityNote.Length > 512 || p.GpuAdapterKey?.Length > 128 ||
+            Hardware.Any(p => p is null || InvalidAdapters(p) || p.SystemHeat is { Valid: false } ||
+                p.GpuHeat is not null && (!p.GpuHeat.Valid || !p.GpuIdentityVerified || string.IsNullOrWhiteSpace(p.GpuAdapterKey)) || !Time(p.Seconds) || p.GpuIdentityNote is null || p.GpuIdentityNote.Length > 512 || p.GpuAdapterKey?.Length > 128 ||
                 !Optional(p.Cpu, 100) || !Optional(p.Ram, 100) || !Optional(p.Gpu, 100) || !Optional(p.CpuTemperature, 150) || !Optional(p.GpuTemperature, 150) ||
                 !Optional(p.IntelOffset, 1.5) || !Optional(p.CpuPower) || !Optional(p.GpuPower) || !Optional(p.RamUsed) || !Optional(p.RamTotal) ||
                 !Optional(p.VramUsed) || !Optional(p.VramTotal) || !Optional(p.CpuEffectiveMhz) || !Optional(p.CpuReportedMhz) ||

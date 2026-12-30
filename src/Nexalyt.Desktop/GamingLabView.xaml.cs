@@ -185,7 +185,7 @@ public partial class GamingLabView : UserControl
     }
 
     private void ObserveGamingHardware(Nexalyt.Modules.Telemetry.HistoryFrame frame, IReadOnlyList<Nexalyt.Contracts.MetricObservation> intel)
-        => _model?.ObserveHardware(frame, intel, _sources?.GamingCounters);
+        => _model?.ObserveHardware(frame, intel, _sources?.GamingCounters, _sources);
 
     internal async Task StopForCloseAsync()
     {
@@ -329,6 +329,15 @@ public partial class GamingLabView : UserControl
         }
         if (args.PropertyName != nameof(GamingLabViewModel.AnalysisStream)) { return; }
         var preferGpu = _model?.AnalysisStream?.Stream.Timeline.Any(p => p.Timing.GpuBusy.HasValue || p.Timing.GpuWait.HasValue) == true;
+        var points = _model?.AnalysisSession?.Hardware.Timeline ?? [];
+        foreach (var item in DiagnosisChannel.Items.OfType<ComboBoxItem>())
+        {
+            if (item.Tag is not ("Hotspot" or "Junction" or "GpuMemoryTemp" or "BoardHeat" or "StorageHeat")) { continue; }
+            var present = GamingDiagnosticChart.HasThermalChannel(points, (string)item.Tag);
+            if (!present && item.IsSelected) { DiagnosisChannel.SelectedValue = "Thermal"; }
+            item.Visibility = present ? Visibility.Visible : Visibility.Collapsed;
+            item.IsEnabled = present;
+        }
         if (preferGpu != _gpuChannelPreferred)
         {
             if (preferGpu && DiagnosisChannel.SelectedValue is "Io") { DiagnosisChannel.SelectedValue = "GpuTime"; }
@@ -1531,8 +1540,8 @@ public sealed class GamingDiagnosticChart : FrameworkElement
         if (near is null || Math.Abs(near.Seconds - seconds) > 2) { ToolTip = $"{seconds:0.##} s · Không có số đo cảm biến gần mốc"; return; }
         var (a, b) = Values(near, Channel);
         static string N(double? v) => v is { } number ? number.ToString("0.##", CultureInfo.CurrentCulture) : "Không có số đo";
-        var labels = Channel switch { "Load" => "CPU / GPU · %", "Thermal" => "CPU / GPU · °C", "Clock" => "CPU hiệu dụng / GPU nguồn báo · MHz", "Power" => "CPU / GPU · W", "Memory" => "RAM / VRAM · GiB", _ => "Đọc / ghi toàn máy · MB/s" };
-        ToolTip = near.SeparateAdapters is { Length: > 0 } && Channel is ("Load" or "Thermal" or "Clock" or "Power" or "Memory")
+        var labels = ChannelLabel;
+        ToolTip = near.SeparateAdapters is { Length: > 0 } && Channel is ("Load" or "Thermal" or "Hotspot" or "Junction" or "GpuMemoryTemp" or "Clock" or "Power" or "Memory")
             ? $"Mẫu gốc {near.Seconds:0.##} s · {labels.Split(" / ")[0]} {N(a)} {labels.Split(" · ")[^1]}\n{string.Join("\n", near.SeparateAdapters.Select(DeviceReading))}"
             : $"Mẫu gốc {near.Seconds:0.##} s · {labels}\n{N(a)} / {N(b)}";
     }
@@ -1550,6 +1559,29 @@ public sealed class GamingDiagnosticChart : FrameworkElement
         Brushes.CornflowerBlue, Brushes.Pink, Brushes.Silver, Brushes.Bisque];
     private string[] _deviceKeys = [];
 
+    private string ChannelLabel => Channel switch
+    {
+        "Load" => "CPU / GPU · %", "Thermal" => "CPU / GPU · °C", "Hotspot" => "CPU / GPU Hotspot · °C",
+        "Junction" => "CPU / VRAM Junction · °C", "GpuMemoryTemp" => "CPU / Bộ nhớ GPU · °C",
+        "BoardHeat" => "PCH / VRM · °C", "StorageHeat" => "RAM / Ổ lưu trữ · °C",
+        "Clock" => "CPU hiệu dụng / GPU nguồn báo · MHz", "Power" => "CPU / GPU · W",
+        "Memory" => "RAM / VRAM · GiB", _ => "Đọc / ghi toàn máy · MB/s"
+    };
+
+    internal static bool HasThermalChannel(IReadOnlyList<GamingHardwarePoint> points, string channel) =>
+        points.Any(p => channel switch
+        {
+            "BoardHeat" => p.SystemHeat?.Pch.HasValue == true || p.SystemHeat?.Vrm.HasValue == true,
+            "StorageHeat" => p.SystemHeat?.DimmMax.HasValue == true || p.SystemHeat?.DriveMax.HasValue == true,
+            _ => p.GpuIdentityVerified && HeatValue(p.GpuHeat, channel).HasValue ||
+                 p.SeparateAdapters?.Any(d => HeatValue(d.Heat, channel).HasValue) == true
+        });
+
+    private static double? HeatValue(GamingGpuHeat? heat, string channel) => channel switch
+    {
+        "Hotspot" => heat?.Hotspot, "Junction" => heat?.Junction, "GpuMemoryTemp" => heat?.Memory, _ => null
+    };
+
     private static double? DeviceValue(GamingHardwarePoint point, string key, string channel)
     {
         if (point.GpuIdentityVerified && point.GpuAdapterKey == key) { return Values(point, channel).B; }
@@ -1557,7 +1589,7 @@ public sealed class GamingDiagnosticChart : FrameworkElement
         return channel switch
         {
             "Load" => device?.Load, "Thermal" => device?.Temperature, "Clock" => device?.ClockMhz,
-            "Power" => device?.Power, "Memory" => device?.UsedGiB, _ => null,
+            "Power" => device?.Power, "Memory" => device?.UsedGiB, _ => HeatValue(device?.Heat, channel),
         };
     }
     private string DeviceReading(GamingAdapterSample sample)
@@ -1571,6 +1603,9 @@ public sealed class GamingDiagnosticChart : FrameworkElement
         return channel switch
         {
             "Load" => (p.Cpu, p.Gpu), "Thermal" => (p.CpuTemperature, p.GpuTemperature),
+            "BoardHeat" => (p.SystemHeat?.Pch, p.SystemHeat?.Vrm),
+            "StorageHeat" => (p.SystemHeat?.DimmMax, p.SystemHeat?.DriveMax),
+            "Hotspot" or "Junction" or "GpuMemoryTemp" => (p.CpuTemperature, HeatValue(p.GpuHeat, channel)),
             "Clock" => (p.CpuEffectiveMhz, p.GpuClockMhz), "Power" => (p.CpuPower, p.GpuPower),
             "Memory" => (p.RamUsed, p.VramUsed), _ => (p.DiskReadBytesPerSecond / 1_000_000, p.DiskWriteBytesPerSecond / 1_000_000),
         };
@@ -1614,11 +1649,11 @@ public sealed class GamingDiagnosticChart : FrameworkElement
             prior = point;
         }
         if (frames.Length == 0) { Text("Không có số đo khung hình", left, 58, muted); }
-        var labels = Channel switch { "Load" => "CPU / GPU · %", "Thermal" => "CPU / GPU · °C", "Clock" => "CPU hiệu dụng / GPU nguồn báo · MHz", "Power" => "CPU / GPU · W", "Memory" => "RAM / VRAM · GiB", _ => "Đọc / ghi toàn máy · MB/s" };
+        var labels = ChannelLabel;
         var gpu = Channel == "GpuTime";
         var points = gpu ? Array.Empty<GamingHardwarePoint>() : (Points ?? []).Where(p => p.Seconds >= StartSeconds && p.Seconds <= end).ToArray();
         // Keep the same slot for a device even if a sample changes adapter order or lacks a reading.
-        _deviceKeys = Channel is ("Load" or "Thermal" or "Clock" or "Power" or "Memory") &&
+        _deviceKeys = Channel is ("Load" or "Thermal" or "Hotspot" or "Junction" or "GpuMemoryTemp" or "Clock" or "Power" or "Memory") &&
             Points is { } source && source.Any(p => p.SeparateAdapters is { Length: > 0 })
             ? source.SelectMany(p => p.SeparateAdapters?.Select(a => a.Key)
                 ?? (p.GpuIdentityVerified && p.GpuAdapterKey is { } key ? [key] : Array.Empty<string>()))
@@ -1635,8 +1670,9 @@ public sealed class GamingDiagnosticChart : FrameworkElement
         if (_deviceKeys.Length > 0)
         {
             var unit = labels.Split(" · ")[^1];
-            Text($"{(Channel == "Memory" ? "RAM" : "CPU")} · {unit}", left, 119, cyan);
-            var x = left + 78;
+            var extraHeat = Channel is "Hotspot" or "Junction" or "GpuMemoryTemp";
+            Text(extraHeat ? labels : $"{(Channel == "Memory" ? "RAM" : "CPU")} · {unit}", left, 119, cyan);
+            var x = left + (extraHeat ? 178 : 78);
             for (var i = 0; i < _deviceKeys.Length; i++)
             {
                 var values = points.Select(p => DeviceValue(p, _deviceKeys[i], Channel)).ToArray();

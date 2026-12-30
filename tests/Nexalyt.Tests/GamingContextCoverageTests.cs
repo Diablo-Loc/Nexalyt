@@ -19,6 +19,105 @@ public sealed class GamingContextCoverageTests
     }
 
     [TestMethod]
+    public void BoardReadingsAreFreshExplicitAndDoNotInferPchFromGenericTemperatures()
+    {
+        var observations = RecordingArchiveTests.Frame(1, 25).Observations.Select(o =>
+            new Nexalyt.Contracts.MetricObservation(o.SessionId, o.DeviceAlias, o.ProviderVersion, o.Capability,
+                1, 2 * Stopwatch.Frequency, 3 * Stopwatch.Frequency, Stopwatch.Frequency, Stopwatch.Frequency, 0, o.Measurement)).ToArray();
+        Assert.AreEqual(Nexalyt.Modules.Telemetry.HistoryResult.Accepted,
+            Nexalyt.Modules.Telemetry.HistoryFrame.TryCreate(observations, observations.Select(o => o.Capability).ToArray(), out var frame));
+        var source = new PortableSensorFrame(1, 2 * Stopwatch.Frequency, 0, 1, false, "Complete",
+        [
+            new("/mainboard", "test", "Temperature", "PCH", "1", 69),
+            new("/mainboard", "test", "Temperature", "VR MOS", "2", 71),
+            new("/mainboard", "test", "Temperature", "System", "3", 49),
+            new("/intelcpu/0", "test", "Temperature", "CPU Core #1", "4", 78),
+            new("/intelcpu/0", "test", "Temperature", "CPU Core #1 Distance to TjMax", "5", 101),
+            new("/memory/dimm/1", "test", "Temperature", "DIMM", "lhm:FAKE", 52) { RawId = "/memory/dimm/1/temperature/0" },
+            new("/nvme/0", "test", "Temperature", "Composite", "6", 60),
+            new("/mainboard", "test", "Temperature", "Temperature #1", "7", 95)
+        ]);
+        var heat = GamingThermals.Read(frame!, source, null, null, null)!;
+        Assert.AreEqual(69, heat.Pch);
+        Assert.AreEqual(71, heat.Vrm);
+        Assert.AreEqual(49, heat.Board);
+        Assert.AreEqual(78, heat.CoreMax);
+        Assert.AreEqual(52, heat.DimmMax);
+        Assert.AreEqual(60, heat.DriveMax);
+        Assert.IsNull(GamingThermals.Read(frame!, source with { SourceQpc = 1 }, null, null, null));
+        Assert.IsNull(GamingThermals.Read(frame!, source with { SourceQpc = 4 * Stopwatch.Frequency }, null, null, null));
+        Assert.IsNull(GamingThermals.Read(frame!, source with { Sensors = source.Sensors[1..] }, null, null, null)!.Pch);
+        var point = new GamingHardwarePoint(3, 10, 45, 77, 68, 20, 62, 50) { SystemHeat = heat,
+            GpuIdentityVerified = true, GpuAdapterKey = "A", GpuHeat = new(76, 90, null, 8000, 1550) };
+        Assert.IsTrue(GamingDiagnosticChart.HasThermalChannel([point], "Junction"));
+        Assert.IsFalse(GamingDiagnosticChart.HasThermalChannel([point], "GpuMemoryTemp"));
+        Assert.AreEqual(90, GamingDiagnosticChart.Values(point, "Junction").B);
+        Assert.AreEqual(69, GamingDiagnosticChart.Values(point, "BoardHeat").A);
+        Assert.IsNull(GamingDiagnosticChart.Values(point with { GpuIdentityVerified = false }, "Hotspot").B);
+    }
+
+    [TestMethod]
+    public void WarmWindowsUseActualFrameTimeAndDoNotBridgeLostCoverage()
+    {
+        var samples = Enumerable.Range(0, 40).Select(i => new GamingHardwarePoint(i, 40, 50, null, i < 20 ? 60 : 78, 30, null, null)).ToArray();
+        var session = Session(samples) with { DurationSeconds = 40 };
+        var timeline = Enumerable.Range(0, 40).Select(i => new GamingTimelinePoint(i, i + 1, i < 20 ? 100 : 50,
+            i < 20 ? 10 : 20, 10, 25, i == 0)).ToArray();
+        var stream = session.Streams[0] with { Stream = session.Streams[0].Stream with { Timeline = timeline } };
+        var report = GamingThermals.Drift(session, stream, true);
+        StringAssert.Contains(report, "fps=100.00/50.00");
+        StringAssert.Contains(report, "cpu_C=60.0/78.0");
+        timeline[20] = timeline[20] with { GapBefore = true };
+        Assert.AreEqual("", GamingThermals.Drift(session, stream, true));
+        timeline[20] = timeline[20] with { GapBefore = false, MaximumMilliseconds = 1900 };
+        Assert.AreEqual("", GamingThermals.Drift(session, stream, true));
+    }
+
+    [TestMethod]
+    public void ThermalCoverageSeparatesHighReadingFromClockEvidenceAndRejectsCrossAdapterJoins()
+    {
+        var data = Enumerable.Range(2, 10).Select(i => new GamingHardwarePoint(i, 60, 55, 82, 75, 32, 62, 40)
+        {
+            GpuIdentityVerified = true, GpuAdapterKey = "secret", GpuClockMhz = 1450,
+            GpuHeat = new(80, i < 8 ? 78 : 90, null, i < 8 ? 8000 : 5400, 1700),
+            SystemHeat = new(81, i < 8 ? 60 : 69, null, null, null, null, null, null, .5, null)
+        }).ToArray();
+        var rules = GamingDiagnosis.Trends(data, 10, 10.1);
+        Assert.IsTrue(rules.Any(r => r.Code == "junction_clock"));
+        Assert.IsTrue(rules.Any(r => r.Code == "context_pch"));
+        Assert.IsFalse(rules.Any(r => r.Code == "gpu_heat_clock"));
+        var flat = data.Select(p => p with { GpuHeat = p.GpuHeat! with { Junction = 90 }, SystemHeat = null }).ToArray();
+        Assert.AreEqual(0, GamingDiagnosis.Trends(flat, 10, 10.1).Count);
+        var split = data.Select(p => p with { GpuAdapterKey = p.Seconds < 8 ? "A" : "B" }).ToArray();
+        Assert.IsFalse(GamingDiagnosis.Trends(split, 10, 10.1).Any(r => r.Code == "junction_clock"));
+        var summary = GamingThermals.Summary([flat[0], flat[1], flat[8], flat[9]], true);
+        StringAssert.Contains(summary, "vram_junction_C[n=4,mean=90.00,max=90.00");
+        StringAssert.Contains(summary, "near_peak_span_s=1.00");
+        Assert.IsFalse(summary.Contains("secret", StringComparison.Ordinal));
+        Assert.IsFalse(summary.Contains("gpu_memory_C", StringComparison.Ordinal));
+        Assert.IsNull(GamingDiagnosis.QualifiedGpu(data[0] with { GpuIdentityVerified = false })!.GpuHeat);
+    }
+
+    [TestMethod]
+    public void SeparateDeviceHeatFollowsKeyAcrossReorderingAndNeverNamesTheRenderer()
+    {
+        var data = Enumerable.Range(2, 10).Select(i =>
+        {
+            var a = new GamingAdapterSample("secret", "privateGPU", 85, 63, 75, 1450, 5, 8)
+                { Heat = new(78, i < 8 ? 75 : 90, null, i < 8 ? 8000 : 5400, null) };
+            var b = new GamingAdapterSample("other", "privateIntel", 8, 48, 4, 450, null, null);
+            return new GamingHardwarePoint(i, 60, 50, null, 70, 35, null, null) { SeparateAdapters = i % 2 == 0 ? [a, b] : [b, a] };
+        }).ToArray();
+        var rule = GamingDiagnosis.Trends(data, 10, 10.1).Single();
+        Assert.AreEqual("device_memory_clock", rule.Code);
+        StringAssert.Contains(rule.Observation, "chưa xác định GPU render");
+        var evidence = GamingThermals.Summary(data, true, data[1]);
+        StringAssert.Contains(evidence, "unattributed_2_vram_junction_C");
+        Assert.IsFalse(evidence.Contains("private", StringComparison.Ordinal));
+        Assert.IsFalse(evidence.Contains("secret", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void SeparateDevicesCountOncePerInstantAndKeepLocalLabelsPrivate()
     {
         var a = new GamingAdapterSample("privateKeyA", "privateGpuA", 21, null, null, null, null, null);

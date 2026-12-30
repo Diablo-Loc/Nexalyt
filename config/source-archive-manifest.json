@@ -296,6 +296,7 @@
     "src/Nexalyt.Desktop/GeminiSettingsView.xaml",
     "src/Nexalyt.Desktop/GeminiSettingsView.xaml.cs",
     "src/Nexalyt.Desktop/GamingDiagnosis.cs",
+    "src/Nexalyt.Desktop/GamingThermals.cs",
     "src/Nexalyt.Desktop/GamingCorrelation.cs",
     "src/Nexalyt.Desktop/GamingObservation.cs",
     "src/Nexalyt.Desktop/GamingEtwRelay.cpp",
