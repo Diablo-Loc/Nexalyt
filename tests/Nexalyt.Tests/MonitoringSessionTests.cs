@@ -1285,6 +1285,10 @@ public sealed class MonitoringSessionTests
                     {
                         var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                         var maintenance = (MaintenanceViewModel)typeof(MainWindow).GetField("_maintenance", flags)!.GetValue(window)!;
+                        // Loaded starts the follow-up concurrently with Live. Its finally clears
+                        // both fields, so let it finish before installing the controlled drain.
+                        await maintenance.WaitForIdleAsync(CancellationToken.None);
+                        Assert.IsFalse(maintenance.IsWorking);
                         pendingMaintenance = maintenance;
                         typeof(MaintenanceViewModel).GetField("_busy", flags)!.SetValue(maintenance, scenario == "close-preparing-wait");
                         typeof(MaintenanceViewModel).GetField("_active", flags)!.SetValue(maintenance, maintenanceDrain.Task);
