@@ -148,7 +148,7 @@ internal static class WindowsRefreshMaintenance
             if (preflight.Unreadable) { return Finish("Partial", "Blocked", "Servicing status unavailable."); }
             if (preflight.ActiveTask) { return Finish("Partial", "Blocked", $"ServicingBusy:{preflight.HoldCode}"); }
             var scanStarted = DateTime.UtcNow;
-            var core = await WindowsRefresh.RunCoreAsync(operation, CheckWithBusyRetry, Snapshot, progress, canContinue, verifyOnly, token, continueReadOnlyChecks: !verifyOnly, beforeFallback: CheckReadiness, beforeRepair: coordinatorObserved ? Readiness : null);
+            var core = await WindowsRefresh.RunCoreAsync(operation, CheckWithBusyRetry, Snapshot, progress, canContinue, verifyOnly, token, continueReadOnlyChecks: !verifyOnly, beforeFallback: CheckReadiness, beforeRepair: waitForWorkers || coordinatorObserved ? Readiness : null);
             current = core;
             if (core.State != "Completed")
             {

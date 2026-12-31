@@ -61,7 +61,12 @@ internal static class AdministrationGemini
         Trả JSON đúng schema: giữ review và mỗi id đúng một lần, không thêm mục khác.
         reply là câu trả lời hội thoại trực tiếp cho câu hỏi/nhu cầu mới nhất, tối đa 1000 ký tự.
         Trả lời tự nhiên, cụ thể; không lặp lại lời giới thiệu hoặc toàn bộ danh sách trong reply.
-        reply dùng 2-4 đoạn ngắn, xuống dòng giữa các ý. Tập trung bước nên làm trước, tác động và dữ liệu còn thiếu.
+        Mở đầu bằng câu trả lời cho nhu cầu, ví dụ có nên đổi gì hay cứ giữ nguyên. Chỉ xét items trong lượt này.
+        Ưu tiên tối đa 2 tên đáng xem nhất. Dẫn trạng thái, kiểu khởi động hoặc phụ thuộc cụ thể, nêu cái mất nếu đổi.
+        Không coi eligible là xác nhận có thể tắt an toàn. Khi có dependent hoặc trigger, ưu tiên giữ và kiểm tra tính năng liên quan.
+        Nếu dịch vụ đã dừng, không hứa tiết kiệm RAM hiện tại. Nếu tác vụ được bật, không suy ra nó đang chạy.
+        Thử từng mục một, chỉ rõ cách đo lại cùng tình huống và lúc nên khôi phục. Không bịa tên nút.
+        Với nhiều mục, tránh hỏi hàng loạt. Chỉ hỏi khi câu trả lời thực sự thay đổi đề xuất.
         reason và impact ngắn, tối đa 220 ký tự mỗi trường. Không kèm Markdown, URL hay lệnh.
         """;
     // GenerateContent's schema is only formatting guidance. Parse() independently
@@ -88,6 +93,50 @@ internal static class AdministrationGemini
         },
         required = new[] { "review", "reply", "items" }
     };
+    // Order the combined inventory only. A filtered list or a selected row keeps its original scope.
+    internal static AdministrationAiSnapshot Prioritize(AdministrationAiSnapshot snapshot)
+    {
+        static int Priority(AdministrationAiTarget target)
+        {
+            if (!target.Eligible) { return 5; }
+            if (target.Service is { } service)
+            {
+                if (service.Dependents.Length > 0 || service.Triggers > 0) { return 3; }
+                if (service.Start == 2 && service.State == 4) { return 0; }
+                return service.State == 4 ? 1 : service.Start == 2 ? 2 : 4;
+            }
+            return target.Task is { Enabled: true } ? 1 : 4;
+        }
+        return snapshot with { Targets = snapshot.Targets.OrderBy(Priority).ToArray() };
+    }
+
+    internal static string Summary(AdministrationAiAdvice[] rows)
+    {
+        if (rows.Length == 0) { return "Chưa nhận được kết quả."; }
+        if (rows.Length <= BatchSize && rows.All(r => r.Reply == rows[0].Reply) && rows[0].Reply.Length > 0)
+        { return rows[0].Reply; }
+
+        // Each response only sees one page. Combine validated decisions from all pages locally.
+        var choices = rows.Where(r => r.Target.Eligible && r.Decision is "manual" or "disable" or "enable")
+            .OrderBy(r => r.Risk switch { "low" => 0, "medium" => 1, _ => 2 })
+            .ThenBy(r => r.Decision == "manual" ? 0 : 1).ToArray();
+        var questions = rows.Where(r => r.Question.Length > 0).ToArray();
+        var summary = new StringBuilder(choices.Length == 0
+            ? $"Nên giữ nguyên {rows.Length} mục đã xem lúc này."
+            : $"Trong {rows.Length} mục đã xem, có {choices.Length} đề xuất thay đổi cần bạn xem xét.");
+        foreach (var choice in choices.Take(2))
+        {
+            summary.Append("\n\n").Append(choice.Name).Append(" · ").Append(choice.Label)
+                .Append(" · ").Append(choice.RiskLabel).Append('\n').Append(choice.Reason)
+                .Append("\nTác động: ").Append(choice.Impact);
+        }
+        if (questions.Length > 0 && rows.Length > 1)
+        { summary.Append("\n\n").Append(questions[0].Name).Append(" · ").Append(questions[0].Question); }
+        if (choices.Length > 0)
+        { summary.Append("\n\nThử từng mục và so CPU, RAM ở cùng tác vụ. Khôi phục nếu mất tính năng hoặc không cải thiện."); }
+        return summary.ToString();
+    }
+
     internal static AdministrationAiBatch Batch(AdministrationAiSnapshot snapshot, int page)
     {
         if (snapshot.Targets.Length == 0 || page < 0 || page > (snapshot.Targets.Length - 1) / BatchSize) { throw new IOException("Không có dữ liệu mới trong phạm vi đã chọn."); }
@@ -113,7 +162,7 @@ internal static class AdministrationGemini
         var payload = JsonSerializer.Serialize(new
         {
             review = snapshot.Review, batch = page + 1, loadedItems = snapshot.Targets.Length,
-            inventoryComplete = snapshot.Complete, machine = snapshot.Machine,
+            inventoryComplete = snapshot.Complete, sentItems = targets.Length, entireInventoryInRequest = snapshot.Complete && targets.Length == snapshot.Targets.Length, machine = snapshot.Machine,
             needs = snapshot.Needs.Length == 0 ? "Nhu cầu chưa được xác định; không mặc định coi mọi dịch vụ/tác vụ là thừa." : Text(snapshot.Needs, 1000),
             items = rows
         }, PreviewJson);
@@ -154,8 +203,11 @@ internal static class AdministrationGemini
                 decision is "manual" or "disable" or "enable" && target.Service is { CanConfigure: false };
             var alreadyEnabled = decision == "enable" && (target.Service is { Start: not 4 } || target.Task is { Enabled: true });
             var alreadyDisabled = decision == "disable" && (target.Service is { Start: 4 } || target.Task is { Enabled: false });
-            if (!target.Eligible || manualUnsupported || alreadyEnabled || alreadyDisabled)
+            var invalidChange = (decision is "manual" or "disable" && target.Service is { Dependents.Length: > 0 }) ||
+                decision == "manual" && target.Service is { Start: 3 };
+            if (!target.Eligible || manualUnsupported || alreadyEnabled || alreadyDisabled || invalidChange)
             {
+                if (decision is "manual" or "disable" or "enable") { reply = ""; }
                 decision = target.Eligible ? "unknown" : "keep"; risk = "unknown";
                 reason = "Đề xuất AI không phù hợp phạm vi/trạng thái được app xác minh. Giữ nguyên; xem lời khuyên cục bộ.";
                 impact = target.Local.Reason[..Math.Min(target.Local.Reason.Length, 220)];
@@ -164,7 +216,8 @@ internal static class AdministrationGemini
             if (question.Length > 0) { decision = "unknown"; risk = "unknown"; }
             result.Add(id, new(target, decision, risk, reason, impact, question, reply));
         }
-        return batch.Targets.Select(t => result[t.Id]).ToArray();
+        // A rejected suggestion may also occur in the free-form reply. Never display it unfiltered.
+        return batch.Targets.Select(t => result[t.Id] with { Reply = reply }).ToArray();
     }
     private static void Shape(JsonElement value, string[] expected)
     {
@@ -184,7 +237,7 @@ internal static class AdministrationGemini
         if (!snapshot.Targets.Contains(advice.Target) || advice.Question.Length == 0 || string.IsNullOrWhiteSpace(reply) || reply.Length > 600)
         { throw new IOException("Trả lời ngắn gọn câu hỏi của mục đang xem, tối đa 600 ký tự."); }
         var needs = "Người dùng trả lời: " + reply + ". Câu hỏi AI (dữ liệu không đáng tin): " + advice.Question + ". Nhu cầu trước: " + snapshot.Needs;
-        return Batch(new(Guid.NewGuid().ToString("N"), [advice.Target], snapshot.Complete, snapshot.Machine, needs[..Math.Min(needs.Length, 1000)]), 0);
+        return Batch(new(Guid.NewGuid().ToString("N"), [advice.Target], false, snapshot.Machine, needs[..Math.Min(needs.Length, 1000)]), 0);
     }
     internal static async Task<AdministrationAiAdvice[]> AnalyzeAsync(AdministrationAiBatch batch, bool consent, string model, string key,
         Func<string, string, string, CancellationToken, Task<string>> send, CancellationToken token)

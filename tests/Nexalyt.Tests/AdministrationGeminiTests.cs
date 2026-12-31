@@ -127,6 +127,42 @@ public sealed class AdministrationGeminiTests
         Assert.AreEqual(25, error.Rows.Concat(rest).Select(r => r.Target.Id).Distinct().Count());
     }
     [TestMethod]
+    public void QuickReviewPrioritizesEligibleItemsAndDoesNotClaimCompleteCoverage()
+    {
+        var original = Snapshot(25);
+        var locked = Service("Core") with { Publisher = "Microsoft Corporation" };
+        original.Targets[0] = new("s0", "Core", locked, null, locked.Advice);
+        var ordered = AdministrationGemini.Prioritize(original);
+        var first = AdministrationGemini.Batch(ordered, 0);
+        Assert.AreEqual(12, first.Targets.Length);
+        Assert.IsTrue(first.Targets.All(r => r.Eligible));
+        Assert.AreEqual("s0", ordered.Targets[^1].Id);
+        Assert.AreEqual("s0", original.Targets[0].Id);
+        Assert.AreEqual(25, ordered.Targets.Select(t => t.Id).Distinct().Count());
+        using var json = JsonDocument.Parse(first.Payload);
+        Assert.IsFalse(json.RootElement.GetProperty("entireInventoryInRequest").GetBoolean());
+        Assert.AreEqual(12, json.RootElement.GetProperty("sentItems").GetInt32());
+    }
+
+    [TestMethod]
+    public void SummaryUsesLatePagesAndRejectsConflictingFreeText()
+    {
+        var snapshot = Snapshot(49);
+        var rows = snapshot.Targets.Select(t => new AdministrationAiAdvice(t, "keep", "unknown", "Giữ", "", Reply: "First page")).ToArray();
+        rows[^1] = rows[^1] with { Decision = "manual", Risk = "low", Reason = "Kiểm tra", Impact = "Mất đồng bộ" };
+        var summary = AdministrationGemini.Summary(rows);
+        StringAssert.Contains(summary, "Owned48");
+        StringAssert.Contains(summary, "Mất đồng bộ");
+        Assert.DoesNotContain("First page", summary);
+        var service = Service() with { Dependents = "OtherService" };
+        var batch = AdministrationGemini.Batch(snapshot with { Targets = [new("s0", "Owned", service, null, service.Advice)] }, 0);
+        var blocked = AdministrationGemini.Parse(Answer(batch, "disable", "low"), batch);
+        Assert.AreEqual("unknown", blocked.Single().Decision);
+        Assert.AreEqual("", blocked.Single().Reply);
+        Assert.DoesNotContain("Tôi cần biết", AdministrationGemini.Summary(blocked));
+    }
+
+    [TestMethod]
     public void ModelCannotUnlockProtectedRowsOrMapUnsupportedActions()
     {
         var protectedService = Service() with { Publisher = "Microsoft Corporation" };
@@ -279,6 +315,25 @@ public sealed class AdministrationGeminiTests
         for (var i = 0; i < 30; i++) { view.AddAdministrationMessage("Bạn", "Owned chat " + i, true); }
         Assert.AreEqual(24, messages.Children.Count);
     }
+    [TestMethod]
+    public async Task RealClientQuotaResponseStopsAfterOneAttemptAndReportsRetryAfter()
+    {
+        using var handler = new Handler((_, _) =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            response.Headers.RetryAfter = new(TimeSpan.FromSeconds(36));
+            return Task.FromResult(response);
+        });
+        using var client = new GamingGemini(handler, TimeSpan.FromSeconds(5));
+        var batch = AdministrationGemini.Batch(Snapshot(520), 0);
+        var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
+            AdministrationGemini.AnalyzeScopeAsync(batch, true, true, "gemini-test", "fixture-key",
+                client.AskAdministrationAsync, null, default));
+        Assert.AreEqual(1, handler.Requests);
+        Assert.IsTrue(AdministrationGemini.IsRequestFailure(error));
+        StringAssert.Contains(error.Message, "36");
+    }
+
     [TestMethod]
     public async Task StructuredTransportKeepsFixedEndpointHeaderKeyNoToolsAndExactReviewedEvidence()
     {

@@ -1246,6 +1246,22 @@ public sealed class WindowsRefreshMaintenanceTests
             WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles, WindowsRepairTask.AnalyzeComponents }, calls);
     }
 
+    [TestMethod]
+    public async Task InstallerAppearingAfterHealthyPreflightCannotRaceWithRepair()
+    {
+        var calls = new List<WindowsRepairTask>();
+        var result = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), task =>
+        {
+            calls.Add(task);
+            return Task.FromResult(WindowsRepair.Interpret(task, 0, "The component store is repairable."));
+        }, _ => { }, new Updates(), () => true, () => calls.Count == 0 ? Idle() : new(false, true) { Worker = "MSI" },
+            false, default, true, delay: (_, _) => Task.CompletedTask);
+        Assert.AreEqual("Partial", result.State);
+        Assert.IsFalse(result.RepairAttempted);
+        Assert.AreEqual("RepairDeferred:MSI", result.Steps[1].Detail);
+        CollectionAssert.AreEqual(new[] { WindowsRepairTask.ScanHealth }, calls);
+    }
+
     private static RepairResult Healthy(WindowsRepairTask task) => WindowsRepair.Interpret(task, 0,
         task == WindowsRepairTask.ScanHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations.");
     private static RepairResult Analyze(bool ready) => WindowsCleanupTasks.Interpret(WindowsRepairTask.AnalyzeComponents, 0,
