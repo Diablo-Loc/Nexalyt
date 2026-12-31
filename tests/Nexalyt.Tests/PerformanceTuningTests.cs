@@ -23,6 +23,7 @@ public sealed class PerformanceTuningTests
         Assert.IsFalse(model.CanTweakRestore); Assert.IsFalse(model.CanPowerRestore);
         Assert.IsTrue(model.CanManage);
     }
+    [DoNotParallelize] // Changing the shared UI language notifies every live maintenance model on this thread.
     [STATestMethod]
     public void AuthoredSettingNamesTranslateWhileAnActualPlanNameRemainsUntouched()
     {
