@@ -117,6 +117,20 @@ public sealed class IsolatedObservationProvider : IObservationProvider, IAsyncDi
     public bool IsRetired { get { lock (_gate) { return _retired; } } }
     public bool CleanupPending { get { lock (_gate) { return _cleanupPending; } } }
     public int? LastExitCode { get { lock (_gate) { return _lastExitCode; } } }
+    // Report a terminal outcome only. This owner never restarts or retries a read.
+    public bool RetiredAfterTimeout
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _retired && !_cleanupPending && _resources is null && _stopTask?.IsCompletedSuccessfully == true &&
+                    (_lastReadFailure?.Cause, _lastExitCode) is
+                        ("DeadlineExceeded", 0 or -1 or 1 or CollectorWorker.DeadlineExitCode) or
+                        ("IoFailure", CollectorWorker.DeadlineExitCode or CollectorWorker.IdleExitCode);
+            }
+        }
+    }
     // One immutable diagnostic, fixed codes only; no exception text, paths, stderr or growing log.
     public (string Stage, string Cause, double ElapsedMilliseconds, int? NativeErrorCode)? LastReadFailure
     { get { lock (_gate) { return _lastReadFailure; } } }

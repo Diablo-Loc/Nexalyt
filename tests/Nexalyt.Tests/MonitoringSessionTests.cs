@@ -29,6 +29,54 @@ public sealed class MonitoringSessionTests
     }
 
     [TestMethod]
+    public void ProductLimitsReduceWorkBeforeStoppingAndKeepUntrustedMeasurementsOut()
+    {
+        var small = DevelopmentLab.ResourceBudget.Product(2, null);
+        Assert.AreEqual(6d, small.CpuLimit);
+        Assert.AreEqual(350L << 20, small.PrivateLimit);
+        for (var i = 0; i < 4; i++) { small.Add(1000 * i, new(100 * i, 1, 300L << 20, 1), null); }
+        Assert.IsTrue(small.MemoryPressure);
+        Assert.IsNull(small.FailureCode);
+        small.Add(4000, new(500, 1, 200L << 20, 1), null);
+        Assert.IsFalse(small.MemoryPressure);
+        small.Add(5000, new(700, 1, 200L << 20, 1), null);
+        Assert.IsNull(small.FailureCode);
+        small.Add(6000, new(900, 1, 200L << 20, 1), null);
+        Assert.AreEqual("CpuBudgetExceeded", small.FailureCode);
+        var large = DevelopmentLab.ResourceBudget.Product(32, 32L << 30);
+        Assert.AreEqual(2d, large.CpuLimit);
+        Assert.AreEqual(448L << 20, large.PrivateLimit);
+        large.Add(0, new(0, 1, 400L << 20, 1), new(0, 1, 49L << 20, 1));
+        Assert.AreEqual("PrivateMemoryBudgetExceeded", large.FailureCode);
+        var invalid = DevelopmentLab.ResourceBudget.Product(4, 8L << 30);
+        Assert.AreEqual(384L << 20, invalid.PrivateLimit);
+        invalid.Add(0, new(double.NaN, 1, 1, 1), null);
+        Assert.AreEqual("InvalidResourceSample", invalid.FailureCode);
+    }
+
+    [TestMethod]
+    public async Task ElevatedLaunchExplainsRecoveryWithoutEnablingAnyCollector()
+    {
+        await using var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System), privatePreview: true);
+        model.SetPreviewStartupFailure(DevelopmentLab.DescribeStartupFailure(new System.IO.InvalidDataException("LabRequiresUnelevatedWindowsX64")));
+        Assert.AreEqual("details", MainWindow.LiveRecoveryHome(model, false)?.Destination);
+        StringAssert.Contains(MainWindow.LiveRecoveryHome(model, true)!.Headline, "normally");
+        Assert.IsFalse(model.CanResumePreview || model.CanStartMonitoring);
+    }
+
+    [TestMethod]
+    public void ProductRendererAndAdministrationRespectUnknownHardwareAndLeaseExpiry()
+    {
+        Assert.IsTrue(App.PreferSystemRenderer(4, 2, 1, 8L << 30));
+        Assert.IsFalse(App.PreferSystemRenderer(4, 2, 2, 8L << 30));
+        Assert.IsFalse(App.PreferSystemRenderer(4, 1, 1, 8L << 30));
+        Assert.IsFalse(App.PreferSystemRenderer(2, 2, 1, null));
+        Assert.IsTrue(AdministrationSession.WithinLease(TimeSpan.FromHours(4), TimeSpan.FromMinutes(29)));
+        Assert.IsFalse(AdministrationSession.WithinLease(TimeSpan.FromHours(8), TimeSpan.Zero));
+        Assert.IsFalse(AdministrationSession.WithinLease(TimeSpan.FromHours(1), TimeSpan.FromMinutes(30)));
+    }
+
+    [TestMethod]
     public void ReportedRc6PilotStopsOnMeasuredUiCpuNotMissingHelperOrMemory()
     {
         // Numeric guard evidence supplied by the owner; no machine identity, PID or paths.

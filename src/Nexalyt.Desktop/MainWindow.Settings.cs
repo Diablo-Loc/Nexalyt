@@ -110,10 +110,10 @@ public partial class MainWindow
     private void OnSupportIncidentCaptured() => Dispatcher.BeginInvoke(() => { if (!_closing) { TickSupportPrompt(); } });
     private void TickSupportPrompt()
     {
-        if (!_experienceEnabled || !_loaded || _closing || _supportPromptOpen || _supportPromptsShown.Count >= 3 || !IsActive || !IsEnabled ||
+        if (!_experienceEnabled || !_loaded || _closing || _supportPromptOpen || _supportPromptsShown.Count != 0 || !IsActive || !IsEnabled ||
             WindowState == WindowState.Minimized || _maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
             SupportSession.Current is not { } session) { return; }
-        var incident = session.PendingIncident(DateTimeOffset.UtcNow, _supportPromptsShown, automatic: true);
+        var incident = session.FatalPrompt(DateTimeOffset.UtcNow);
         if (incident is null) { return; }
         _supportPromptOpen = true; _supportPromptsShown.Add(incident.Id);
         try

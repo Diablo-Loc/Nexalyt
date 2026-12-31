@@ -1,5 +1,11 @@
 # Nexalyt — current progress
 
+## Product stability · local rc.27
+
+Ordinary Live reduces work before a bounded hardware-aware stop. A clean wake can start a fresh guarded session for previously running Live. Paused Live stays paused. A confirmed read timeout allows manual recovery in the same window. Unknown exits, integrity failures and unconfirmed cleanup do not qualify. Startup guidance, support journal lease conflicts, crash prompts, broker lifetime and optional libraries are separated from basic monitoring. Game setup observes Stop while connecting. Diagnostic startup has additional time for cold launch. Measurements, privileged commands and cleanup still require their original checks.
+
+ReleaseReview passed 2,073 ordinary and 3 scale recovery tests, 27 packaging cases and website checks. No real power plan mutation. Two short rc.26 resource traces replayed at six logical CPU counts and five RAM inputs completed all 60 combinations. The old policy stopped the two traces at 6.13 s and 20.30 s when normalized to two threads. These are policy simulations only. No physical sleep, elevated launch, hardware qualification, Windows maintenance or installation on rc.27. Verify real wake, sustained workload on small systems, mixed GPU drivers, consent expiry, journal writes on the previously affected account and USB DAC playback separately. No publication.
+
 ## Hardware Monitor · local rc.26
 
 Reuse launch consent for verified sensors. The approved Acer preview reads only with Live and the visible monitor, at most every ten seconds. The two local companions remain outside distribution. Other machines retain ordinary sensors. The UI clears readings on stop, including a simulated power transition that left stale rows on rc.25. No public release or driver update.

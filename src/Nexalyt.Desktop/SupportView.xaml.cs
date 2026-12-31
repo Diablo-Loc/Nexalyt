@@ -39,6 +39,13 @@ public partial class SupportView : UserControl
     }
     private void RefreshDeliveries()
     {
+        if (SupportSession.Current?.StorageStatus is { } failure)
+        {
+            PreviousState.Visibility = Visibility.Visible;
+            PreviousState.Text = (AppPreferences.Current.Language == "en"
+                ? "Local log unavailable. You can still export feedback."
+                : "Không ghi được nhật ký cục bộ. Bạn vẫn có thể xuất phản hồi.") + " (" + failure + ")";
+        }
         var session = SupportSession.Current;
         DeliveryHistory.Text = session?.Available != true ? UiText.Translate("Không đọc được nhật ký gửi. Dữ liệu cũ được giữ nguyên; bạn có thể lưu ZIP.")
             : session.Deliveries.Count == 0 ? UiText.Translate("Chưa có biên nhận gửi được lưu trên máy.")

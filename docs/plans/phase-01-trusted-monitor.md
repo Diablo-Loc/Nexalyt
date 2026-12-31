@@ -3227,6 +3227,20 @@ The previous portable transition (71098e2) disabled the one-shot reader. Local q
 
 Owner approved local installation of the pinned pair and manual read. For USB DAC playback, separate optional process enumeration from sensor discovery and support manual Live startup. No audio capture, new trace source or Windows changes. No attribution without matching observations.
 
+## Product stability review after rc.26
+
+The owner requested adaptive resource limits, bounded Live recovery, fewer modal warnings and cross-machine compatibility. Use existing measurements only. Keep finite lab deadlines and budgets unchanged. For continuous installed monitoring use 2–6% capacity (up to 12% of one logical processor on small systems), three consecutive intervals, and a 350–448 MiB private cap scaled by known RAM. Shed presentation and optional work earlier. Keep CPU and memory accounting for all active sources. Allow up to four seconds for product overview responses, within the existing five-second freshness check. Keep bootstrap, cleanup, EOF and trust checks.
+
+Recovery creates a fresh read-only session only after confirmed retirement. No restart of recording, benchmark, hardware load, maintenance or elevated UI. Suspend fences reads first. Declining elevation leaves basic Live. Existing privileged commands, same-account requirement and driver restrictions remain. Preserve reports locally. Only a current fatal event can interrupt the user. Qualify using supplied observations, synthetic lifecycle transitions and ReleaseReview. No publication or real sleep, load, repair or driver installation.
+
+### rc.27 recovery and compatibility
+
+The product guard checks combined process cost. CPU pressure at 1.5% slows presentation, with recovery below 1%. Memory enters conservation at five sixths of the cap and exits below three quarters. Optional process scans and the board reader yield first. The ordinary interval can move from one to two seconds. Recording and game capture retain their sampling cadence. Unknown RAM keeps the 350 MiB limit. A high CPU interval still counts toward a hard stop even with partial helper coverage. A missing helper never contributes a fabricated reading.
+
+Normal wake can resume a previously active product session after confirmed clean retirement. Never resume a paused session, cancelled operation or recording. A collector timeout offers manual renewal only after a confirmed terminal timeout with a drained owner. Never restart an unconfirmed child. A missing optional NVIDIA library cannot enter the signature manifest. Held digest mismatches still fail. A disconnected elevated launcher cannot receive a child receipt request intended for a different launcher. No background consent refresh.
+
+Game relay setup has a ten-second parent budget and accepts Stop during the handshake. Latency startup has fifteen seconds including process startup. Child identity, stop, measurement and cleanup checks remain in force. Existing maintenance observation deadlines stay independent of the Windows work itself. Explicitly distinguish trial replay from measurements on other hardware.
+
 ## Single monitoring consent · owner-approved local RC
 
 rc.25 uses three elevation entry points (administration broker, portable sensor host, Acer snapshot). The one-shot PCH reader waits between three register samples and has its own process exit watchdog. It must never be run on the UI or inside the broker. Proposal for explicit new approval: use only the existing same-user broker started with Windows consent. Permit fixed, verified installed sensor commands only. No arbitrary command, arguments, script or path supplied by the caller. Retain identity, hash, parent, endpoint, exit, duration and resource guards. Declining consent leaves basic Live, without an automatic elevation retry.

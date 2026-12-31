@@ -169,12 +169,12 @@ internal static class GamingCapture
         var captureRequested = false;
         try
         {
-            using var setup = new CancellationTokenSource(TimeSpan.FromSeconds(7));
+            // Cold relay startup precedes the capture clock. A Stop here must never
+            // send the start byte, even when the last handshake completes concurrently.
+            using var setup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var connect = Task.WhenAll(frames.WaitForConnectionAsync(setup.Token), status.WaitForConnectionAsync(setup.Token),
                 control.WaitForConnectionAsync(setup.Token));
-            if (await Task.WhenAny(exit, connect).ConfigureAwait(false) == exit)
-            { await setup.CancelAsync().ConfigureAwait(false); throw new IOException("Trợ giúp thu khung hình đã thoát trước khi kết nối."); }
-            await connect.ConfigureAwait(false);
+            await WaitForRelayAsync(exit, connect, stop, setup).ConfigureAwait(false);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(frames, helper.Id) || !IntelCpuLiveSession.IsOwnedPipePeer(status, helper.Id) ||
                 !IntelCpuLiveSession.IsOwnedPipePeer(control, helper.Id))
             { throw new IOException("Không xác minh được kết nối của trợ giúp thu khung hình."); }
@@ -415,6 +415,21 @@ internal static class GamingCapture
 
     // A faulted diagnostics pipe must also request shutdown. A clean diagnostics
     // EOF alone is not evidence that the frame writer or the process has exited.
+    internal static async Task WaitForRelayAsync(Task exit, Task connect, Task stop, CancellationTokenSource setup)
+    {
+        await Task.WhenAny(exit, connect, stop).ConfigureAwait(false);
+        if (exit.IsCompleted || stop.IsCompleted)
+        {
+            await setup.CancelAsync().ConfigureAwait(false);
+            try { await connect.ConfigureAwait(false); }
+            catch (Exception error) when (error is IOException or OperationCanceledException) { }
+            if (stop.IsCompleted) { throw new OperationCanceledException(); }
+            throw new IOException("Trợ giúp thu khung hình đã thoát trước khi kết nối.");
+        }
+        await connect.ConfigureAwait(false);
+        setup.Token.ThrowIfCancellationRequested();
+    }
+
     internal static async Task<Task> WaitForCaptureSignalAsync(Task exit, Task read, Task stderr, Task stop, CancellationToken token)
     {
         var first = await Task.WhenAny(exit, read, stderr, stop).WaitAsync(token).ConfigureAwait(false);

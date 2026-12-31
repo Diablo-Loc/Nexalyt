@@ -30,7 +30,21 @@ internal sealed class SupportSession : IDisposable
     internal IReadOnlyList<SupportEvent> Events { get { lock (_gate) { return _events.ToArray(); } } }
     internal IReadOnlyList<SupportDelivery> Deliveries { get { lock (_gate) { return _deliveries.ToArray(); } } }
     internal IReadOnlyList<SupportIncident> Incidents { get { lock (_gate) { return _incidents.ToArray(); } } }
-    internal static void StartProduct() => Current = Start(AppPreferences.DirectoryPath);
+    internal string? StorageStatus { get; private set; }
+    internal static async Task StartProductAsync() => Current = await OpenWithRetryAsync(AppPreferences.DirectoryPath);
+
+    internal static async Task<SupportSession> OpenWithRetryAsync(string directory)
+    {
+        // A previous process or scanner can still hold the lease during a quick relaunch.
+        // Never retry a malformed journal, a denied path or a write with uncertain outcome.
+        for (var attempt = 0; ; attempt++)
+        {
+            var session = await Task.Run(() => Start(directory)).ConfigureAwait(false);
+            if (session.StorageStatus != "Busy" || attempt >= 3) { return session; }
+            session.Dispose();
+            await Task.Delay(80 << attempt).ConfigureAwait(false);
+        }
+    }
     internal static SupportSession Start(string directory)
     {
         var result = new SupportSession();
@@ -68,8 +82,17 @@ internal sealed class SupportSession : IDisposable
             }
             result.Record("opened");
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or JsonException)
-        { result._marker?.Dispose(); result._marker = null; }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or JsonException or System.Security.SecurityException)
+        {
+            result.StorageStatus = error switch
+            {
+                IOException io when (io.HResult & 65535) is 32 or 33 => "Busy",
+                InvalidDataException or JsonException => "InvalidData",
+                UnauthorizedAccessException => "AccessDenied",
+                _ => "OpenFailed",
+            };
+            result._marker?.Dispose(); result._marker = null;
+        }
         return result;
     }
     internal void Record(string code)
@@ -129,6 +152,19 @@ internal sealed class SupportSession : IDisposable
             _incidents.Add(value);
         }
     }
+    // Recoverable interruptions stay in Support, even when newer than a real crash.
+    internal SupportIncident? FatalPrompt(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            return _incidents.LastOrDefault(i => i.Version == ReleaseDistribution.CurrentVersion &&
+                (i.Category == "app-crash" || i.Category == "previous-interrupted" && i.PreviousFault &&
+                    i.PreviousVersion == ReleaseDistribution.CurrentVersion) &&
+                i.Disposition is "pending" or "deferred" && (i.RemindUtc is null || i.RemindUtc <= now) &&
+                i.CanPrompt(SupportSourceState.Current));
+        }
+    }
+
     internal SupportIncident? PendingIncident(DateTimeOffset now, IReadOnlySet<string>? shown = null, bool automatic = false)
     {
         lock (_gate) { return _incidents.LastOrDefault(i => i.Disposition is "pending" or "deferred" &&
@@ -185,7 +221,7 @@ internal sealed class SupportSession : IDisposable
             var state = _faulted ? "fault" : _closed ? "closed" : "running";
             var bytes = JsonSerializer.SerializeToUtf8Bytes(new SupportState(2, state, _events.ToArray())
             { SessionVersion = ReleaseDistribution.CurrentVersion, Incidents = _incidents.ToArray(), Deliveries = _deliveries.ToArray(), Attempts = _attempts.ToArray(), RetryAfterUtc = _retryAfter });
-            if (bytes.Length > 65536) { return false; }
+            if (bytes.Length > 65536) { StorageStatus = "SizeLimit"; return false; }
             var pending = Path.Combine(Path.GetDirectoryName(_statePath!)!, Guid.NewGuid().ToString("N") + ".tmp");
             using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { stream.Write(bytes); stream.Flush(true); }
@@ -194,10 +230,14 @@ internal sealed class SupportSession : IDisposable
             if (check.Length != bytes.Length) { throw new InvalidDataException("SupportJournalVerificationFailed"); }
             var verified = new byte[bytes.Length]; check.ReadExactly(verified);
             if (!verified.AsSpan().SequenceEqual(bytes)) { throw new InvalidDataException("SupportJournalVerificationFailed"); }
+            StorageStatus = null;
             return true;
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
-        { _marker.Dispose(); _marker = null; return false; }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            StorageStatus = error is UnauthorizedAccessException ? "AccessDenied" : "WriteFailed";
+            _marker.Dispose(); _marker = null; return false;
+        }
     }
     private static bool Valid(SupportState? state) => state is { Schema: 1 or 2, State: "running" or "closed" or "fault", Events.Length: <= 32 } &&
         state.Events.All(e => e is not null && Allowed(e.Code)) &&

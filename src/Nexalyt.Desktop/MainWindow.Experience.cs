@@ -27,6 +27,20 @@ public partial class MainWindow
         return fresh ? new("SỐ LIỆU ĐANG CẬP NHẬT", "Bạn muốn kiểm tra điều gì?", "Đây là số đo hiện tại, chưa phải kiểm tra toàn diện. Chọn công cụ theo điều bạn đang gặp.", "Chẩn đoán hệ thống →", "diagnostics", "info")
             : new("ĐANG CHỜ SỐ ĐO", "Một số dữ liệu chưa sẵn sàng", "N/A là chưa có số đo hợp lệ, không phải 0 hoặc dấu hiệu hỏng. Xem nguồn và giới hạn đang có.", "Xem nguồn cảm biến →", "hardware", "info");
     }
+    internal static HomeOverviewPresentation? LiveRecoveryHome(MainViewModel model, bool english)
+    {
+        if (model.RequiresNormalLaunch)
+        {
+            return english
+                ? new("LIVE", "Open Nexalyt normally", "On Windows x64, use the regular shortcut. Only the helper needs administrator approval.", "View details →", "details", "info")
+                : new("LIVE", "Mở Nexalyt bằng quyền thường", "Trên Windows x64, mở bằng biểu tượng ứng dụng. Chỉ cấp quyền quản trị cho bộ trợ giúp khi cần.", "Xem chi tiết →", "details", "info");
+        }
+        if (!model.MayRetryTimedOutRead || model.HasUnsavedSystemRecordings || model.HasRetainedGuardFailure) { return null; }
+        return english
+            ? new("LIVE", "The collector took too long", "The previous collector has closed. You can start a new session here.", "Resume Live →", "resume", "info")
+            : new("LIVE", "Bộ thu phản hồi chậm", "Bộ thu trước đã đóng. Bạn có thể mở phiên mới ngay tại đây.", "Tiếp tục Live →", "resume", "info");
+    }
+
     private void RefreshOverviewHome()
     {
         var now = DateTimeOffset.UtcNow;
@@ -35,7 +49,8 @@ public partial class MainWindow
             c.Quality == Nexalyt.Domain.MeasurementQuality.Measured && c.Observation is { } o && now - o.Measurement.TimestampUtc is var age && age >= TimeSpan.Zero && age <= TimeSpan.FromSeconds(15));
         var findings = live ? DiagnosticsAnalysis.System(_viewModel.Cards, null, now,
             _viewModel.CounterRows.Select(row => row.Observation).ToArray(), _viewModel.StorageHealthCards, _viewModel.DiagnosticCpuTemperature, _viewModel.DiagnosticCpuTemperatureSource) : [];
-        var next = DescribeHome(_viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted, live, fresh,
+        var next = LiveRecoveryHome(_viewModel, AppPreferences.Current.Language == "en") ??
+            DescribeHome(_viewModel.HasRetainedGuardFailure || _viewModel.State == DashboardState.Faulted, live, fresh,
             _viewModel.CanStopRecording, _viewModel.HasUnsavedSystemRecordings, _viewModel.CanResumePreview, findings);
         if (OverviewHome != next) { SetValue(OverviewHomeProperty, next); }
     }

@@ -29,12 +29,15 @@ internal static class LatencyCapture
         using var child = await Task.Run(() => Process.Start(start) ?? throw new IOException("LatencyHelperMissing"));
         try
         {
-            using var bootstrap = CancellationTokenSource.CreateLinkedTokenSource(cancel); bootstrap.CancelAfter(TimeSpan.FromSeconds(10));
+            // Leave cold launch headroom outside the helper's ten-second handshake.
+            // The actual trace duration and its stop receipt deadline do not change.
+            using var bootstrap = CancellationTokenSource.CreateLinkedTokenSource(cancel); bootstrap.CancelAfter(TimeSpan.FromSeconds(15));
             await pipe.WaitForConnectionAsync(bootstrap.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("LatencyPeerRejected"); }
             var command = gaming ? LatencyProtocol.GamingCommand() : LatencyProtocol.StartCommand(durationSeconds);
             await pipe.WriteAsync(command, bootstrap.Token); await pipe.FlushAsync(bootstrap.Token);
             var ready = new byte[1]; await pipe.ReadExactlyAsync(ready, bootstrap.Token);
+            bootstrap.CancelAfter(Timeout.InfiniteTimeSpan);
             if (ready[0] is not (0x52 or 0x45)) { throw new InvalidDataException("LatencyHandshakeRejected"); }
             readySignal?.Invoke(ready[0] == 0x52);
             status(ready[0] == 0x52 ? "Đang đo DPC / ISR và hard page fault · tối đa " + durationSeconds + " giây…" : "Không khởi tạo được nguồn đo · đang chờ bộ thu đóng…");

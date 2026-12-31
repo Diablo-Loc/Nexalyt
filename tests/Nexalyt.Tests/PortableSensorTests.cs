@@ -131,7 +131,10 @@ public sealed class PortableSensorTests
         var held = new Dictionary<string, string> { ["dxcore.dll"] = new('A', 64), ["powrprof.dll"] = new('B', 64), ["nvml.dll"] = new('C', 64) };
         var signed = new Dictionary<string, string>(held);
         Assert.AreEqual(3, SystemSensorLibraries.Admit(held, signed)?.Count);
+        var extra = new Dictionary<string, string>(held) { ["nvapi64.dll"] = new('F', 64) };
+        Assert.AreEqual(3, SystemSensorLibraries.AdmitAvailable(held, extra)?.Count);
         signed["nvml.dll"] = new('D', 64);
+        Assert.IsNull(SystemSensorLibraries.AdmitAvailable(held, signed));
         Assert.IsNull(SystemSensorLibraries.Admit(held, signed));
         signed.Remove("nvml.dll");
         Assert.AreEqual(2, SystemSensorLibraries.Admit(held, signed)?.Count, "An absent NVIDIA driver must not disable Windows or AMD sources.");

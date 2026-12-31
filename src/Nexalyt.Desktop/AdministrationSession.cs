@@ -16,8 +16,9 @@ internal static class AdministrationSession
     private sealed record Hello(string User, int Version);
     private sealed record Started(int Pid, long Ticks);
     private sealed record Exited(int Pid, long Ticks, int ExitCode);
-    private sealed class ChildResult(Guid nonce, long ticks)
+    private sealed class ChildResult(Guid nonce, long ticks, NamedPipeServerStream owner)
     {
+        internal NamedPipeServerStream Owner { get; } = owner;
         internal Guid Nonce { get; } = nonce;
         internal long Ticks { get; } = ticks;
         internal int? ExitCode;
@@ -28,7 +29,15 @@ internal static class AdministrationSession
     private static NamedPipeServerStream? _pipe;
     private static Process? _broker;
     internal static event Action? Changed;
-    internal static bool Ready => ConnectionReady(_pipe, _broker);
+    // The broker can still be alive caring for an existing sensor after launch
+    // authority has expired. The client end of an idle pipe need not see EOF yet.
+    private static long _connectedAt, _lastActivity;
+    internal static bool WithinLease(TimeSpan age, TimeSpan idle) =>
+        age >= TimeSpan.Zero && age < TimeSpan.FromHours(8) - TimeSpan.FromSeconds(15) &&
+        idle >= TimeSpan.Zero && idle < TimeSpan.FromMinutes(30) - TimeSpan.FromSeconds(15);
+    internal static bool Ready => ConnectionReady(_pipe, _broker) &&
+        WithinLease(Stopwatch.GetElapsedTime(Interlocked.Read(ref _connectedAt)),
+            Stopwatch.GetElapsedTime(Interlocked.Read(ref _lastActivity)));
     internal static bool ConnectionReady(PipeStream? pipe, Process? broker)
     {
         try { return pipe is { IsConnected: true } && broker is { HasExited: false }; }
@@ -80,6 +89,9 @@ internal static class AdministrationSession
                 if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, broker.Id)) { throw new IOException("AdminSessionPeerMismatch"); }
                 await RegistryMaintenanceHelper.WriteAsync(pipe, JsonSerializer.Serialize(new Hello(identity.User.Value, 1)), stop.Token);
                 if (await RegistryMaintenanceHelper.ReadAsync(pipe, stop.Token) != "READY/1") { throw new IOException("AdminSessionAccountMismatch"); }
+                var now = Stopwatch.GetTimestamp();
+                Interlocked.Exchange(ref _connectedAt, now);
+                Interlocked.Exchange(ref _lastActivity, now);
                 _pipe?.Dispose(); _broker?.Dispose(); _pipe = pipe; _broker = broker;
                 State("Quản trị sẵn sàng · dữ liệu ở quyền người dùng");
                 _ = ObserveAsync(broker, pipe);
@@ -142,7 +154,8 @@ internal static class AdministrationSession
                 try
                 {
                     if (child.StartTime.ToUniversalTime().Ticks != reply.Ticks || child.SessionId != parent.SessionId) { throw new IOException("AdminChildIdentityMismatch"); }
-                    Results.Add(child, new(launch.Nonce, reply.Ticks));
+                    Interlocked.Exchange(ref _lastActivity, Stopwatch.GetTimestamp());
+                    Results.Add(child, new(launch.Nonce, reply.Ticks, _pipe!));
                     return child; // Operation-specific pipe still checks this exact PID and its own preview/COMMIT.
                 }
                 catch { child.Dispose(); throw; }
@@ -169,13 +182,14 @@ internal static class AdministrationSession
         try
         {
             if (result.ExitCode is not null) { return; }
-            if (!result.ConnectionLost && Ready)
+            if (!result.ConnectionLost && Ready && ReferenceEquals(result.Owner, _pipe))
             {
                 try
                 {
                     await RegistryMaintenanceHelper.WriteAsync(_pipe!, JsonSerializer.Serialize(new Launch("--wait-for-child", result.Nonce)), token);
                     var exited = JsonSerializer.Deserialize<Exited>(await RegistryMaintenanceHelper.ReadAsync(_pipe!, token)) ?? throw new IOException("AdminChildExitMissing");
                     if (exited.Pid != child.Id || exited.Ticks != result.Ticks) { throw new IOException("AdminChildExitIdentityMismatch"); }
+                    Interlocked.Exchange(ref _lastActivity, Stopwatch.GetTimestamp());
                     result.ExitCode = exited.ExitCode;
                     return;
                 }

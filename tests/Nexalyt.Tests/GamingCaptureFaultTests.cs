@@ -9,6 +9,23 @@ public sealed class GamingCaptureFaultTests
     private static TaskCompletionSource Pending() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     [TestMethod]
+    public async Task StopOrExitDuringRelayHandshakeDrainsPendingConnectionsBeforeReturning()
+    {
+        using var setup = new CancellationTokenSource();
+        var connection = Task.Delay(Timeout.InfiniteTimeSpan, setup.Token);
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            GamingCapture.WaitForRelayAsync(Pending().Task, connection, Task.CompletedTask, setup));
+        Assert.IsTrue(connection.IsCanceled);
+        using var race = new CancellationTokenSource();
+        await Assert.ThrowsAsync<OperationCanceledException>(() =>
+            GamingCapture.WaitForRelayAsync(Pending().Task, Task.CompletedTask, Task.CompletedTask, race));
+        using var lost = new CancellationTokenSource();
+        await Assert.ThrowsAsync<IOException>(() =>
+            GamingCapture.WaitForRelayAsync(Task.CompletedTask, Task.Delay(Timeout.InfiniteTimeSpan, lost.Token), Pending().Task, lost));
+        Assert.IsTrue(lost.IsCancellationRequested);
+    }
+
+    [TestMethod]
     public async Task LateExitRemainsAnUnconfirmedShutdownInsteadOfEscapingTheUi()
     {
         var exit = Pending();

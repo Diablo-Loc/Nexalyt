@@ -1,5 +1,7 @@
 #requires -Version 7.2
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
+# Product Live stability review: overview deadline, renderer and journal startup,
+# broker lease/child ownership and optional vendor isolation. No new native entry points.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
     # Owner10Dec/11Dec approved latency CODE/FIXTURE and deeper diagnosis only, ADR0017.
@@ -22,7 +24,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'B8225CC11DF1A8D789D977024C4D3DF6C418C6153D5F4C25C4AC5E9611A26D23'
         'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0C6456E869B6050860EFB9D5DA66B95466EBC2E79CA4CD87FAA598CBA53B7D46'
         # rc.25 only exposes the manual, pinned Acer reader to a matching installed preview.
-        'src/Nexalyt.Desktop/App.xaml.cs' = '4B7931850C74E853F3D4359B103B199373434FF4A2A70E2316B9CA81A162F520'
+        'src/Nexalyt.Desktop/App.xaml.cs' = 'B58039149DD27BE64DCC6DD3585940783F821212567623B49EE1D3C86E543237'
     }
     if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
@@ -41,7 +43,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = '65BA6180C145D0BF200392C1A832C99FF9F44BB4E1E3E635D7D38D2805C77C7D'
         'src/Nexalyt.LatencyHost/Program.cs' = 'F80C7DCFC4375E3817D0731814E730B5A61AEC943774DC9E785081EFF21EA693'
         'src/Nexalyt.LatencyHost/LatencyTrust.cs' = 'A87798971891F8B7E1891B81F5708DD8082A2EB9EB6E20C873BE4AFAE49D7AEC'
-        'src/Nexalyt.Desktop/LatencyCapture.cs' = '5D773F35BDABB08E9B31AB1699B0AA1BC907E845D9033C9EF38643F52C8828D6'
+        'src/Nexalyt.Desktop/LatencyCapture.cs' = 'F3B25B58FDE00EE86FFCFD7363D45FB572D3ED6ED37945D4A03ED674E089CAB7'
     }
     # Aggregate and projection files also retain normal repository checks.
     $correlationPins = @{
@@ -83,7 +85,7 @@ function Assert-NexalytNativeSource {
         # Hardware Monitor. QPC sample identity, source loss, device labels and single-package attribution.
         # Acquisition, native interfaces, privileges and freshness limits are unchanged.
         'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'ACD3648BBF930F0D8FAB55868DF8F6D30CC01337397F0E0D34ADAAA99BEC4A72'
-        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '5B9CB1E1EEF68F2DF63D905F206100813E696E08EE4E752D9F4CD0FF7F93F917'
+        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'BF7A389BA954DD3590E0355297090EFE86A93F6968B8F8B67D6C5DFCCF1FE838'
         'src/Nexalyt.Desktop/PortableSensorSession.cs' = '30C0B4C531822CAA54DECF48C9CD10B407AD579CDD0D10CB19A0C74F69DFD3DD'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
         'src/Nexalyt.SensorHost/Program.cs' = '8A7BA85C573E6CBDE5F4A75384BA82CCD4BAA35350D955B0348103D410427E0F'
@@ -181,7 +183,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'F08501004489C24FF20E7B000AADCC4B927C7353D29886F7A87883B14D67CF00'
         'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'DB71133CD8A7F20771EE50813F61652329D4635E88F203D137609273AB3FBC65'
         'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = '2BB85DFDA001085CB7EFD67A08CC9A5CF7BFDCE210B4AE494094CE9D744CE147'
-        'src/Nexalyt.Desktop/AdministrationSession.cs' = '66C17864C06BF90957EF41848516AA23DA2DDA4FF5B142DF15EA57247031F288'
+        'src/Nexalyt.Desktop/AdministrationSession.cs' = '7B765C61E3BC166EA685591EB960B6FD87718A9B3A26F7C441E12DF3F3F86D43'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = '09945878BC1E1C887DF4DACAB8FB861C587241DE23B0CD33A1B844BE65038B16'
@@ -402,7 +404,7 @@ function Assert-NexalytNativeSource {
     # Phase 02 signed, fixed-version console. Same PID and arguments. Observe pipe faults and bound exit/drain waits.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingCapture.cs') {
         $gamingSourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($gamingSourceHash -cne '1A1A41BF742E1025FFB31E85D114D407334C189EE4E9DCF63C7DF6F65D1A8F4A') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
+        if ($gamingSourceHash -cne 'FCB13634FF5575DDCBAC3601EDDB7036E8183C898A236420A07864797FF8E5A6') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
         return
     }
     $gamingDataSource = $RelativePath -cin @(
@@ -489,11 +491,12 @@ function Assert-NexalytNativeSource {
     # Owner28Nov Live timeout fix: bounded request-correlated fixed phase codes on existing stderr; no raw stderr retained.
     # Integrated storage snapshot is admitted on second ordinary sample; no added read/retry or deadline; no new binding.
     # ADR0015: owned-child lifecycle and profile admission. Battery kinds require the integrated read-only profile.
+    # ADR0015: expose confirmed timeout retirement only. No change to process authority.
     $processBoundary = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '7315DBACDE5F7D10B1E6FA0759AF84DBFB7A988D45735CCF9B687FC08F79A012') {
+        if ($processHash -cne '60A01FF92833D0072E49C2721843CD356B157202C43796182681A374C48F8E57') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -517,7 +520,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne '28317AD37C985E8F2723DAC1D035B9A8CA49EB9EE456B3F3951D35E99E6531BD') {
+        if ($hostHash -cne '2DB9DBFB1BED534281F00A56B5711FFC3A1246A35F8617257E9654A4373FA021') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }

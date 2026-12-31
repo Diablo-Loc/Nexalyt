@@ -31,11 +31,13 @@ internal static class Program
                 return (backend.Execute, backend);
             }, input, output, nonce);
         }
+        var profile = Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable);
+        var overview = profile is CollectorProfile.OverviewName or CollectorProfile.IntegratedOverviewName;
         return await CollectorWorker.RunHostAsync(
             CreateProvider,
-            Environment.GetEnvironmentVariable(CollectorProfile.ProfileEnvironmentVariable) == CollectorProfile.IntelUhdName
+            profile == CollectorProfile.IntelUhdName
                 ? CollectorProfile.IntelUhdProviderId : WindowsObservationProvider.ProviderId,
-            input, output, nonce, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
+            input, output, nonce, TimeSpan.FromSeconds(overview ? 4 : 2), TimeSpan.FromSeconds(10));
     }
 
     // Invoked only after nonce/startup validation under the existing EOF/deadline watchdog.

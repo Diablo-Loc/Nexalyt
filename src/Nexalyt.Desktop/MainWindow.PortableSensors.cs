@@ -22,7 +22,9 @@ public partial class MainWindow
         {
             if (!AdministrationSession.Ready)
             {
-                _viewModel.PresentPortableSensors(null, "Live cơ bản · chưa cấp quyền đọc cảm biến nâng cao khi mở ứng dụng.");
+                _viewModel.PresentPortableSensors(null, AppPreferences.Current.Language == "en"
+                    ? "Basic Live is active. Advanced sensors need an active administrator session."
+                    : "Live cơ bản vẫn chạy. Cảm biến nâng cao cần phiên quản trị còn hiệu lực.");
                 SupportSourceState.UpdateSensors("PermissionDenied");
                 _portableSensorTask = Task.CompletedTask;
                 return;

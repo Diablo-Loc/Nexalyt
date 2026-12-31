@@ -530,16 +530,19 @@ public partial class MainWindow : Window
     }
 
     private bool _resumingLive;
-    private async void OnResumePreview(object sender, RoutedEventArgs e)
+    private async void OnResumePreview(object sender, RoutedEventArgs e) => await ResumeLiveAsync();
+
+    private async Task ResumeLiveAsync()
     {
-        bool Ready() => !_closing && !WaitingForMaintenanceClose && _viewModel.CanResumePreview && _developmentTrialTask?.IsCompleted != false;
+        bool Ready() => !_closing && !WaitingForMaintenanceClose && Volatile.Read(ref _powerPosted) == 0 &&
+            _viewModel.CanResumePreview && _developmentTrialTask?.IsCompleted != false;
         if (_resumingLive || !Ready()) { return; }
         _resumingLive = true;
         Task monitoring;
         try
         {
             await Task.WhenAll(StopPortableSensorsAsync(), StopIntelCpuAsync(), StopDimmAsync());
-            if (!Ready() || _portableSensorExitUnconfirmed || _intelCpuExitUnconfirmed || _dimmExitUnconfirmed) { return; }
+            if (!await StopAcerSnapshotAsync() || !Ready() || _portableSensorExitUnconfirmed || _intelCpuExitUnconfirmed || _dimmExitUnconfirmed) { return; }
             _portableSensorTask = _intelCpuTask = _dimmTask = null;
             _developmentTrialTask = null;
             _trialStopRequested = false; _closeLiveStopRequested = false;
@@ -610,7 +613,9 @@ public partial class MainWindow : Window
         using var cancellationLease = cancellation;
         var token = cancellation.Token;
         await Task.Yield(); // Publish the owned guard task before callbacks/Close can observe it.
-        var budget = new DevelopmentLab.ResourceBudget(Environment.ProcessorCount, _viewModel.ExtendedSessions, _viewModel.ContinuousMonitoring);
+        var budget = _viewModel.ContinuousMonitoring && DevelopmentLab.IsProductBuild
+            ? DevelopmentLab.ResourceBudget.Product(Environment.ProcessorCount, _viewModel.Overview.MemoryBytes)
+            : new DevelopmentLab.ResourceBudget(Environment.ProcessorCount, _viewModel.ExtendedSessions, _viewModel.ContinuousMonitoring);
         var observations = new List<object>(privatePreview ? 0 : _viewModel.MonitoringSampleLimit);
         var failed = false;
         var measured = 0;
@@ -680,7 +685,11 @@ public partial class MainWindow : Window
             {
                 _viewModel.RecordDiagnosticResources(budget.Points[^1]);
                 if (privatePreview && _viewModel.ContinuousMonitoring)
-                { _liveCpuPressure = ReduceLivePresentation(budget.Points[^1].ObservedCapacityCpuPercent, _liveCpuPressure); }
+                {
+                    _liveCpuPressure = budget.MemoryPressure ||
+                        ReduceLivePresentation(budget.Points[^1].ObservedCapacityCpuPercent, _liveCpuPressure);
+                    _viewModel.ConserveLive = _liveCpuPressure && !HasActiveBenchmark && !_viewModel.CanStopRecording;
+                }
             }
             if (budget.FailureCode is { } reason)
             {
@@ -918,6 +927,7 @@ public partial class MainWindow : Window
             _viewModel.PropertyChanged -= Changed;
             _cancelDevelopmentTrial = null;
             _liveCpuPressure = false;
+            _viewModel.ConserveLive = false;
             _viewModel.CompleteMonitoringGuard();
             if (WriteOverviewEvidence)
             {
@@ -1009,7 +1019,7 @@ public partial class MainWindow : Window
         {
             await _viewModel.UpdateProcessResourcesAsync(
                 ((LiveTab.IsSelected && !_viewModel.IsMinimized) || _gamingLabPage?.IsCapturing == true) &&
-                    _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5) &&
+                    _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5) && (!_liveCpuPressure || HasActiveBenchmark) &&
                     CanSampleProcesses(_gamingLabPage?.IsCapturing == true, _viewModel.MonitoringSamples,
                         _portableSensorTask is { IsCompleted: false }, _portableSensorResource?.Status),
                 _windowLifetime.Token, _gamingLabPage?.CaptureTarget);
@@ -1029,7 +1039,7 @@ public partial class MainWindow : Window
     internal static bool BoardVisible(bool live, bool selected, bool minimized, bool busy) =>
         live && selected && !minimized && !busy;
 
-    private bool WantsBoard => !_closing && IsVisible && _acerCompanions &&
+    private bool WantsBoard => !_closing && IsVisible && _acerCompanions && !_liveCpuPressure &&
         BoardVisible(_viewModel.LiveIndicator == "Live", HardwareTab.IsSelected, WindowState == WindowState.Minimized,
             WaitingForMaintenanceClose || HasActiveBenchmark || _maintenance.IsWorking || _powerPosted != 0);
 
@@ -1310,24 +1320,45 @@ public partial class MainWindow : Window
         finally { _intelUhdBusy = false; }
     }
 
+    private Task<bool>? _powerDrain;
+    private bool CanResumeAfterWake => !_closing && !WaitingForMaintenanceClose && !_trialStopRequested &&
+        !_closeLiveStopRequested && !_maintenance.IsWorking && !_maintenance.EmbeddedWinUtilOpen &&
+        !HasActiveBenchmark && _diagnosticsPage?.LatencyWorking != true;
+
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
         if (_closing || Dispatcher.HasShutdownStarted || e.Mode is not (PowerModes.Suspend or PowerModes.Resume)) { return; }
         // This event can arrive off Dispatcher: fence the transport before queueing UI completion.
         _ = _viewModel.RetireForPowerTransition();
-        if (Interlocked.Exchange(ref _powerPosted, 1) != 0) { return; }
+        var epoch = _viewModel.PowerEpoch;
+        Interlocked.Exchange(ref _powerPosted, 1);
         _ = Dispatcher.InvokeAsync(async () =>
         {
-            if (_closing || Dispatcher.HasShutdownStarted) { return; }
-            _freshnessTimer.Stop();
-            await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
-            if (_closing) { return; }
-            _gamingLabPage?.StopForPowerTransition();
-            _diagnosticsPage?.CancelLatency();
-            var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
-            if (!await DrainForCloseAsync(cpuStop, StopAcerSnapshotAsync(), _viewModel.StopForPowerTransitionAsync()))
-            { SupportSession.Current?.Record("close-pending"); }
+            if (_closing || Dispatcher.HasShutdownStarted || epoch != _viewModel.PowerEpoch) { return; }
+            var drain = _powerDrain ??= DrainPowerAsync();
+            if (!await drain || e.Mode != PowerModes.Resume || _closing || _powerDrain != drain ||
+                epoch != _viewModel.PowerEpoch || !_viewModel.FinishProductPowerTransition(epoch)) { return; }
+            _powerDrain = null;
+            Interlocked.Exchange(ref _powerPosted, 0);
+            _freshnessTimer.Start();
+            if (_viewModel.WasLiveAtSuspend && CanResumeAfterWake) { await ResumeLiveAsync(); }
         });
+    }
+
+    private async Task<bool> DrainPowerAsync()
+    {
+        _freshnessTimer.Stop();
+        _gamingLabPage?.StopForPowerTransition();
+        _diagnosticsPage?.CancelLatency();
+        var acer = StopAcerSnapshotAsync();
+        var drained = await DrainForCloseAsync(_viewModel.DrainProductPowerAsync(),
+            _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token),
+            StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync(), StopOptionalGpuAsync(),
+            acer, _developmentTrialTask ?? Task.CompletedTask);
+        if (drained && await acer && !_intelCpuExitUnconfirmed && !_portableSensorExitUnconfirmed && !_dimmExitUnconfirmed)
+        { return true; }
+        SupportSession.Current?.Record("close-pending");
+        return false;
     }
 
     private void DetachPowerEvents()

@@ -40,11 +40,17 @@ internal static class SystemSensorLibraries
             {
                 var path = Path.Combine(Environment.SystemDirectory, name);
                 if (!File.Exists(path)) { continue; }
-                DevelopmentLab.CheckPath(path, root, user);
-                var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                held.Add(file);
-                if (file.Length is >= 1 and <= 64 * 1024 * 1024)
-                { before[name] = Convert.ToHexString(SHA256.HashData(file)); }
+                try
+                {
+                    DevelopmentLab.CheckPath(path, root, user);
+                    var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    held.Add(file);
+                    if (file.Length is >= 1 and <= 64 * 1024 * 1024)
+                    { before[name] = Convert.ToHexString(SHA256.HashData(file)); }
+                }
+                catch (Exception error) when (name is "nvml.dll" or "nvapi64.dll" &&
+                    error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException)
+                { /* Optional library unavailable. Never admit it without a held digest. */ }
             }
             var executable = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
             DevelopmentLab.CheckPath(executable, root, user);
@@ -71,12 +77,21 @@ internal static class SystemSensorLibraries
             var bytes = response.GetAwaiter().GetResult();
             if (process.ExitCode != 0) { return null; }
             var verified = JsonSerializer.Deserialize<Dictionary<string, string>>(bytes);
-            return Admit(before, verified);
+            return AdmitAvailable(before, verified);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or
             InvalidDataException or JsonException or OperationCanceledException)
         { return null; }
         finally { foreach (var file in held) { file.Dispose(); } }
+    }
+
+    internal static Dictionary<string, string>? AdmitAvailable(IReadOnlyDictionary<string, string> held, Dictionary<string, string>? signed)
+    {
+        // A driver installation can replace an optional file between enumeration
+        // and signature inspection. A mismatch on any held file still rejects the set.
+        if (!held.ContainsKey("nvml.dll")) { signed?.Remove("nvml.dll"); }
+        if (!held.ContainsKey("nvapi64.dll")) { signed?.Remove("nvapi64.dll"); }
+        return Admit(held, signed);
     }
 
     internal static Dictionary<string, string>? Admit(IReadOnlyDictionary<string, string> held, IReadOnlyDictionary<string, string>? signed)

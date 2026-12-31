@@ -308,6 +308,23 @@ public sealed class DevelopmentLab : IDisposable
         internal IReadOnlyList<ResourcePoint> Points => _points;
         internal string? FailureCode { get; private set; }
 
+        // Finite qualification still uses the fixed limits above. Only product Live
+        // can select the bounded policy, using inventory already captured at boot.
+        internal static double ProductCpuLimit(int logical) =>
+            logical > 0 ? Math.Clamp(12d / logical, MaximumCpuPercent, 6) : MaximumCpuPercent;
+        internal static long ProductPrivateLimit(long? ram) => ram switch
+        {
+            >= 16L << 30 => 448L << 20,
+            >= 8L << 30 => 384L << 20,
+            _ => MaximumPrivateBytes,
+        };
+        internal double CpuLimit { get; private init; } = MaximumCpuPercent;
+        internal long PrivateLimit { get; private init; } = MaximumPrivateBytes;
+        internal static ResourceBudget Product(int logical, long? ram) =>
+            new(logical, extendedSessions: true, rolling: true)
+            { CpuLimit = ProductCpuLimit(logical), PrivateLimit = ProductPrivateLimit(ram) };
+        internal bool MemoryPressure { get; private set; }
+
         internal void Add(double elapsedMs, ProcessResources ui, ProcessResources? worker, double? uiDispatchDelayMs = null, ProcessResources? storageWorker = null, ProcessResources? cpuHelper = null, ProcessResources? gpuHelper = null, ProcessResources? dimmHelper = null)
         {
             if (FailureCode is not null) { return; }
@@ -346,20 +363,26 @@ public sealed class DevelopmentLab : IDisposable
             _previousGpuHelperCpu = gpuHelper?.CpuMs ?? _previousGpuHelperCpu;
             _previousDimmHelperCpu = dimmHelper?.CpuMs ?? _previousDimmHelperCpu;
             // Measured lower bounds still stop excessive CPU; incomplete coverage cannot masquerade as 0% total.
-            _highCpuIntervals = observedPercent > MaximumCpuPercent ? _highCpuIntervals + 1 : 0;
+            _highCpuIntervals = observedPercent > CpuLimit ? _highCpuIntervals + 1 : 0;
             if (rolling && _points.Count == MaximumPoints) { _points.RemoveAt(0); }
             _points.Add(new(elapsedMs, ui, worker, partial ? null : observedPercent, uiDispatchDelayMs, storageWorker, cpuHelper, gpuHelper, dimmHelper)
             { ObservedCapacityCpuPercent = observedPercent, CpuCoveragePartial = partial });
-            if (ui.PrivateBytes > MaximumPrivateBytes || (worker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes ||
-                (storageWorker?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) ||
-                (cpuHelper?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) - (storageWorker?.PrivateBytes ?? 0) ||
-                (gpuHelper?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) - (storageWorker?.PrivateBytes ?? 0) - (cpuHelper?.PrivateBytes ?? 0) ||
-                (dimmHelper?.PrivateBytes ?? 0) > MaximumPrivateBytes - ui.PrivateBytes - (worker?.PrivateBytes ?? 0) - (storageWorker?.PrivateBytes ?? 0) - (cpuHelper?.PrivateBytes ?? 0) - (gpuHelper?.PrivateBytes ?? 0))
+            // Subtract one component at a time so hostile counters cannot wrap the total.
+            var remaining = PrivateLimit;
+            bool Fits(long bytes)
+            {
+                if (bytes > remaining) { return false; }
+                remaining -= bytes;
+                return true;
+            }
+            if (!Fits(ui.PrivateBytes) || !Fits(worker?.PrivateBytes ?? 0) || !Fits(storageWorker?.PrivateBytes ?? 0) ||
+                !Fits(cpuHelper?.PrivateBytes ?? 0) || !Fits(gpuHelper?.PrivateBytes ?? 0) || !Fits(dimmHelper?.PrivateBytes ?? 0))
             {
                 FailureCode = "PrivateMemoryBudgetExceeded";
             }
             else if (_highCpuIntervals >= MaximumHighCpuIntervals) { FailureCode = "CpuBudgetExceeded"; }
             else if (!rolling && _points.Count == (extendedSessions ? ExtendedMaximumPoints : MaximumPoints)) { FailureCode = "ResourcePointBoundExceeded"; }
+            MemoryPressure = remaining <= PrivateLimit / (MemoryPressure ? 4 : 6);
         }
 
         // Built only after a fault. Never retain the budget/list/worker object in the ViewModel.
@@ -379,8 +402,8 @@ public sealed class DevelopmentLab : IDisposable
                         p.Ui.CpuMs, p.Worker?.CpuMs, p.StorageWorker?.CpuMs, p.CpuHelper?.CpuMs, p.GpuHelper?.CpuMs, p.DimmHelper?.CpuMs));
                 }
             }
-            var failure = new SupportGuardFailure(FailureCode, processors, MaximumCpuPercent, _highCpuIntervals,
-                MaximumHighCpuIntervals, MaximumPrivateBytes, points.ToArray());
+            var failure = new SupportGuardFailure(FailureCode, processors, CpuLimit, _highCpuIntervals,
+                MaximumHighCpuIntervals, PrivateLimit, points.ToArray());
             return failure.Valid ? failure : null;
         }
 
@@ -391,9 +414,9 @@ public sealed class DevelopmentLab : IDisposable
             { return "Historical resource guard decision: InvalidResourceSample. No valid triggering interval was retained; no values are inferred."; }
             var text = new StringBuilder(MaximumFailureDetailsCharacters);
             text.Append("Historical resource guard decision: ").Append(FailureCode).Append(". Not current sensor readings or a saved session.\n")
-                .Append("CPU limit=").Append(Number(MaximumCpuPercent)).Append("% effective capacity; consecutive intervals=")
+                .Append("CPU limit=").Append(Number(CpuLimit)).Append("% effective capacity; consecutive intervals=")
                 .Append(_highCpuIntervals).Append('/').Append(MaximumHighCpuIntervals).Append("; logical processors=").Append(processors)
-                .Append("; private limitMiB=").Append(Number(MaximumPrivateBytes / 1048576d)).Append(".\n")
+                .Append("; private limitMiB=").Append(Number(PrivateLimit / 1048576d)).Append(".\n")
                 .Append("Last up to4 existing guard points. CPU times are cumulative; guard% includes observed worker deltas. Paired worker delta is N/A when either adjacent sample is missing;missing/lagging samples and unobserved tail limit attribution;N/A is not zero. UIA/other work is not separated.\n");
             for (var i = Math.Max(0, _points.Count - 4); i < _points.Count; i++)
             {

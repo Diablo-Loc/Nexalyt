@@ -528,6 +528,26 @@ public sealed class SentryReportTests
     }
 
     [TestMethod]
+    public async Task ProductJournalRecoversBriefLeaseConflictAndOffersOnlyCurrentCrashes()
+    {
+        using var owned = new OwnedSession();
+        using (var blocked = SupportSession.Start(owned.Root.FullName)) { Assert.AreEqual("Busy", blocked.StorageStatus); }
+        owned.Session.Record("closed");
+        var opening = SupportSession.OpenWithRetryAsync(owned.Root.FullName);
+        await Task.Delay(40);
+        owned.Session.Dispose();
+        using var next = await opening;
+        Assert.IsTrue(next.Available);
+        next.Capture("live-interrupted");
+        Assert.IsNull(next.FatalPrompt(DateTimeOffset.UtcNow));
+        next.Capture("app-crash", new InvalidOperationException());
+        next.Capture("background-error");
+        Assert.AreEqual("app-crash", next.FatalPrompt(DateTimeOffset.UtcNow)?.Category);
+        Assert.IsTrue(next.Incidents.Any(item => item.Category == "live-interrupted"));
+        next.Record("closed");
+    }
+
+    [TestMethod]
     public void ReceiptsSurviveLifecycleEventsAndDoNotResetQuotaAfterReopen()
     {
         using var owned = new OwnedSession();
