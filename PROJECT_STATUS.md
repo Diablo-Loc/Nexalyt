@@ -2,7 +2,9 @@
 
 ## Hardware Monitor · local rc.26
 
-Reuse launch consent for verified sensors. The approved Acer preview reads only with Live and the visible monitor, at most every ten seconds. The two local companions remain outside distribution. Other machines retain ordinary sensors. The UI clears readings on stop, including a simulated power transition that left stale rows on rc.25. Pending local runtime qualification. No public release or driver update.
+Reuse launch consent for verified sensors. The approved Acer preview reads only with Live and the visible monitor, at most every ten seconds. The two local companions remain outside distribution. Other machines retain ordinary sensors. The UI clears readings on stop, including a simulated power transition that left stale rows on rc.25. No public release or driver update.
+
+Build 16dc08a passed ReleaseReview (2,064 normal + 3 recovery tests, 27 packaging cases). The real power plan mutation is excluded by design. The local setup matched 532 payload files plus manifest. Both separately held PCH files retained their expected hashes. On the supported Acer the owner confirmed a single launch prompt, both temperatures and changing timestamps. Across 25 samples over 24.35 s the five processes averaged 0.257% machine CPU and 237.30 MiB private bytes combined, including 0.03% and 17.17 MiB for the board reader. Returning to Overview retired that process. The same four remaining processes averaged 0.192% and 237.02 MiB over 12.21 s, Live remained active. Short windows only. Absent consent and cancellation are fixture-tested. A real declined or expired session, long duration, USB DAC playback and other machines remain unqualified.
 
 ## Hardware Monitor · private rc.25
 
