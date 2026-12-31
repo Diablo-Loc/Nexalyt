@@ -16,8 +16,7 @@ internal static class PortableSensorSession
     // Broker resolves and verifies its own fixed installation. No path or command line crosses the pipe.
     internal static async Task<Process> StartVerifiedAsync(AdministrationSession.Launch launch, int parent, CancellationToken token)
     {
-        if (parent <= 0 || !AdministrationSession.Allowed(launch) || !AdministrationSession.IsMonitor(launch.Mode) ||
-            launch.Mode == AdministrationSession.Acer && ReleaseDistribution.ParseVersion(ReleaseDistribution.CurrentVersion) is not { Rc: not null })
+        if (parent <= 0 || !AdministrationSession.Allowed(launch) || !AdministrationSession.IsMonitor(launch.Mode))
         { throw new IOException("SensorLaunchRejected"); }
         var directory = DirectoryPath;
         if (!string.Equals(directory, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nexalyt", "sensors"),
@@ -138,7 +137,9 @@ internal static class PortableSensorSession
             {
                 pipe.Dispose();
                 var retirement = await RetireAsync(helper).ConfigureAwait(false);
-                if (retirement is { Message: "SensorHelperExitUnconfirmed" or "SensorHelperForcedExit" } || failure is null) { failure = retirement; }
+                if (retirement is { Message: "SensorHelperExitUnconfirmed" or "SensorHelperForcedExit" } || failure is null ||
+                    (board is not null && failure is IOException { Message: "SensorHelperStopped" } && retirement is not null))
+                { failure = retirement; }
             }
             if (failure is not null) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure); }
         }

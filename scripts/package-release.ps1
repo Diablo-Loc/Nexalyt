@@ -5,6 +5,7 @@ param(
     [string]$DotNetRoot = 'C:\Program Files\dotnet',
     [Parameter(Mandatory)][string]$GamingSourceDirectory,
     [Parameter(Mandatory)][string]$PawnIOInstaller,
+    [Parameter(Mandatory)][string]$PawnIOModulesDirectory,
     [string]$Compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
     [switch]$OwnedTrial
 )
@@ -54,6 +55,37 @@ $pawnSignature = Get-AuthenticodeSignature -LiteralPath $pawn
 if ((Get-FileHash -LiteralPath $pawn).Hash -cne '1F519A22E47187F70A1379A48CA604981C4FCF694F4E65B734AAA74A9FBA3032' -or
     $pawnSignature.Status -ne 'Valid' -or $pawnSignature.SignerCertificate.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false) -cne 'namazso.eu') { throw 'Official PawnIO installer verification failed.' }
 Copy-RegularFile $pawn (Join-Path $payload 'prerequisites/PawnIO_setup.exe')
+# Official, unchanged module. No driver execution, third-party DLL, compiler or trial files.
+# Extract only a fixed data/source list from the two reviewed release inputs.
+function Copy-PawnEntry([string]$Archive, [string]$Digest, [string]$Prefix, [hashtable]$Entries) {
+    $archivePath = Join-Path $PawnIOModulesDirectory $Archive
+    $item = Get-Item -LiteralPath $archivePath
+    if ($item.Length -gt 2MB -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Invalid module archive.' }
+    $stream = [IO.File]::OpenRead($item.FullName)
+    try {
+        if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) -cne $Digest) { throw "Unreviewed PawnIO input: $Archive" }
+        $stream.Position = 0
+        $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Read, $true)
+        try {
+            foreach ($key in $Entries.Keys) {
+                $part = $zip.GetEntry($Prefix + $key)
+                if (!$part -or $part.Length -lt 1 -or $part.Length -gt 1MB) { throw "Missing or invalid PawnIO input: $key" }
+                $target = Join-Path $payload $Entries[$key]
+                [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+                [IO.Compression.ZipFileExtensions]::ExtractToFile($part, $target, $false)
+            }
+        } finally { $zip.Dispose() }
+    } finally { $stream.Dispose() }
+}
+Copy-PawnEntry 'release.zip' '09698897CE19B92F1043A2E322CFCF0B1FE823E0B576971B178A65244FB0AF9D' '' @{
+    'IntelPCHThermal.bin' = 'prerequisites/IntelPCHThermal.bin'
+}
+if ((Get-FileHash (Join-Path $payload 'prerequisites/IntelPCHThermal.bin')).Hash -cne '478500AE78AEBEF3AE7A0B5FE4848D2D5737E8F7C5D51200C284A61C21D7865D') { throw 'Unexpected PCH module.' }
+$sourceFiles = @{ '.github/workflows/ci.yml' = 'notices/PawnIO.Modules/build/ci.yml' }
+foreach ($entry in 'COPYING','IntelPCHThermal.p','include/core.inc','include/extra.inc','include/native.inc','include/ntstatus.inc','include/pawnio.inc','include/registry.inc','include/util.inc') {
+    $sourceFiles[$entry] = "notices/PawnIO.Modules/$entry"
+}
+Copy-PawnEntry 'upstream.zip' '2AB927E3B99291A31BD10705C003B45D27683749A5F843E0F400E01DD581E442' 'PawnIO.Modules-40a95f0c812b09f78e05b2d5aa4614cbcef67b0a/' $sourceFiles
 $core = @('Nexalyt.Domain.dll','Nexalyt.Contracts.dll','Nexalyt.Modules.Telemetry.dll')
 foreach ($role in @('ui','collector')) {
     $stem = if ($role -eq 'ui') { 'Nexalyt' } else { 'Nexalyt.CollectorHost' }

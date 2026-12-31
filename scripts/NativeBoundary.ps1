@@ -23,8 +23,8 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/HardwareGpu.cs' = 'D7AAB3F03AE163901F102C1A89E5642E486127A840972D5273FE7C1EFAAE8923'
         'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'B8225CC11DF1A8D789D977024C4D3DF6C418C6153D5F4C25C4AC5E9611A26D23'
         'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0C6456E869B6050860EFB9D5DA66B95466EBC2E79CA4CD87FAA598CBA53B7D46'
-        # rc.25 only exposes the manual, pinned Acer reader to a matching installed preview.
-        'src/Nexalyt.Desktop/App.xaml.cs' = 'B58039149DD27BE64DCC6DD3585940783F821212567623B49EE1D3C86E543237'
+        # 1.0.8 enables the isolated reader for matching installed products; the host verifies hardware and hashes.
+        'src/Nexalyt.Desktop/App.xaml.cs' = '144A0A4CDA75BA146123831A489987831AA73BAFDCCA37F0AD95D7937142C562'
     }
     if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
@@ -78,17 +78,17 @@ function Assert-NexalytNativeSource {
     # coordinator stops on cancellation/accounting mismatch, never widens targets.
     # Gaming: stamp reception of existing SPD updates. DimmReadings changes only
     # from private to internal to share the exact rejection of duplicate DIMM channels.
-    # rc.26 approved launch broker and isolated, RC-only board host. See phase-01-trusted-monitor.
+    # 1.0.8 isolated board host: same four verified PawnIO exports and signed read-only module. See phase-01-trusted-monitor.
     $portablePins = @{
-        'src/Nexalyt.SensorHost/AcerBoardReader.cs' = '3C92B5BDDB2B15930045C1897CFACD87F3059894AD9DB6011B07F70C8BFB0402'
+        'src/Nexalyt.SensorHost/AcerBoardReader.cs' = 'CBDDAA50227CA45553498C455FFF587AFF66BE302361342105A9193A8BBC026D'
         'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = 'BF7C0BC950FE31FA1C05C6D4F1024B8E7C4F9A6E361697ED24990A0677FD33E2'
         # Hardware Monitor. QPC sample identity, source loss, device labels and single-package attribution.
         # Acquisition, native interfaces, privileges and freshness limits are unchanged.
         'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'ACD3648BBF930F0D8FAB55868DF8F6D30CC01337397F0E0D34ADAAA99BEC4A72'
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'BF7A389BA954DD3590E0355297090EFE86A93F6968B8F8B67D6C5DFCCF1FE838'
-        'src/Nexalyt.Desktop/PortableSensorSession.cs' = '30C0B4C531822CAA54DECF48C9CD10B407AD579CDD0D10CB19A0C74F69DFD3DD'
+        'src/Nexalyt.Desktop/PortableSensorSession.cs' = '2B4023A6018003C8BCC33C22BF9610CCC1C0CB534E160BB286205C9D9951B578'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
-        'src/Nexalyt.SensorHost/Program.cs' = '8A7BA85C573E6CBDE5F4A75384BA82CCD4BAA35350D955B0348103D410427E0F'
+        'src/Nexalyt.SensorHost/Program.cs' = '566583922D368A90A479FDA484A41CA23FD145C9CEF72EE0830AA0F95702920D'
     }
     if ($portablePins.ContainsKey($RelativePath)) {
         $canonicalPortable = $Content.Replace("`r`n", "`n")
@@ -369,7 +369,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/AcerSensorSnapshot.cs') {
         $canonicalAcer = $Content.Replace("`r`n","`n")
         $acerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalAcer)))
-        if ($acerHash -cne 'F413AEB13196848A472CD81545CE79271CDB44CDFDF91CE80CEBA5B44E95C66C') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
+        if ($acerHash -cne '07ADB47E649C0E8DD53A1DD516A7E0C2742059A98202F9280573C6B4BD5F58CD') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
         return
     }
     # Read-only overview. Explicit benchmark capture additionally reads DriverVersion

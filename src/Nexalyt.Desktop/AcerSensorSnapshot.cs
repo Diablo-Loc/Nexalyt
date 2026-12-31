@@ -37,6 +37,7 @@ internal static class AcerSensorSnapshot
             var supported = (mask & (1 << (id - 1))) != 0;
             if (row?.Kind == kind)
             {
+                if (supported && row is { Status: "Unavailable", Value: null }) { return null; }
                 if (supported && row.Status == "Measured" && row.Value is { } value && value >= min && value <= max) { return value; }
                 if (!supported && row.Status == "Unsupported" && row.Value is null) { return null; }
             }

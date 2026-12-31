@@ -12,6 +12,19 @@ Source links are provided to recipients under MPL3.2. These libraries are unmodi
 
 HidSharp2.6.4, copyright2010-2025 James F. Bellinger, Apache2.0. Original notice follows below. Microsoft System.CodeDom/System.IO.Ports/System.Management/System.IO.FileSystem.AccessControl packages retain their package-declared MIT terms; Microsoft runtime includes original LICENSE.txt and ThirdPartyNotices.txt. Mono.Posix.NETStandard1.0.0, copyright Microsoft, links to the complete Mono license reproduced below. It is a transitive dependency, not a Unix collector.
 
+IntelPCHThermal.bin, PawnIO.Modules 0.2.12, copyright (C) 2026 M-Control Contributors.
+Unmodified optional module, LGPL-2.1-or-later, without warranty.
+The installed notices/PawnIO.Modules directory contains COPYING, the corresponding
+IntelPCHThermal.p source, includes (with their own notices), and upstream build workflow
+under build/ci.yml. The compiler referenced by that workflow is supplied upstream in _pawn.
+Release: https://github.com/namazso/PawnIO.Modules/releases/tag/0.2.12
+Source: https://github.com/namazso/PawnIO.Modules/tree/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a
+
+The module runs separately under the PawnIO driver. The normal privileged reader
+accepts only the reviewed signed module. Nothing in Nexalyt's terms restricts
+modification for personal use or reverse engineering for debugging such modifications
+as provided by the LGPL. Driver trust and signing requirements still apply.
+
 PawnIO2.2.0 official signed binary installer is redistributed unchanged from https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0 . This is the separate proprietary/free binary edition with installer redistribution permitted: https://github.com/namazso/PawnIO.Modules/wiki/Using-PawnIO-Modules . Its installer contains the authoritative binary terms. Nexalyt does not copy/relicense the driver, install silently, weaken permissions or uninstall a shared driver. User confirms its separate official setup and UAC.
 
 ## Mozilla Public License2.0

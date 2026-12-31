@@ -415,6 +415,7 @@ public sealed class GamingTraceTests
     }
 
     [TestMethod]
+    [DoNotParallelize] // Isolate synchronous WPF rendering from other STA fixtures within the original deadline.
     public void AnalysisMarkerKeepsExactTimeAndDoesNotConnectAcrossSensorGaps()
     {
         Exception? error = null;

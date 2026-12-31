@@ -3254,3 +3254,46 @@ rc.25 uses three elevation entry points (administration broker, portable sensor 
 For the local Acer preview only, reuse the pinned WMI channels and HM770 module through an isolated reader. Request readings at most every 10 seconds only while Hardware Monitor is visible with Live active. Stop on leaving, pause, sleep or close. Expire old readings on all paths, no restart storm, no interference with unrelated sensors or servicing. No driver installation, new device commands, public packaging of the two private files or change to Windows settings. Validate denied/expired broker, missing sources, cancellation, UI stop and the installed preview separately.
 
 The owner approved implementation and local trial. rc.26 pins the broker, fixed sensor deployment, reader, host entry point and packet checks. The existing same-account broker independently checks installed ACLs and embedded SHA-256 values before launching a fixed sensor mode. The host checks the parent and pipe peer. Its board mode is RC-only and checks the original Acer protocol, driver, PCI ID, location and five hashes. No new native import. The pinned module can exit its caller, so it runs in a separate SensorHost only while requested. One-second resource heartbeats are distinct from readings. Allow at least ten seconds between starts, also after retirement. Discard snapshots at sixteen seconds, or immediately on stopping. Never elevate again for sensors if consent is absent or expired.
+
+## 1.0.8 · opt-in elevated Acer monitoring in release builds
+
+The owner requested release-mode support, a local installed RC and no publication.
+The previous private PchTrial.dll is not used, loaded or shipped. Its source used a
+one-shot process exit timer. An unsuccessful PCH result also terminated the board
+loop and cancelled the UI session. These are verified failure paths, not proof of
+the original rc.27 exit reason. The isolated host now owns its handles and deadline.
+
+Eligibility is staged. The standard product launch uses the existing SMBIOS
+Compass_RTX hint. Only a visible, active, idle Hardware Monitor page can request the
+existing broker's fixed board mode with elevated sensor consent. The host checks
+Acer PHN16-71, WMI protocol, selectors and capabilities. PCH additionally requires
+the exact HM770 PCI identity, location, driver/catalog/library hashes, the running
+driver under Windows DriverStore and the known module hash. No alternate register,
+driver install, power operation, fallback sensor label, or user-supplied library path.
+The 2.2.0 API is limited to open, load, execute (identity and read_raw) and close.
+No arbitrary request is forwarded over IPC. No registration or sensor request on
+machines without the board hint. Other devices keep the ordinary portable path.
+
+Keep the 96 MiB budget, 12 s read watchdog, 10 s poll interval and 16 s sample expiry.
+A bad channel does not invalidate other firmware rows. Trust errors disable the PCH
+channel for the process. Transient I/O uses bounded in-process backoff. An unexpected
+exit after valid data permits at most one restart per visit, following confirmed exit
+and full cooldown. Resource, identity and packet rejections are not retried this way.
+Pause, hide, leave, benchmark, maintenance, sleep and close still retire the child.
+
+### Packaging evidence
+
+Supply the following external inputs in one directory using -PawnIOModulesDirectory.
+Do not commit device logs, executables or the archives to the source tree.
+
+- release.zip from https://github.com/namazso/PawnIO.Modules/releases/download/0.2.12/release_0_2_12.zip
+- upstream.zip from https://codeload.github.com/namazso/PawnIO.Modules/zip/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a
+
+Verify both archive hashes and the signed module digest in package-release.ps1.
+The original standalone IntelPCHThermal module is LGPL-2.1-or-later. The installer
+includes its matching source, includes, build workflow and COPYING under
+notices/PawnIO.Modules. It does not ship the upstream RPM toolchain. A changed
+archive must be audited before any hash update. The official separate PawnIO
+installer and its terms are unchanged. Reference the upstream integration guide
+https://github.com/namazso/PawnIO.Modules/wiki/Using-PawnIO-Modules and
+https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html.
