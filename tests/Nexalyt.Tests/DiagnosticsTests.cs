@@ -221,6 +221,7 @@ public sealed class DiagnosticsTests
     }
 
     [TestMethod]
+    [DoNotParallelize] // DiagnosticsView and LatencyView share the WPF package part across STA fixtures.
     public void DiagnosticsPageConstructsWithoutRequiringAnAttachedWindowTheme()
     {
         Exception? error = null;
