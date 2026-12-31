@@ -1179,6 +1179,73 @@ public sealed class WindowsRefreshMaintenanceTests
     }
 
     private sealed class Updates : IProgress<RefreshProgress> { public void Report(RefreshProgress value) { } }
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ResidentUpdateCoordinatorAllowsChecksButNotWrites(bool corruption)
+    {
+        var calls = new List<WindowsRepairTask>();
+        Task<RepairResult> Run(WindowsRepairTask task)
+        {
+            calls.Add(task);
+            return Task.FromResult(task switch
+            {
+                WindowsRepairTask.ScanHealth when corruption => WindowsRepair.Interpret(task, 0, "The component store is repairable."),
+                WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles => Healthy(task),
+                WindowsRepairTask.AnalyzeComponents => Analyze(false),
+                _ => throw new AssertFailedException("Unexpected mutation")
+            });
+        }
+        var result = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), Run, _ => { }, new Updates(), () => true,
+            () => new(false, true) { Worker = "MoUsoCoreWorker" }, false, default, true, delay: (_, _) => Task.CompletedTask);
+        Assert.AreEqual(corruption ? "Partial" : "Completed", result.State);
+        Assert.IsFalse(result.RepairAttempted);
+        Assert.AreEqual(WindowsRepairTask.ScanHealth, calls[0]);
+        Assert.AreEqual(WindowsRepairTask.VerifyFiles, calls[1]);
+        Assert.AreEqual(corruption ? 2 : 3, calls.Count);
+        if (corruption) { Assert.AreEqual("RepairDeferred:MoUsoCoreWorker", result.Steps[1].Detail); }
+    }
+
+    [TestMethod]
+    [DataRow("MSI")]
+    [DataRow("dism")]
+    [DataRow("sfc")]
+    [DataRow("TiWorker")]
+    public async Task ActiveServicingNamesTheBlockerAndNeverStartsConflictingTools(string worker)
+    {
+        var result = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), _ => throw new AssertFailedException(),
+            _ => { }, new Updates(), () => true, () => new(false, true) { Worker = worker, TiWorkerPresent = worker == "TiWorker" },
+            false, default, true, delay: (_, _) => Task.CompletedTask);
+        Assert.AreEqual("ServicingBusy:" + worker, result.Steps[0].Detail);
+        Assert.AreEqual("Blocked", result.Maintenance?.State);
+    }
+
+    [TestMethod]
+    public async Task CoordinatorClearingDuringWaitResumesRepairAndVerifiesExactlyOnce()
+    {
+        var calls = new List<WindowsRepairTask>();
+        var busy = true;
+        Task<RepairResult> Run(WindowsRepairTask task)
+        {
+            calls.Add(task);
+            return Task.FromResult(task switch
+            {
+                WindowsRepairTask.ScanHealth when calls.Count == 1 => WindowsRepair.Interpret(task, 0, "The component store is repairable."),
+                WindowsRepairTask.RestoreHealth when !busy => new RepairResult("Completed", "ok", 0, false, ""),
+                WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles => Healthy(task),
+                WindowsRepairTask.AnalyzeComponents => Analyze(false),
+                _ => throw new AssertFailedException("Unexpected tool or write during servicing")
+            });
+        }
+        var result = await WindowsRefreshMaintenance.RunAsync(Guid.NewGuid(), Run, _ => { }, new Updates(), () => true,
+            () => busy ? new(false, true) { Worker = "MoUsoCoreWorker" } : Idle(), false, default, true,
+            delay: (_, _) => { busy = false; return Task.CompletedTask; });
+        Assert.AreEqual("Completed", result.State);
+        Assert.AreEqual(1, result.VerifiedRepairs);
+        CollectionAssert.AreEqual(new[] { WindowsRepairTask.ScanHealth, WindowsRepairTask.RestoreHealth,
+            WindowsRepairTask.ScanHealth, WindowsRepairTask.VerifyFiles, WindowsRepairTask.AnalyzeComponents }, calls);
+    }
+
     private static RepairResult Healthy(WindowsRepairTask task) => WindowsRepair.Interpret(task, 0,
         task == WindowsRepairTask.ScanHealth ? "No component store corruption detected." : "Windows Resource Protection did not find any integrity violations.");
     private static RepairResult Analyze(bool ready) => WindowsCleanupTasks.Interpret(WindowsRepairTask.AnalyzeComponents, 0,

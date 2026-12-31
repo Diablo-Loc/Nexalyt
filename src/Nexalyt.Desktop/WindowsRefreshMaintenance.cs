@@ -76,11 +76,23 @@ internal static class WindowsRefreshMaintenance
         }
         // An expired wait must not start a second full wait for the same busy period.
         var waitExpired = false;
-        async Task<WindowsServicingState> Readiness()
+        // MoUsoCoreWorker can remain resident. Only the non-mutating checks may
+        // proceed on this signal alone. The probe checks MSI and other workers first.
+        bool coordinatorObserved = false;
+        WindowsServicingState ForChecks()
+        {
+            var state = servicing();
+            if (!state.CoordinatorOnly) { return state; }
+            coordinatorObserved = true;
+            return new(false, false);
+        }
+        Task<WindowsServicingState> CheckReadiness() => AwaitReady(ForChecks);
+        Task<WindowsServicingState> Readiness() => AwaitReady(servicing);
+        async Task<WindowsServicingState> AwaitReady(Func<WindowsServicingState> probe)
         {
             var status = waitForWorkers && !waitExpired
-                ? await WaitForIdleAsync(servicing, canContinue, token, onWaiting is null ? null : () => onWaiting(current is null ? 0 : 3), delay)
-                : WindowsServicingState.Observe(servicing);
+                ? await WaitForIdleAsync(probe, canContinue, token, onWaiting is null ? null : () => onWaiting(current is null ? 0 : 3), delay)
+                : WindowsServicingState.Observe(probe);
             waitExpired = status.ActiveTask;
             return status;
         }
@@ -120,7 +132,7 @@ internal static class WindowsRefreshMaintenance
             // again. Drain it before DNS and the independently gated cleanup.
             if (waitForWorkers && !verifyOnly)
             {
-                var handoff = await Readiness();
+                var handoff = await CheckReadiness();
                 if (handoff.RestartRequired) { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart before further maintenance.", true); }
                 // A busy timeout cannot erase verified integrity or grant follow-up
                 // actions. Each later phase rechecks its own guard before acting.
@@ -131,12 +143,12 @@ internal static class WindowsRefreshMaintenance
         {
             token.ThrowIfCancellationRequested();
             if (!canContinue()) { throw new OperationCanceledException(); }
-            var preflight = await Readiness();
+            var preflight = await CheckReadiness();
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before maintenance.", true); }
             if (preflight.Unreadable) { return Finish("Partial", "Blocked", "Servicing status unavailable."); }
-            if (preflight.ActiveTask) { return Finish("Partial", "Blocked", "Another Windows servicing or installation task is active."); }
+            if (preflight.ActiveTask) { return Finish("Partial", "Blocked", $"ServicingBusy:{preflight.HoldCode}"); }
             var scanStarted = DateTime.UtcNow;
-            var core = await WindowsRefresh.RunCoreAsync(operation, CheckWithBusyRetry, Snapshot, progress, canContinue, verifyOnly, token, continueReadOnlyChecks: !verifyOnly, beforeFallback: Readiness);
+            var core = await WindowsRefresh.RunCoreAsync(operation, CheckWithBusyRetry, Snapshot, progress, canContinue, verifyOnly, token, continueReadOnlyChecks: !verifyOnly, beforeFallback: CheckReadiness, beforeRepair: coordinatorObserved ? Readiness : null);
             current = core;
             if (core.State != "Completed")
             {
@@ -144,7 +156,7 @@ internal static class WindowsRefreshMaintenance
                     (core.UnparsedCheck is not null || core.State is "Failed" or "Partial" && core.Steps.Any(s => s.State is "Partial" or "Failed")))
                 {
                     // A read-only scan can leave TiWorker active even when no repair was attempted.
-                    var handoff = await Readiness();
+                    var handoff = await CheckReadiness();
                     if (handoff.RestartRequired)
                     { return Finish("RestartRequired", "Skipped", "Windows requires a restart before further maintenance.", true); }
                 }
@@ -159,7 +171,7 @@ internal static class WindowsRefreshMaintenance
             var chainAnalysis = waitForWorkers && !core.RepairAttempted &&
                 preflight is { RestartRequired: false, ActiveTask: true, TiWorkerPresent: true, SoleWorkerStartUtc: DateTime appeared } &&
                 appeared >= scanStarted && appeared <= scanFinished;
-            if (!chainAnalysis && waitForWorkers && preflight.ActiveTask && !preflight.RestartRequired) { preflight = await Readiness(); }
+            if (!chainAnalysis && waitForWorkers && preflight.ActiveTask && !preflight.RestartRequired) { preflight = await CheckReadiness(); }
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before component maintenance.", true); }
             if (preflight.ActiveTask && !chainAnalysis) { return Finish("Partial", "Blocked", "Windows integrity passed; another servicing task prevents component maintenance."); }
             var analysis = await Invoke(WindowsRepairTask.AnalyzeComponents, "Analyzing replaced Windows components.");

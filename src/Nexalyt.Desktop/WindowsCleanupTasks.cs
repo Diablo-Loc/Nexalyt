@@ -28,6 +28,8 @@ internal sealed record WindowsServicingState(bool RestartRequired, bool ActiveTa
     }
 
     // This observation only changes how long we wait. It never authorizes work.
+    internal bool CoordinatorOnly => ActiveTask && !RestartRequired && !Unreadable && !TiWorkerPresent && Worker == "MoUsoCoreWorker";
+
     internal bool TiWorkerPresent { get; init; }
     // Only reported for one worker in the absence of other servicing signals.
     internal DateTime? SoleWorkerStartUtc { get; init; }
@@ -204,7 +206,7 @@ internal static class WindowsCleanupTasks
             { executing.Dispose(); return new(false, true) { Worker = "MSI" }; }
         }
         catch (UnauthorizedAccessException) { return new(false, true) { Unreadable = true }; }
-        foreach (var name in new[] { "MoUsoCoreWorker", "dism", "sfc", "TiWorker" })
+        foreach (var name in new[] { "dism", "sfc", "TiWorker", "MoUsoCoreWorker" })
         {
             var processes = Process.GetProcessesByName(name);
             try

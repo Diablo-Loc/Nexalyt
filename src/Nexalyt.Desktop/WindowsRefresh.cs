@@ -262,7 +262,7 @@ internal static class WindowsRefresh
     internal static async Task<RefreshResult> RunCoreAsync(Guid operation,
         Func<WindowsRepairTask, Task<RepairResult>> run, Action<RefreshResult> persist,
         IProgress<RefreshProgress> progress, Func<bool> canContinue, bool verifyOnly, CancellationToken token,
-        bool continueReadOnlyChecks = false, Func<Task<WindowsServicingState>>? beforeFallback = null)
+        bool continueReadOnlyChecks = false, Func<Task<WindowsServicingState>>? beforeFallback = null, Func<Task<WindowsServicingState>>? beforeRepair = null)
     {
         var steps = Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, "Pending", "")).ToArray();
         var attempted = false;
@@ -366,9 +366,26 @@ internal static class WindowsRefresh
                 Update(3, remaining ? "Partial" : "Completed", remaining ? "Verification found remaining Windows corruption." : "Windows integrity verification passed; no repair performed.");
                 return Finish(remaining ? "Partial" : "Completed");
             }
+            async Task<RefreshResult?> DeferredRepair(int index, WindowsRepairTask check)
+            {
+                if (beforeRepair is null) { return null; }
+                var state = await beforeRepair();
+                if (!state.ActiveTask && !state.RestartRequired && !state.Unreadable) { return null; }
+                Update(index, "Partial", $"RepairDeferred:{state.HoldCode}", check);
+                if (state.RestartRequired) { return Finish("RestartRequired", true); }
+                if (index == 1 && state.CoordinatorOnly)
+                {
+                    var other = await Invoke(2, WindowsRepairTask.VerifyFiles);
+                    if (other.Restart || other.State == "Cancelled") { return Stop(2, other, WindowsRepairTask.VerifyFiles); }
+                    Update(2, other is { State: "Completed", ExitCode: 0, Evidence: RepairEvidence.Healthy } ? "Completed" : "Partial",
+                        Evidence(other), WindowsRepairTask.VerifyFiles);
+                }
+                return Finish("Partial");
+            }
             var repairedStore = false;
             if (store.State == "Partial" && store.ExitCode == 0 && store.Evidence == RepairEvidence.Repairable)
             {
+                if (await DeferredRepair(1, WindowsRepairTask.ScanHealth) is { } deferred) { return deferred; }
                 var repaired = await Invoke(1, WindowsRepairTask.RestoreHealth);
                 if (repaired.Restart || repaired.State is not ("Completed" or "Partial")) { return await AfterStoreFailure(repaired, WindowsRepairTask.RestoreHealth); }
                 var verifiedStore = await Invoke(1, WindowsRepairTask.ScanHealth);
@@ -387,6 +404,7 @@ internal static class WindowsRefresh
             }
             if (files.State == "Partial" && files.ExitCode == 0 && files.Evidence == RepairEvidence.Violations)
             {
+                if (await DeferredRepair(2, WindowsRepairTask.VerifyFiles) is { } deferred) { return deferred; }
                 var repaired = await Invoke(2, WindowsRepairTask.RepairFiles);
                 if (repaired.Restart)
                 {

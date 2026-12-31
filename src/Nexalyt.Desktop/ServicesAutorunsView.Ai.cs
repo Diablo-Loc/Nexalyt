@@ -1,6 +1,4 @@
 using System.IO;
-using System.Net.Http;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -239,10 +237,18 @@ public partial class ServicesAutorunsView
             _aiSnapshot = batch.Snapshot with { Review = Guid.NewGuid().ToString("N"), Targets = remaining };
             _aiBatch = remaining.Length == 0 ? null : AdministrationGemini.Batch(_aiSnapshot, 0);
             _aiPreview.Text = _aiBatch?.Payload ?? "";
-            _aiStatus.Text = $"Kết quả một phần · giữ {_aiPartialRows.Length} mục đã nhận; còn {remaining.Length} mục. Không tự gửi lại. Có thể tiếp tục phần còn lại sau khi đồng ý gửi.";
+            _aiConsent.IsChecked = false;
+            var reason = error.InnerException switch
+            {
+                InvalidDataException invalid => invalid.Message,
+                OperationCanceledException => "Đã dừng hoặc hết thời gian.",
+                _ => "Lượt phân tích bị gián đoạn."
+            };
+            AddAdministrationMessage("Nexalyt", $"{reason} Đã giữ {_aiPartialRows.Length} mục. Khi sẵn sàng, xác nhận để gửi tiếp {remaining.Length} mục còn lại.", false);
+            _aiStatus.Text = $"Đã nhận {_aiPartialRows.Length} mục · còn {remaining.Length} · không tự gửi lại.";
         }
         catch (OperationCanceledException) { AddAdministrationMessage("Nexalyt", "Đã dừng hoặc kết nối hết thời gian. Câu hỏi vẫn được giữ lại; tôi không tự gửi lại.", false); _aiStatus.Text = "Đã dừng."; }
-        catch (Exception error) when (error is IOException or HttpRequestException or JsonException or ArgumentException or InvalidOperationException)
+        catch (Exception error) when (AdministrationGemini.IsRequestFailure(error))
         { AddAdministrationMessage("Nexalyt", error is InvalidDataException or InvalidOperationException ? error.Message : "Chưa kết nối được Gemini. Câu hỏi được giữ lại để bạn thử lại.", false); _aiStatus.Text = "Chưa nhận được trả lời hợp lệ."; }
         finally { _aiRequest = null; AiBusy(false); }
     }

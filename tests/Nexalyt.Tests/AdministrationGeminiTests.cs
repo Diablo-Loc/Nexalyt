@@ -87,6 +87,28 @@ public sealed class AdministrationGeminiTests
         Assert.AreEqual(6, sends);
     }
     [TestMethod]
+    public async Task QuotaAfterFifteenBatchesPreservesOnlyValidatedRows()
+    {
+        var snapshot = Snapshot(520);
+        var first = AdministrationGemini.Batch(snapshot, 0);
+        Assert.AreEqual(44, first.Pages);
+        var calls = 0;
+        var quota = new System.IO.InvalidDataException("quota");
+        Assert.IsTrue(AdministrationGemini.IsRequestFailure(quota));
+        var partial = await Assert.ThrowsExactlyAsync<AdministrationAiPartialException>(() =>
+            AdministrationGemini.AnalyzeScopeAsync(first, true, true, "gemini-test", "fixture-key",
+                (_, _, _, _) => ++calls == 16 ? throw quota : Task.FromResult(Answer(AdministrationGemini.Batch(snapshot, calls - 1))),
+                null, default));
+        Assert.AreSame(quota, partial.InnerException);
+        Assert.AreEqual(16, calls);
+        Assert.AreEqual(180, partial.Rows.Length);
+        Assert.AreEqual("s179", partial.Rows[^1].Target.Id);
+        await Assert.ThrowsExactlyAsync<System.IO.InvalidDataException>(() =>
+            AdministrationGemini.AnalyzeScopeAsync(first, true, true, "gemini-test", "fixture-key",
+                (_, _, _, _) => throw quota, null, default));
+    }
+
+    [TestMethod]
     public async Task InterruptedWholeScopeRetainsOnlyValidatedBatchesAndResumesRemainingTargets()
     {
         var snapshot = Snapshot(25); var first = AdministrationGemini.Batch(snapshot, 0); var calls = 0;

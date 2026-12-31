@@ -868,6 +868,10 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
         "Selected tool finished; functional results are separate." => WindowsRefreshViewModel.Text("Công cụ đã kết thúc · xem kết quả riêng", "Tool finished · review its result"),
         "Windows requires a restart before maintenance." => WindowsRefreshViewModel.Text("Windows còn công việc cần khởi động lại", "Windows has pending restart work"),
         "Servicing status unavailable." => WindowsRefreshViewModel.Text("Không đọc được trạng thái bảo trì", "Servicing status unavailable"),
+        var reason when reason.StartsWith("ServicingBusy:", StringComparison.Ordinal) =>
+            WindowsRefreshViewModel.Text($"Đang bận · {reason[14..]} · tiếp tục các mục độc lập", $"Busy · {reason[14..]} · continuing independent tasks"),
+        var reason when reason.StartsWith("RepairDeferred:", StringComparison.Ordinal) =>
+            WindowsRefreshViewModel.Text($"Phát hiện lỗi · chưa sửa do {reason[15..]}", $"Issue detected · repair deferred ({reason[15..]})"),
         "Another Windows servicing or installation task is active." => WindowsRefreshViewModel.Text("Có cập nhật hoặc cài đặt khác đang chạy", "Another update or installation is running"),
         "Component cleanup and subsequent Windows integrity checks passed." => WindowsRefreshViewModel.Text("Đã dọn và kiểm tra lại Windows", "Cleanup and Windows rechecks passed"),
         "Windows integrity passed; component cleanup is not recommended." => WindowsRefreshViewModel.Text("Không cần dọn thành phần", "Component cleanup is not needed"),

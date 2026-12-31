@@ -31,6 +31,10 @@ internal sealed class AdministrationAiPartialException(AdministrationAiAdvice[] 
 
 internal static class AdministrationGemini
 {
+    internal static bool IsRequestFailure(Exception error) =>
+        error is InvalidDataException or IOException or HttpRequestException or OperationCanceledException
+            or JsonException or ArgumentException or InvalidOperationException or TimeoutException;
+
     internal const int BatchSize = 12;
     internal const int MaximumTargets = 10000;
     private static readonly JsonSerializerOptions PreviewJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -205,7 +209,7 @@ internal static class AdministrationGemini
                 result.AddRange(await AnalyzeAsync(batches[i], consent, model, key, send, token).ConfigureAwait(false));
                 progress?.Report((i + 1, pages));
             }
-            catch (Exception error) when (result.Count > 0 && error is IOException or HttpRequestException or OperationCanceledException or JsonException or ArgumentException)
+            catch (Exception error) when (result.Count > 0 && IsRequestFailure(error))
             { throw new AdministrationAiPartialException(result.ToArray(), error); }
         }
         return result.ToArray();
