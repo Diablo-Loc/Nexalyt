@@ -433,9 +433,7 @@ public partial class MainWindow : Window
         {
             var monitor = new HardwareMonitorView();
             HardwareTab.Content = monitor;
-            _acerCompanions = EnableAcerSnapshot && !EnableDimm &&
-                System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "PchTrial.dll")) &&
-                System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "IntelPCHThermal.bin"));
+            _acerCompanions = EnableAcerSnapshot && !EnableDimm;
         }
         _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
         TickAcerSnapshot();
@@ -1034,15 +1032,23 @@ public partial class MainWindow : Window
     private bool _acerCompanions;
     private readonly BoardVisit _boardVisit = new();
 
-    // A failed sample blocks this visit. Neither pressure changes nor timer ticks
-    // may retry it. Child ownership and the cooldown survive navigation.
+    // Only a previously productive reader may recover once from a confirmed exit.
+    // Every restart still needs ownership, resource checks and the full cooldown.
     internal sealed class BoardVisit
     {
         internal string? Failure { get; private set; }
+        private bool _recovered;
+        internal bool RecoverOnce(bool hadSample, Exception error)
+        {
+            if (_recovered || !hadSample || error is not System.IO.IOException { Message: "SensorHelperStopped" or "SensorHelperExit7" })
+            { return false; }
+            _recovered = true;
+            return true;
+        }
         internal void Fail(string reason) => Failure = reason;
         internal bool CanStart(bool selected, Task<bool>? previous, TimeSpan? sinceExit)
         {
-            if (!selected) { Failure = null; return false; }
+            if (!selected) { Failure = null; _recovered = false; return false; }
             return Failure is null && (previous is null ||
                 previous.IsCompletedSuccessfully && previous.Result &&
                 sinceExit is { } elapsed && elapsed >= TimeSpan.FromSeconds(10));
@@ -1083,6 +1089,7 @@ public partial class MainWindow : Window
 
     private async Task<bool> ReadAcerSnapshotAsync(CancellationToken token)
     {
+        var hadSample = false;
         try
         {
             await Task.Run(() => PortableSensorSession.RunBoardAsync(packet => Dispatcher.InvokeAsync(() =>
@@ -1097,11 +1104,7 @@ public partial class MainWindow : Window
                 {
                     Captured = DateTimeOffset.UtcNow - System.Diagnostics.Stopwatch.GetElapsedTime(packet.SourceQpc),
                 });
-                if (snapshot.PchStatus != "Measured")
-                {
-                    _boardVisit.Fail(_viewModel.AcerNotice ?? "Không đọc được cảm biến PCH.");
-                    _acerStop?.Cancel();
-                }
+                hadSample |= snapshot.PchTemperature.HasValue || snapshot.ExternalTemperature.HasValue;
             }).Task, token), token);
         }
         catch (Exception error) when (SensorReadFailure(error) || error is ArgumentException)
@@ -1112,7 +1115,15 @@ public partial class MainWindow : Window
                 if (!_closing && HardwareTab.IsSelected && _boardVisit.Failure is null)
                 {
                     _viewModel.SetAcerSnapshot(null);
-                    _boardVisit.Fail("Không đọc được cảm biến Acer/PCH. Mở lại tab để thử lại.");
+                    if (!_boardVisit.RecoverOnce(hadSample, error))
+                    {
+                        _boardVisit.Fail(error.Message switch
+                        {
+                            "SensorHelperExit5" => "Bộ đọc Acer đã đạt giới hạn bộ nhớ.",
+                            "SensorHelperExit6" => "Cảm biến Acer phản hồi quá chậm. Mở lại tab để thử lại.",
+                            _ => "Không đọc được cảm biến Acer/PCH. Mở lại tab để thử lại.",
+                        });
+                    }
                 }
             }
             return !uncertain;

@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
@@ -17,12 +16,7 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         var board = args is [_, _, "--acer-board"];
-        if (board)
-        {
-            var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            if (version?.Contains("-rc.", StringComparison.Ordinal) != true) { return 2; }
-            args = args[..2];
-        }
+        if (board) { args = args[..2]; }
         if (args is not [var pipeName, var parentText] || !pipeName.StartsWith("Nexalyt-Sensors-", StringComparison.Ordinal) ||
             !Guid.TryParseExact(pipeName[16..], "N", out _) || !int.TryParse(parentText, CultureInfo.InvariantCulture, out var parentId) || parentId <= 0)
         { return 2; }
