@@ -433,12 +433,9 @@ public partial class MainWindow : Window
         {
             var monitor = new HardwareMonitorView();
             HardwareTab.Content = monitor;
-            if (EnableAcerSnapshot && System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "PchTrial.dll"))
-                && System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "IntelPCHThermal.bin")))
-            {
-                monitor.ReadAcer.Visibility = Visibility.Visible;
-                monitor.ReadAcer.Click += OnReadAcer;
-            }
+            _acerCompanions = EnableAcerSnapshot && !EnableDimm &&
+                System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "PchTrial.dll")) &&
+                System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "IntelPCHThermal.bin"));
         }
         _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
         TickAcerSnapshot();
@@ -574,8 +571,7 @@ public partial class MainWindow : Window
             "Benchmark đang chạy. Dừng Live sẽ làm thiếu cảm biến và tiến trình trong phần còn lại; thu khung hình vẫn tiếp tục. Bạn muốn dừng Live?",
             "Dừng Live khi đang benchmark", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
         if (ReferenceEquals(sender, PauseLiveButton)) { _viewModel.MarkOperatorPause(); }
-        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
-        _acerStop?.Cancel();
+        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync(), StopAcerSnapshotAsync());
         _trialStopRequested = true;
         try
         {
@@ -678,7 +674,8 @@ public partial class MainWindow : Window
                 storage is { } fileWorker ? new(fileWorker.CpuTime.TotalMilliseconds, fileWorker.WorkingSetBytes, fileWorker.PrivateBytes, fileWorker.Handles) : null,
                 _portableSensorResource is { } portable ? new(portable.CpuMs, 0, portable.PrivateBytes, 0) : cpu is null ? null : new(cpu.CpuMs, 0, cpu.PrivateBytes, 0),
                 gpu is { } helper ? new(helper.CpuTime.TotalMilliseconds, helper.WorkingSetBytes, helper.PrivateBytes, helper.Handles) : null,
-                dimm is null ? null : new(dimm.CpuMs, 0, dimm.PrivateBytes, 0));
+                // The legacy DIMM helper and the board host are mutually exclusive.
+                dimm is null ? _boardResource : new(dimm.CpuMs, 0, dimm.PrivateBytes, 0));
             if (budget.Points.Count > 0 && budget.Points[^1] != lastPoint)
             {
                 _viewModel.RecordDiagnosticResources(budget.Points[^1]);
@@ -1024,62 +1021,75 @@ public partial class MainWindow : Window
     internal static bool CanSampleProcesses(bool gaming, int samples, bool sensorsRunning, string? status) =>
         gaming || !sensorsRunning || samples >= 12 || status is not (null or "Starting");
 
-    private bool CanReadAcer => EnableAcerSnapshot && !_closing && HardwareTab.IsSelected && !WaitingForMaintenanceClose &&
-        !HasActiveBenchmark && !_maintenance.IsWorking && _viewModel.LiveIndicator == "Live" &&
-        (_acerTask is null || _acerTask.IsCompletedSuccessfully && _acerTask.Result) &&
-        (_portableSensorTask is not { IsCompleted: false } || _portableSensorResource is { Status: not "Starting" });
+    private bool _acerCompanions, _acerUnavailable;
+    private long? _lastBoardExit;
+    private long _retiredBoardCpu;
+    private DevelopmentLab.ProcessResources? _boardResource;
+
+    internal static bool BoardVisible(bool live, bool selected, bool minimized, bool busy) =>
+        live && selected && !minimized && !busy;
+
+    private bool WantsBoard => !_closing && IsVisible && _acerCompanions &&
+        BoardVisible(_viewModel.LiveIndicator == "Live", HardwareTab.IsSelected, WindowState == WindowState.Minimized,
+            WaitingForMaintenanceClose || HasActiveBenchmark || _maintenance.IsWorking || _powerPosted != 0);
 
     private void TickAcerSnapshot()
     {
-        if (!EnableAcerSnapshot || _closing) { return; }
-        if (_viewModel.LiveIndicator != "Live") { _acerStop?.Cancel(); }
-        _viewModel.ExpireAcerSnapshot(_viewModel.LiveIndicator == "Live");
-        if (!HardwareTab.IsSelected || HardwareTab.Content is not HardwareMonitorView monitor ||
-            monitor.ReadAcer.Visibility != Visibility.Visible) { return; }
-        monitor.ReadAcer.IsEnabled = CanReadAcer;
-        monitor.ReadAcer.Content = UiText.Translate(_acerTask is { IsCompleted: false } ? "Đang đọc Acer…" : "Đọc PCH · Acer");
+        if (!_acerCompanions || _closing || HardwareTab.Content is not HardwareMonitorView monitor) { return; }
+        var wanted = WantsBoard;
+        if (!wanted) { _acerStop?.Cancel(); }
+        _viewModel.ExpireAcerSnapshot(wanted);
+        if (wanted && !_acerUnavailable && AdministrationSession.Ready && !_portableSensorExitUnconfirmed &&
+            _portableSensorResource is { Elevated: true, Status: "Ready" or "Partial" } &&
+            (_acerTask is null || _acerTask.IsCompletedSuccessfully && _acerTask.Result) &&
+            (_lastBoardExit is null || _labTime.GetElapsedTime(_lastBoardExit.Value) >= TimeSpan.FromSeconds(10)))
+        {
+            _acerStop?.Dispose();
+            _acerStop = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
+            _acerTask = ReadAcerSnapshotAsync(_acerStop.Token);
+        }
         var notice = _viewModel.AcerNotice;
         monitor.AcerNotice.Text = notice ?? string.Empty;
         monitor.AcerNotice.Visibility = notice is null ? Visibility.Collapsed : Visibility.Visible;
-    }
-
-    private async void OnReadAcer(object sender, RoutedEventArgs e)
-    {
-        if (!CanReadAcer || HardwareTab.Content is not HardwareMonitorView page || sender != page.ReadAcer) { return; }
-        _acerStop?.Dispose();
-        _acerStop = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
-        _viewModel.SetAcerSnapshot(null, "Đang đọc cảm biến Acer và PCH.");
-        _acerTask = ReadAcerSnapshotAsync(_acerStop.Token);
-        TickAcerSnapshot();
-        await _acerTask;
-        TickAcerSnapshot();
     }
 
     private async Task<bool> ReadAcerSnapshotAsync(CancellationToken token)
     {
         try
         {
-            var snapshot = await Task.Run(() => AcerSensorSnapshot.Read(token), token);
-            if (!_closing && !token.IsCancellationRequested && _viewModel.LiveIndicator == "Live")
-            { _viewModel.SetAcerSnapshot(snapshot); }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            if (!_closing) { _viewModel.SetAcerSnapshot(null, "Lần đọc Acer/PCH đã dừng."); }
-        }
-        catch (Win32Exception error) when (error.NativeErrorCode == 1223)
-        {
-            if (!_closing && !token.IsCancellationRequested)
-            { _viewModel.SetAcerSnapshot(null, "Đã từ chối quyền đọc cảm biến Acer."); }
+            await Task.Run(() => PortableSensorSession.RunBoardAsync(packet => Dispatcher.InvokeAsync(() =>
+            {
+                if (_closing || token.IsCancellationRequested || !WantsBoard) { return; }
+                // The guard compares cumulative CPU across child replacements within one Live session.
+                _boardResource = new(_retiredBoardCpu + packet.CpuMs, 0, packet.PrivateBytes, 0);
+                if (packet.Sample is not { } sample) { return; }
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(packet.SourceQpc) > TimeSpan.FromSeconds(4)) { return; }
+                var snapshot = AcerSensorSnapshot.Validate(sample);
+                _viewModel.SetAcerSnapshot(snapshot with
+                {
+                    Captured = DateTimeOffset.UtcNow - System.Diagnostics.Stopwatch.GetElapsedTime(packet.SourceQpc),
+                });
+                _acerUnavailable = snapshot.PchStatus != "Measured";
+                if (_acerUnavailable) { _acerStop?.Cancel(); }
+            }).Task, token), token);
         }
         catch (Exception error) when (SensorReadFailure(error) || error is ArgumentException)
         {
-            if (!_closing && !token.IsCancellationRequested)
+            var uncertain = error is System.IO.IOException { Message: "SensorHelperExitUnconfirmed" or "AdminLaunchUnverified" };
+            if (uncertain || !token.IsCancellationRequested)
             {
-                _viewModel.SetAcerSnapshot(null, error is System.IO.IOException { Message: "AcerHelperExitUnconfirmed" }
-                    ? "Chưa xác nhận helper Acer đã thoát." : "Không đọc được cảm biến Acer/PCH.");
+                if (!_closing && WantsBoard && !_acerUnavailable)
+                { _viewModel.SetAcerSnapshot(null, "Không đọc được cảm biến Acer/PCH."); }
+                _acerUnavailable = true;
             }
-            return error is not System.IO.IOException { Message: "AcerHelperExitUnconfirmed" };
+            return !uncertain;
+        }
+        finally
+        {
+            // Start the cooldown at exit, even if the last read was cancelled mid-sample.
+            _lastBoardExit = _labTime.GetTimestamp();
+            if (_boardResource is { } final) { _retiredBoardCpu = (long)final.CpuMs; }
+            _boardResource = null;
         }
         return true;
     }
@@ -1315,8 +1325,7 @@ public partial class MainWindow : Window
             _gamingLabPage?.StopForPowerTransition();
             _diagnosticsPage?.CancelLatency();
             var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
-            _acerStop?.Cancel();
-            if (!await DrainForCloseAsync(cpuStop, _viewModel.StopForPowerTransitionAsync()))
+            if (!await DrainForCloseAsync(cpuStop, StopAcerSnapshotAsync(), _viewModel.StopForPowerTransitionAsync()))
             { SupportSession.Current?.Record("close-pending"); }
         });
     }

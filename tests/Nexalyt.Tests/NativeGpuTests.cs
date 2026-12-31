@@ -148,6 +148,9 @@ public sealed class NativeGpuTests
         Assert.IsNotNull(model.AcerNotice);
         Assert.IsFalse(Rows().Any(r => r.Source == "Intel HM770 DTS · PawnIO"));
         Assert.IsTrue(Rows().Any(r => r.Name == "System" && r.Current == "39"));
+        model.SetAcerSnapshot(sample);
+        await model.StopForPowerTransitionAsync();
+        Assert.IsFalse(Rows().Any(r => r.Source is "Acer WMI" or "Intel HM770 DTS · PawnIO"));
     }
 
     [TestMethod]

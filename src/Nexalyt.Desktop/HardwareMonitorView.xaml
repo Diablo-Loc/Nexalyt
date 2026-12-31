@@ -163,8 +163,6 @@
         </Ellipse>
         <TextBlock Text="{Binding LiveIndicator}" Foreground="{DynamicResource Nexalyt.MutedBrush}"/>
       </StackPanel>
-      <Button DockPanel.Dock="Right" x:Name="ReadAcer" Style="{StaticResource Plain}" Padding="9,4" Margin="0,0,10,0"
-              Foreground="#83DEFF" Visibility="Collapsed" IsEnabled="False" Content="Đọc PCH · Acer"/>
       <TextBlock Text="Hardware Monitor" x:Name="Title" FontSize="24" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
     </DockPanel>
     <StackPanel Grid.Row="1">

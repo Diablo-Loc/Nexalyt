@@ -66,7 +66,11 @@ public partial class MainWindow
         if (!_loaded && p.RememberWindow)
         { Width = Math.Clamp(p.Width, MinWidth, Math.Max(MinWidth, SystemParameters.WorkArea.Width - 24)); Height = Math.Clamp(p.Height, MinHeight, Math.Max(MinHeight, SystemParameters.WorkArea.Height - 24)); }
     }
-    private void OnExperienceWindowStateChanged(object? sender, EventArgs args) => _viewModel.SetLiveTrendVisible(LiveTab.IsSelected && WindowState != WindowState.Minimized);
+    private void OnExperienceWindowStateChanged(object? sender, EventArgs args)
+    {
+        _viewModel.SetLiveTrendVisible(LiveTab.IsSelected && WindowState != WindowState.Minimized);
+        TickAcerSnapshot();
+    }
     private bool PresentNow()
     {
         if (_viewModel.IsMinimized) { return false; }

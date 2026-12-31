@@ -9,6 +9,36 @@ namespace Nexalyt.Tests;
 public sealed class AdministrationSessionTests
 {
     [TestMethod]
+    public async Task MissingOrCancelledMonitoringConsentNeverStartsAnElevationFallback()
+    {
+        Assert.IsFalse(AdministrationSession.Ready);
+        foreach (var board in new[] { false, true })
+        {
+            var error = await Assert.ThrowsExactlyAsync<IOException>(() =>
+                AdministrationSession.StartMonitorAsync(board, Guid.NewGuid(), CancellationToken.None));
+            Assert.AreEqual("AdminSessionClosed", error.Message);
+            await Assert.ThrowsAsync<OperationCanceledException>(() =>
+                AdministrationSession.StartMonitorAsync(board, Guid.NewGuid(), new CancellationToken(true)));
+        }
+    }
+
+    [TestMethod]
+    public void SensorRequestsCannotBecomeGeneralAdminCommands()
+    {
+        foreach (var mode in new[] { AdministrationSession.Sensors, AdministrationSession.Acer })
+        {
+            var request = new AdministrationSession.Launch(mode, Guid.NewGuid());
+            Assert.IsTrue(AdministrationSession.Allowed(request));
+            Assert.IsFalse(AdministrationSession.Allowed(request with { Nonce = Guid.Empty }));
+            Assert.IsFalse(AdministrationSession.Allowed(request with { Mode = mode + " extra" }));
+            Assert.ThrowsExactly<IOException>(() => AdministrationSession.ChildStart("ignored", request, 123, 456));
+            var admission = new AdministrationSession.Admission();
+            Assert.IsTrue(admission.Accept(request, 0, TimeSpan.Zero));
+            Assert.IsFalse(admission.Accept(request, 0, TimeSpan.Zero));
+        }
+    }
+
+    [TestMethod]
     public void AdminLauncherOnlyAcceptsFixedModesAndBoundedNonReplayedRequests()
     {
         var admission = new AdministrationSession.Admission(); var id = Guid.NewGuid();

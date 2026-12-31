@@ -76,15 +76,17 @@ function Assert-NexalytNativeSource {
     # coordinator stops on cancellation/accounting mismatch, never widens targets.
     # Gaming: stamp reception of existing SPD updates. DimmReadings changes only
     # from private to internal to share the exact rejection of duplicate DIMM channels.
+    # rc.26 approved launch broker and isolated, RC-only board host. See phase-01-trusted-monitor.
     $portablePins = @{
+        'src/Nexalyt.SensorHost/AcerBoardReader.cs' = '3C92B5BDDB2B15930045C1897CFACD87F3059894AD9DB6011B07F70C8BFB0402'
         'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = 'BF7C0BC950FE31FA1C05C6D4F1024B8E7C4F9A6E361697ED24990A0677FD33E2'
         # Hardware Monitor. QPC sample identity, source loss, device labels and single-package attribution.
         # Acquisition, native interfaces, privileges and freshness limits are unchanged.
         'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'ACD3648BBF930F0D8FAB55868DF8F6D30CC01337397F0E0D34ADAAA99BEC4A72'
         'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '5B9CB1E1EEF68F2DF63D905F206100813E696E08EE4E752D9F4CD0FF7F93F917'
-        'src/Nexalyt.Desktop/PortableSensorSession.cs' = 'E26907FE913E03D22F2F490C4676D01CC6BAF1D766BB25DE689B4D475EE21F51'
+        'src/Nexalyt.Desktop/PortableSensorSession.cs' = '30C0B4C531822CAA54DECF48C9CD10B407AD579CDD0D10CB19A0C74F69DFD3DD'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
-        'src/Nexalyt.SensorHost/Program.cs' = '64ACB742D34BC9EDF8999FF039C31A78E2B8622FDDD2C01DBE984CFB0C8C5332'
+        'src/Nexalyt.SensorHost/Program.cs' = '8A7BA85C573E6CBDE5F4A75384BA82CCD4BAA35350D955B0348103D410427E0F'
     }
     if ($portablePins.ContainsKey($RelativePath)) {
         $canonicalPortable = $Content.Replace("`r`n", "`n")
@@ -179,7 +181,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'F08501004489C24FF20E7B000AADCC4B927C7353D29886F7A87883B14D67CF00'
         'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'DB71133CD8A7F20771EE50813F61652329D4635E88F203D137609273AB3FBC65'
         'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = '2BB85DFDA001085CB7EFD67A08CC9A5CF7BFDCE210B4AE494094CE9D744CE147'
-        'src/Nexalyt.Desktop/AdministrationSession.cs' = 'DF206837EC4151C762C5EDF6C0255E0A67057E686E9E39E88994EA5FAFE058F1'
+        'src/Nexalyt.Desktop/AdministrationSession.cs' = '66C17864C06BF90957EF41848516AA23DA2DDA4FF5B142DF15EA57247031F288'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = '09945878BC1E1C887DF4DACAB8FB861C587241DE23B0CD33A1B844BE65038B16'
@@ -361,11 +363,11 @@ function Assert-NexalytNativeSource {
         if ($cpuHash -cne 'E8B3076C7145627C2599EDDCD7D26AA298CF9C072D6CFE2B52D439320B6E77F9') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
         return
     }
-    # Owner-approved fixed, one-shot Acer read with explicit UAC and owned local pipe.
+    # Owner-approved Acer packet checks. Elevation only via the launch broker.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/AcerSensorSnapshot.cs') {
         $canonicalAcer = $Content.Replace("`r`n","`n")
         $acerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalAcer)))
-        if ($acerHash -cne '37478F8CE0C2B3E3A974A7693DF1E7BD90AAAE84980A0027D054DCE8DBE60BF1') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
+        if ($acerHash -cne 'F413AEB13196848A472CD81545CE79271CDB44CDFDF91CE80CEBA5B44E95C66C') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
         return
     }
     # Read-only overview. Explicit benchmark capture additionally reads DriverVersion

@@ -20,6 +20,13 @@ public partial class MainWindow
         { _viewModel.PresentPortableSensors(null, "Dữ liệu cảm biến đã cũ; đang chờ mẫu mới."); }
         if (_portableSensorTask is null && !_portableSensorExitUnconfirmed && ReadyForOptionalWork(5) && PortableSensorSession.Available)
         {
+            if (!AdministrationSession.Ready)
+            {
+                _viewModel.PresentPortableSensors(null, "Live cơ bản · chưa cấp quyền đọc cảm biến nâng cao khi mở ứng dụng.");
+                SupportSourceState.UpdateSensors("PermissionDenied");
+                _portableSensorTask = Task.CompletedTask;
+                return;
+            }
             _portableSensorStop = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
             _portableSensorTask = RunPortableSensorsAsync(_portableSensorStop.Token);
         }
@@ -29,7 +36,7 @@ public partial class MainWindow
     {
         try
         {
-            await Task.Run(() => PortableSensorSession.RunAsync(true, frame => Dispatcher.InvokeAsync(() =>
+            await Task.Run(() => PortableSensorSession.RunAsync(frame => Dispatcher.InvokeAsync(() =>
             {
                 if (_closing || token.IsCancellationRequested || _viewModel.LiveIndicator != "Live") { return; }
                 _portableSensorResource = frame;
@@ -39,7 +46,7 @@ public partial class MainWindow
         }
         catch (Exception error) when (SensorReadFailure(error))
         {
-            _portableSensorExitFailed |= error is System.IO.IOException { Message: "SensorHelperExitUnconfirmed" };
+            _portableSensorExitFailed |= error is System.IO.IOException { Message: "SensorHelperExitUnconfirmed" or "AdminLaunchUnverified" };
             var failureCode = SupportSourceState.SensorFailure(error);
             var status = error is Win32Exception { NativeErrorCode: 1223 } ? "Bạn đã từ chối quyền đọc cảm biến nâng cao. Live cơ bản vẫn hoạt động."
                 : token.IsCancellationRequested ? "Cảm biến phần cứng đã dừng."

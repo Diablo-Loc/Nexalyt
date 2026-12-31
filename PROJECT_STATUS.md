@@ -1,5 +1,9 @@
 # Nexalyt — current progress
 
+## Hardware Monitor · local rc.26
+
+Reuse launch consent for verified sensors. The approved Acer preview reads only with Live and the visible monitor, at most every ten seconds. The two local companions remain outside distribution. Other machines retain ordinary sensors. The UI clears readings on stop, including a simulated power transition that left stale rows on rc.25. Pending local runtime qualification. No public release or driver update.
+
 ## Hardware Monitor · private rc.25
 
 The owner approved the two previously qualified Acer files for local use only.

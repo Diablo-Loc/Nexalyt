@@ -1218,6 +1218,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
     private async Task StopCoreAsync(bool preserveHistory)
     {
+        ExpireAcerSnapshot(false);
         Task? drain;
         lock (_lifecycleGate)
         {

@@ -106,8 +106,8 @@ public sealed partial class MainViewModel
         if (_acerSensors is { } snapshot)
         {
             var age = _time.GetUtcNow() - snapshot.Captured;
-            if (live && age >= TimeSpan.Zero && age < TimeSpan.FromMinutes(5) &&
-                _time.GetElapsedTime(_gamingAcerReceived) < TimeSpan.FromMinutes(5)) { return; }
+            if (live && age >= TimeSpan.Zero && age < TimeSpan.FromSeconds(16) &&
+                _time.GetElapsedTime(_gamingAcerReceived) < TimeSpan.FromSeconds(16)) { return; }
         }
         else if (live || AcerNotice is null) { return; }
         SetAcerSnapshot(null);

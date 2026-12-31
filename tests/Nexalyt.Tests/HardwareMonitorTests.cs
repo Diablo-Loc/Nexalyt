@@ -265,7 +265,7 @@ public sealed class HardwareMonitorTests
     }
 
     [STATestMethod]
-    public void CompactIncludesNamedThermalsOutsideBoardAndMarksManualSnapshots()
+    public void CompactIncludesNamedThermalsOutsideBoardAndTimestampsBoardReadings()
     {
         var view = CreateView(compact: true);
         var device = new SensorDisplayGroup("Cảm biến · Fixture");
@@ -278,7 +278,7 @@ public sealed class HardwareMonitorTests
         var pch = rows.Single(r => r.Name.Contains("HM770", StringComparison.Ordinal));
         StringAssert.Contains(pch.Name, snapshot.Timestamp!.Value.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture));
         Assert.AreEqual(0, pch.Series.Count);
-        Assert.AreEqual(Visibility.Collapsed, view.ReadAcer.Visibility);
+        Assert.IsNull(view.FindName("ReadAcer"));
     }
 
     [STATestMethod]
