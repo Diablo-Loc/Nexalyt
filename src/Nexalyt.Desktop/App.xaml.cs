@@ -263,7 +263,7 @@ public partial class App : Application
         AppPreferences.Load(); UiText.SetLanguage(AppPreferences.Current.Language);
         if (firstInstance && DevelopmentLab.IsProductBuild && e.Args.Length == 0 && await StartupUpdate.TryStartAsync())
         { Shutdown(0); return; }
-        SupportSession.StartProduct();
+        await SupportSession.StartProductAsync();
         DispatcherUnhandledException += (_, failureArgs) =>
         {
             SupportSession.Current?.Record("unhandled");
@@ -299,9 +299,9 @@ public partial class App : Application
         var useNvidiaSensors = product && (args is ["--nvidia-sensors"] || integrated && args.Contains("--nvidia-sensors"));
         var useCpuClockProbe = product && (args is ["--cpu-clock-probe"] || integrated && args.Contains("--cpu-clock-probe"));
         var privatePreview = args.Length == 0 || integrated || useNvidiaSensors || useCpuClockProbe;
-        // The ordinary dashboard's hardware renderer crossed the private-memory guard
-        // on the qualified hybrid laptop. Keep the explicit modes available for comparisons.
-        if (defaultProductLaunch || softwareRendering && (integrated || !product && args.Length == 0))
+        // A hybrid renderer can exceed the Live memory cap. Use WPF acceleration
+        // only on small CPU configurations with tier 2, a single adapter and RAM headroom.
+        if (softwareRendering && (integrated || !product && args.Length == 0))
         {
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
         }
@@ -313,7 +313,7 @@ public partial class App : Application
             _lab = await Task.Run(() => privatePreview && DevelopmentLab.IsProductBuild
                 ? DevelopmentLab.OpenProduct(useNvidiaSensors, useCpuClockProbe, integrated, useIntelUhd, defaultProductLaunch)
                 : DevelopmentLab.Open(manifest, privatePreview));
-            provider = CreateCollector(_lab);
+            provider = CreateCollector(_lab, defaultProductLaunch);
         }
         catch (Exception error) when (error is not OutOfMemoryException)
         {
@@ -338,11 +338,14 @@ public partial class App : Application
         {
             overview = SystemOverview.CaptureRuntime();
         }
+        if (defaultProductLaunch && !PreferSystemRenderer(Environment.ProcessorCount,
+            System.Windows.Media.RenderCapability.Tier >> 16, overview.DisplayAdapterNames.Count, overview.MemoryBytes))
+        { System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly; }
         var lab = _lab;
         var continuousMonitoring = product && lab is not null && !evidence;
         var model = new MainViewModel(provider, TimeProvider.System, enableMonitoring: lab is not null,
             extendedSessions: lab?.ExtendedSessions == true, newSession: lab is { ExtendedSessions: true } &&
-                (continuousMonitoring || !lab.IsPrivatePreview || lab.Profile.IsIntegratedOverview) ? () => CreateCollector(lab) : null,
+                (continuousMonitoring || !lab.IsPrivatePreview || lab.Profile.IsIntegratedOverview) ? () => CreateCollector(lab, defaultProductLaunch) : null,
             privatePreview: privatePreview, systemOverview: overview, previewProfile: lab?.Profile,
             recordingStore: lab is { RecordingRoot: { } recordingRoot } ? new RecordingStore(lab.Deployment, recordingRoot) : null,
             continuousMonitoring: continuousMonitoring);
@@ -356,11 +359,12 @@ public partial class App : Application
             IntelUhdDeployment = lab?.IntelUhdDeployment,
             EnableIntelCpu = useIntelCpu && lab is not null && SupportsIntelCpu(overview.ProcessorModel),
             EnableDimm = useDimm && integrated && lab is not null && SupportsAcerDimm(overview.Baseboard),
-            EnableAcerSnapshot = false,
+            EnableAcerSnapshot = defaultProductLaunch && lab is not null && SupportsAcerDimm(overview.Baseboard)
+                && ReleaseDistribution.ParseVersion(ReleaseDistribution.CurrentVersion) is { Rc: not null },
         };
         window.EnableProductExperience();
         MainWindow = window;
-        if (e.Args.Length == 0) { await AdministrationSession.ConnectAsync(); }
+        if (e.Args.Length == 0 && startupFailure is null) { await AdministrationSession.ConnectAsync(); }
         window.Show();
         if (lab is { IsPrivatePreview: false }) { Console.WriteLine("{\"LabReady\":true,\"NativeStarted\":false}"); Console.Out.Flush(); }
         if (lab is { AutomatedTrial: true }) { await window.RunDevelopmentTrialAsync(); }
@@ -400,15 +404,19 @@ public partial class App : Application
         };
     }
 
-    private static IsolatedObservationProvider CreateCollector(DevelopmentLab lab) =>
+    internal static bool PreferSystemRenderer(int processors, int tier, int adapters, long? memory) =>
+        processors is >= 1 and <= 4 && tier >= 2 && adapters == 1 && memory >= (8L << 30);
+
+    private static IsolatedObservationProvider CreateCollector(DevelopmentLab lab, bool product) =>
         new(lab.Deployment, WindowsObservationProvider.ProviderId,
-            lab.Profile.Capabilities, TimeSpan.FromSeconds(2), enableGpuInventory: lab.Profile.IncludesDisplayInventory, profile: lab.Profile,
+            lab.Profile.Capabilities, TimeSpan.FromSeconds(product ? 4 : 2), enableGpuInventory: lab.Profile.IncludesDisplayInventory, profile: lab.Profile,
             enablePerformanceCounters: lab.Profile.IncludesPerformanceCounters, enableStorageHealth: lab.Profile.IncludesStorageHealth,
             startupTimeout: lab.IsPrivatePreview ? TimeSpan.FromSeconds(10) : null);
 
     protected override void OnExit(ExitEventArgs e)
     {
         AdministrationSession.Close();
+        if (e.ApplicationExitCode == 0) { SupportSession.Current?.Record("closed"); }
         SupportSession.Current?.Dispose();
         _lab?.Dispose();
         base.OnExit(e);

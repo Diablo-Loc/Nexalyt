@@ -95,14 +95,17 @@ internal static class SupportReport
         void Add(string label, JsonElement value) => text.Append(UiText.Translate(label)).Append(": ").AppendLine(value.ToString());
         if (root.GetProperty("Incident") is { ValueKind: JsonValueKind.Object } incident)
         {
-            Add("Bản ghi nhận sự cố", incident.GetProperty("Version"));
+            var interruption = incident.GetProperty("Category").GetString() == "previous-interrupted";
+            if (interruption && incident.TryGetProperty("PreviousVersion", out var previous) && previous.ValueKind == JsonValueKind.String)
+            { Add("Phiên bản trước", previous); }
+            Add(interruption ? "Phát hiện khi mở" : "Bản ghi nhận sự cố", incident.GetProperty("Version"));
             Add("Ghi nhận lần đầu (UTC)", incident.GetProperty("FirstUtc"));
             Add("Ghi nhận gần nhất (UTC)", incident.GetProperty("LastUtc"));
             Add("Số lần ghi nhận", incident.GetProperty("Count"));
             Add("Loại lỗi", incident.GetProperty("Category")); Add("Exception", incident.GetProperty("ExceptionType"));
             Add("HResult", incident.GetProperty("HResult"));
             foreach (var frame in incident.GetProperty("Frames").EnumerateArray()) { Add("Method", frame); }
-            if (incident.GetProperty("SourcesAtFailure") is { ValueKind: JsonValueKind.Object } snapshot)
+            if (!interruption && incident.GetProperty("SourcesAtFailure") is { ValueKind: JsonValueKind.Object } snapshot)
             {
                 text.AppendLine(UiText.Translate("Nguồn đo khi ghi nhận sự cố"));
                 foreach (var source in snapshot.EnumerateObject())

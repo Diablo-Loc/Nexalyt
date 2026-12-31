@@ -7,6 +7,7 @@ using Nexalyt.Modules.Telemetry;
 namespace Nexalyt.Tests;
 
 [TestClass]
+[DoNotParallelize] // Both tests launch deadline-bound workers. Keep the real two-second budget independent of suite contention.
 public sealed class IntelCpuAdvancedSessionTests
 {
     private static IsolatedObservationProvider Worker(string suffix = "")
@@ -18,7 +19,6 @@ public sealed class IntelCpuAdvancedSessionTests
     }
 
     [TestMethod]
-    [DoNotParallelize] // Exercise actual fixture startup/read deadlines without contention from twenty parallel cases.
     public async Task DisabledDoesNotStartAndResumeAfterPauseHasNewIdentity()
     {
         var workers = new List<IsolatedObservationProvider>();
@@ -59,12 +59,23 @@ public sealed class IntelCpuAdvancedSessionTests
         await using var advanced = new IntelCpuAdvancedSession(() => { created++; return worker; });
         using var standard = new StandardFixture();
         Assert.IsTrue(await advanced.ResumeAsync());
-        if (mode != "/forged") { Assert.IsNotNull(await advanced.SampleAsync(default)); }
+        if (mode != "/forged")
+        {
+            var warmup = await advanced.SampleAsync(default);
+            Assert.IsNotNull(warmup, $"Warmup failed before injection. Exit {worker.LastExitCode}, read {worker.LastReadFailure}");
+            Assert.IsTrue(warmup.Observations.All(row => row.Measurement.Quality != MeasurementQuality.Measured));
+        }
 
         var pending = advanced.SampleAsync(default);
         var standardFrame = await standard.ReadAsync(default);
         Assert.AreEqual("cpu.utilization", standardFrame.Single().Capability.MetricId);
         Assert.IsNull(await pending);
+        if (mode == "/fault") { Assert.AreEqual(CollectorWorker.ProtocolExitCode, worker.LastExitCode); }
+        if (mode == "/hang")
+        {
+            Assert.IsTrue(worker.LastExitCode == CollectorWorker.DeadlineExitCode || worker.LastReadFailure?.Cause == "DeadlineExceeded",
+                $"Expected a worker or parent deadline. Exit {worker.LastExitCode}, read {worker.LastReadFailure}");
+        }
         Assert.IsTrue(worker.IsRetired);
         Assert.IsFalse(worker.CleanupPending);
         Assert.IsNull(await advanced.SampleAsync(default));

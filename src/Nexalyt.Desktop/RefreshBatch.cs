@@ -57,8 +57,10 @@ internal sealed record TempScopeCounts(bool All, long Recent, long Other, long S
     public long Denied { get; init; }
     [JsonPropertyName("p"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long Protected { get; init; }
+    [JsonPropertyName("n"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long NonEmpty { get; init; }
     internal bool Valid => ObservedBytes is null or (>= 0 and <= (1L << 58)) && RemainingBytes is null or (>= 0 and <= (1L << 58)) &&
-        Locked is >= 0 and <= 1000000000 && Denied is >= 0 and <= 1000000000 && Protected is >= 0 and <= 1000000000 &&
+        NonEmpty is >= 0 and <= 1000000000 && Locked is >= 0 and <= 1000000000 && Denied is >= 0 and <= 1000000000 && Protected is >= 0 and <= 1000000000 &&
         Recent is >= 0 and <= 1000000000 && Other is >= 0 and <= 1000000000 &&
         ScanSkipped is >= 0 and <= 1000000000 && (!All || Recent == 0 && Other == 0);
     internal string Describe() => (All
@@ -70,6 +72,7 @@ internal sealed record TempScopeCounts(bool All, long Recent, long Other, long S
             $" · Observed before → after: {MaintenanceInspection.Size(before)} → {(RemainingBytes is long end ? MaintenanceInspection.Size(end) : "not remeasured")}") : "") +
         (Locked > 0 ? WindowsRefreshViewModel.Text($" · Đang dùng: {Locked:N0}", $" · In use: {Locked:N0}") : "") +
         (Denied > 0 ? WindowsRefreshViewModel.Text($" · Thiếu quyền: {Denied:N0}", $" · Access denied: {Denied:N0}") : "") +
+        (NonEmpty > 0 ? WindowsRefreshViewModel.Text($" · Thư mục còn nội dung: {NonEmpty:N0}", $" · Nonempty folders: {NonEmpty:N0}") : "") +
         (Protected > 0 ? WindowsRefreshViewModel.Text($" · Được bảo vệ, đã đổi hoặc còn nội dung: {Protected:N0}", $" · Protected, changed or nonempty: {Protected:N0}") : "") +
         (ScanSkipped > 0 ? WindowsRefreshViewModel.Text($" · Bỏ qua khi quét: {ScanSkipped:N0} mục/nhánh", $" · Skipped during scan: {ScanSkipped:N0} entries/branches") : "");
 }
@@ -78,6 +81,26 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public TempScopeCounts? TempCounts { get; init; }
+    [JsonPropertyName("l"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long CacheLocked { get; init; }
+    [JsonPropertyName("d"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long CacheDenied { get; init; }
+    internal bool ValidRetention => CacheLocked >= 0 && CacheDenied >= 0 && CacheLocked <= Held && CacheDenied <= Held - CacheLocked &&
+        (CacheLocked == 0 && CacheDenied == 0 || IsFileGroup && Action is not (RefreshAction.Account or RefreshAction.SystemTemp) && !Passed) &&
+        (TempCounts?.NonEmpty ?? 0) <= Held;
+    // Only these fixed codes may reach the journal. Never persist exception text or paths.
+    [JsonPropertyName("h"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Hold { get; init; }
+    internal bool ValidHold => Hold is null || State == "Blocked" &&
+        Hold is "Unknown" or "Reboot" or "Busy" or "MSI" or "TiWorker" or "MoUsoCoreWorker" or "sfc" or "dism";
+    internal string HoldText => Hold switch
+    {
+        "Unknown" => WindowsRefreshViewModel.Text("Không đọc được trạng thái bảo trì", "Servicing status unavailable"),
+        "Reboot" => WindowsRefreshViewModel.Text("Windows yêu cầu khởi động lại", "Windows restart pending"),
+        "MSI" => WindowsRefreshViewModel.Text("Windows Installer đang bận", "Windows Installer is busy"),
+        "Busy" => WindowsRefreshViewModel.Text("Windows đang bảo trì", "Windows servicing is active"),
+        _ => WindowsRefreshViewModel.Text($"Đang có {Hold}. Thử lại sau khi tiến trình này kết thúc.", $"{Hold} is active. Retry after it exits.")
+    };
     // Only a completed traversal can report ordinary retention. Earlier receipts remain conservative.
     [JsonPropertyName("k"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool KeptOnly { get; init; }
@@ -123,9 +146,10 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
     {
         ("Failed", _) when ExitCode is not null => WindowsRefreshViewModel.Text("Công cụ trả lỗi", "Tool returned an error"),
         ("Partial", RefreshAction.Policy) when ExitCode == 0 => WindowsRefreshViewModel.Text("GPUpdate trả mã 0. Kiểm tra chính sách sau khi đăng nhập lại.", "GPUpdate returned 0. Verify policies after signing in again."),
-        ("Partial", _) when KeptOnly && TempCounts is null => WindowsRefreshViewModel.Text("Giữ mục bị khóa, được bảo vệ hoặc đã thay đổi", "Locked, protected or changed items retained"),
+        ("Partial", _) when KeptOnly && TempCounts is null && (Held == 0 || Held > CacheLocked + CacheDenied) => WindowsRefreshViewModel.Text("Giữ mục bị khóa, được bảo vệ hoặc đã thay đổi", "Locked, protected or changed items retained"),
         ("RecoveryRequired", _) => WindowsRefreshViewModel.Text("Dừng để kiểm tra nhật ký trước khi chạy lại", "Stopped. Check the journal before retrying"),
         ("Unverified", _) when ExitCode is null => WindowsRefreshViewModel.Text("Không nhận được kết quả xác nhận", "No confirmed result received"),
+        ("Blocked", _) when Hold is not null => HoldText,
         ("Blocked", _) when Reason.Length == 0 => WindowsRefreshViewModel.Text("Chưa đạt điều kiện an toàn", "Safety prerequisites not met"),
         ("Skipped", _) when Reason.Length == 0 => WindowsRefreshViewModel.Text("Đã dừng hoặc thiếu điều kiện chạy", "Stopped or prerequisite missing"),
         _ => ""
@@ -136,6 +160,8 @@ internal sealed record RefreshEffect(RefreshAction Action, string State, long De
             ? WindowsRefreshViewModel.Text($" · Đã xóa {Deleted:N0} ({MaintenanceInspection.Size(Bytes)})",
                 $" · Removed {Deleted:N0} ({MaintenanceInspection.Size(Bytes)})") +
                 (Held > 0 ? WindowsRefreshViewModel.Text($" · Giữ {Held:N0}", $" · Kept {Held:N0}") : "") : "") +
+        (CacheLocked > 0 ? WindowsRefreshViewModel.Text($" · Đang dùng: {CacheLocked:N0}", $" · In use: {CacheLocked:N0}") : "") +
+        (CacheDenied > 0 ? WindowsRefreshViewModel.Text($" · Thiếu quyền: {CacheDenied:N0}", $" · Access denied: {CacheDenied:N0}") : "") +
         (TempCounts?.Describe() ?? "") + (Explanation.Length == 0 ? "" : " · " + Explanation) + (Reason.Length == 0 ? "" : " · " + Reason);
 }
 internal sealed record RefreshBatchReport(IReadOnlyList<RefreshEffect> Results)
@@ -212,7 +238,7 @@ internal static class RefreshBatch
         try { saved = JsonSerializer.Deserialize<RefreshEffect[]>(Read(true)); }
         catch (FileNotFoundException) { return core with { State = "Unverified" }; }
         if (expected is not { Length: > 0 and <= 17 } || expected.Distinct().Count() != expected.Length ||
-            saved is null || saved.Length != expected.Length || saved.Where((r, i) => r is null || !Enum.IsDefined(r.Action) || r.Action != expected[i] ||
+            saved is null || saved.Length != expected.Length || saved.Where((r, i) => r is null || !Enum.IsDefined(r.Action) || r.Action != expected[i] || !r.ValidHold || !r.ValidRetention ||
             r.State is not ("Completed" or "Partial" or "Skipped" or "Failed" or "RecoveryRequired" or "Blocked" or "Cancelled" or "Unverified" or "NotNeeded") ||
             r.KeptOnly && (!r.IsFileGroup || r.State != "Partial" || r.Restart || r.ExitCode is not null ||
                 r.Held == 0 && r.TempCounts is not ({ ScanSkipped: > 0 } or { Protected: > 0 } or { Denied: > 0 })) ||
@@ -277,8 +303,41 @@ internal static class RefreshBatch
         return null;
     }
 
+    // A running component worker has no ownership of the user's Recycle Bin,
+    // old app reports or caches. Keep the stricter guard for live installer Temp.
+    internal static bool UserOnly(RefreshAction action, bool allTemp) =>
+        action is RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Recent or
+            RefreshAction.Reports or RefreshAction.Dumps or RefreshAction.Bin or RefreshAction.OtherBins ||
+        action == RefreshAction.Account && !allTemp;
+
+    internal static bool NeedsIdle(RefreshAction action, WindowsServicingState state) =>
+        !state.ComponentWorkerOnly || action != RefreshAction.Account;
+
+    // One shared grace period per batch, only for work that has not started.
+    // A timeout never clears a guard or replays a command.
+    internal sealed class Readiness(Func<WindowsServicingState> read, Func<TimeSpan, CancellationToken, Task> delay)
+    {
+        private int _remaining = 30;
+        internal async Task<RefreshEffect?> CheckAsync(RefreshAction action, IProgress<RefreshProgress> progress, CancellationToken token)
+        {
+            while (true)
+            {
+                token.ThrowIfCancellationRequested();
+                var status = WindowsServicingState.Observe(read);
+                if (!status.Unreadable && !status.RestartRequired && (!status.ActiveTask || !NeedsIdle(action, status))) { return null; }
+                if (status.Unreadable || status.RestartRequired || _remaining <= 0)
+                { return new(action, "Blocked", Restart: status.RestartRequired) { Hold = status.HoldCode }; }
+                progress.Report(new(3, "Running", WindowsRefreshViewModel.Text(
+                    $"Chờ {status.HoldCode} · {RefreshEffect.Label(action)} · tối đa {_remaining} giây",
+                    $"Waiting for {status.HoldCode} · {RefreshEffect.Label(action)} · up to {_remaining}s")) { LocalPhase = true });
+                _remaining -= 2;
+                await delay(TimeSpan.FromSeconds(2), token);
+            }
+        }
+    }
+
     internal static async Task<RefreshResult> FinishAsync(RefreshResult core, RefreshOptions options,
-        Func<RefreshAction, Task<RefreshEffect>> execute, IProgress<RefreshProgress> progress, CancellationToken token, string? journalRoot = null)
+        Func<RefreshAction, Task<RefreshEffect>> execute, IProgress<RefreshProgress> progress, CancellationToken token, string? journalRoot = null, Func<WindowsServicingState>? servicing = null)
     {
         // A rejected hand-off, an interrupted repair and a user cancellation never grant a fallback run.
         var checksEnded = core.State is "Failed" or "Partial" && WindowsRefreshPlan.EndedChecks(core);
@@ -301,11 +360,22 @@ internal static class RefreshBatch
         var networkFailed = false;
         var actions = options.Actions().ToArray();
         if (actions.Length == 0) { return core; }
+        var initial = servicing is not null && !token.IsCancellationRequested ? WindowsServicingState.Observe(servicing) : null;
+        // A positive component-worker observation after a blocked preflight permits
+        // only scoped user tasks. Unknown state and incomplete repairs stay restricted.
+        var userPhase = independentOnly && initial?.ComponentWorkerOnly == true && !core.RestartRequired &&
+            !core.RepairAttempted && core.Maintenance is { State: "Blocked", Attempted: false };
+        if (initial is { ActiveTask: true } status && (!independentOnly || userPhase))
+        {
+            // Stable partition, keeping scan/schedule, update/delivery and Winsock/IP in order.
+            actions = actions.OrderBy(a => UserOnly(a, options.AllTemp) || !NeedsIdle(a, status) ? 0 : 1).ToArray();
+        }
         if (journalRoot is not null) { Record(journalRoot, core.Operation, actions, null); }
         foreach (var action in actions)
         {
             if (stopped || token.IsCancellationRequested || independentOnly && !(action == RefreshAction.Account && !options.AllTemp ||
-                action == RefreshAction.Thumbnails || action == RefreshAction.DirectX || action == RefreshAction.Recent))
+                action is RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Recent ||
+                userPhase && (action == RefreshAction.Account || UserOnly(action, options.AllTemp))))
             {
                 var reason = token.IsCancellationRequested || results.Any(r => r.State == "Cancelled")
                     ? WindowsRefreshViewModel.Text("Đã yêu cầu dừng", "Stop requested")
@@ -330,6 +400,7 @@ internal static class RefreshBatch
                 results.Add(result);
                 networkFailed = action == RefreshAction.Winsock && (result.ExitCode != 0 || result.State is not ("Partial" or "Completed"));
                 stopped = result.State is "Cancelled" or "RecoveryRequired";
+                if (result.Restart || stopped) { userPhase = false; }
                 if (result.Restart && !(action == RefreshAction.Winsock && result.ExitCode == 0)) { independentOnly = true; }
             }
             catch (OperationCanceledException) { results.Add(new(action, "Cancelled")); stopped = true; }
@@ -347,7 +418,7 @@ internal static class RefreshBatch
                     error.Message.Contains("Journal", StringComparison.OrdinalIgnoreCase) || error.Message == "BatchActionMismatch";
                 // An uncertain change must not authorize another system write. Continue only local work.
                 if (action is RefreshAction.Winsock or RefreshAction.Policy or RefreshAction.UpdateRepair or RefreshAction.Schedule or RefreshAction.OnlineScan or RefreshAction.Delivery)
-                { independentOnly = true; }
+                { independentOnly = true; userPhase = false; }
             }
         }
         var final = Combine(core, results);
@@ -520,7 +591,9 @@ internal sealed partial class MaintenanceViewModel
                 core = await WindowsRefresh.RetryExtrasAsync(plan, updates, stop);
             }
             else { core = await WindowsRefresh.RunPlannedAsync(plan, updates, stop); }
-            var result = await RefreshBatch.FinishAsync(core, options, Run, updates, stop, MaintenanceJournal.DefaultRoot);
+            var ready = new RefreshBatch.Readiness(WindowsCleanupTasks.ReadServicingState, Task.Delay);
+            var result = await RefreshBatch.FinishAsync(core, options, Run, updates, stop, MaintenanceJournal.DefaultRoot,
+                WindowsCleanupTasks.ReadServicingState);
             if (!stop.IsCancellationRequested)
             {
                 updates.Report(new(3, "Running", WindowsRefreshViewModel.Text("Đối chiếu trước và sau", "Comparing before and after")) { LocalPhase = true });
@@ -535,13 +608,12 @@ internal sealed partial class MaintenanceViewModel
                 stop.ThrowIfCancellationRequested();
                 if (elevatedUi && RequiresUserProfile(action))
                 { return new(action, "Blocked", Reason: WindowsRefreshViewModel.Text("Mở Nexalyt bình thường để dọn dữ liệu tài khoản", "Open Nexalyt normally for account cleanup")); }
-                if (action is RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Recent || action == RefreshAction.Account && !options.AllTemp)
-                { return await RefreshFilesAsync(action, options.AllTemp, pacing, updates, stop); }
-                var conditions = WindowsServicingState.Observe(WindowsCleanupTasks.ReadServicingState);
-                if (conditions.Unreadable) { return new(action, "Blocked", Reason: WindowsRefreshViewModel.Text("Không đọc được trạng thái bảo trì", "Servicing status unavailable")); }
-                if (conditions.RestartRequired || conditions.ActiveTask) { return new(action, "Blocked", Restart: conditions.RestartRequired, Reason: WindowsRefreshViewModel.Text("Windows đang bảo trì hoặc chờ khởi động lại", "Servicing or restart pending")); }
+                if (!RefreshBatch.UserOnly(action, options.AllTemp) && await ready.CheckAsync(action, updates, stop) is { } hold)
+                { return hold; }
+                stop.ThrowIfCancellationRequested();
                 if (action == RefreshAction.SystemTemp) { return await WindowsRefresh.RunSystemTempAsync(options.AllTemp, updates, stop); }
-                if (action is RefreshAction.Account or RefreshAction.Reports or RefreshAction.Dumps)
+                if (action is RefreshAction.Account or RefreshAction.Reports or RefreshAction.Dumps or
+                    RefreshAction.Thumbnails or RefreshAction.DirectX or RefreshAction.Recent)
                 { return await RefreshFilesAsync(action, options.AllTemp, pacing, updates, stop); }
                 if (action == RefreshAction.OtherBins)
                 {
@@ -605,6 +677,15 @@ internal sealed partial class MaintenanceViewModel
         RefreshAction.Account or RefreshAction.SystemTemp => null,
         _ => throw new IOException("UnexpectedFileSource")
     };
+    internal static bool OptionalRootPresent(string root)
+    {
+        // RequirePlainPath tolerates missing components but still checks each
+        // ancestor for redirects. Access errors must not look like an empty scan.
+        var present = false;
+        MaintenanceInspection.RequirePlainPath(root, sourcePresent: () => present = true);
+        return present;
+    }
+
     internal static async Task<RefreshEffect> RefreshFilesAsync(RefreshAction action, bool all, bool pace,
         IProgress<RefreshProgress> progress, CancellationToken token, bool administrative = false)
     {
@@ -615,9 +696,7 @@ internal sealed partial class MaintenanceViewModel
         if (source is not null)
         {
             var root = SafeCleaner.Root(source);
-            try { MaintenanceInspection.RequirePlainPath(root); }
-            catch (DirectoryNotFoundException) { return new(action, "NotNeeded"); }
-            catch (FileNotFoundException) { return new(action, "NotNeeded"); }
+            if (!OptionalRootPresent(root)) { return new(action, "NotNeeded"); }
             row.ScanCursors.Add(new(source, root, true));
         }
         else { InitializeCleanupCursors(row); }
@@ -630,7 +709,7 @@ internal sealed partial class MaintenanceViewModel
         if (administrative && (action != RefreshAction.SystemTemp || row.Kind != CleanupKind.SystemTemp || ledger != MaintenanceJournal.DefaultRoot))
         { throw new IOException("SystemTempScopeRequired"); }
         var source = OptionalSource(action);
-        long locked = 0, denied = 0;
+        long locked = 0, denied = 0, nonEmpty = 0;
         long? remaining = null;
         void Retained(Exception error)
         {
@@ -642,10 +721,12 @@ internal sealed partial class MaintenanceViewModel
         var pulse = Stopwatch.StartNew();
         RefreshEffect End(string state, string reason = "") => new(action, state, deleted, bytes, held, Reason: reason)
         {
+            CacheLocked = source is null ? 0 : locked,
+            CacheDenied = source is null ? 0 : denied + row.ScanCursors.Sum(c => c.AccessDenied),
             TempCounts = source is null ? new(all, recent, other, scanSkipped)
             {
                 Locked = locked, Denied = denied + row.ScanCursors.Sum(c => c.AccessDenied),
-                Protected = Math.Max(0, held - denied - locked) + row.ScanCursors.Sum(c => c.ProtectedFiles + c.Coverage.Linked),
+                NonEmpty = nonEmpty, Protected = Math.Max(0, held - denied - locked - nonEmpty) + row.ScanCursors.Sum(c => c.ProtectedFiles + c.Coverage.Linked),
                 ObservedBytes = row.ScanCursors.Any(c => c.Coverage.ObservedFiles > 0) || scanSkipped == 0 && row.ScanCursors.Count > 0 && !row.HasMore
                     ? row.ScanCursors.Sum(c => c.Coverage.ObservedBytes) : null,
                 RemainingBytes = remaining
@@ -696,7 +777,7 @@ internal sealed partial class MaintenanceViewModel
                     {
                         token.ThrowIfCancellationRequested();
                         if (administrative && WindowsCleanupTasks.ServicingPending()) { return End(deleted == 0 ? "Blocked" : "Partial"); }
-                        var result = SafeCleaner.ExecuteCore(plan, ledger, resolve, token, administrative: administrative, tempLog: source is not null ? null : log, retained: Retained);
+                        var result = SafeCleaner.ExecuteCore(plan, ledger, resolve, token, administrative: administrative, tempLog: source is not null ? null : log, retained: Retained, nonEmpty: () => nonEmpty++);
                         deleted += result.Deleted; bytes += result.LogicalBytes; held += result.Skipped;
                         if (!result.JournalVerified || result.Failed != 0 || result.State is "RecoveryRequired" or "Blocked")
                         { return End("RecoveryRequired"); }

@@ -45,6 +45,62 @@ public sealed class SentryReportTests
     }
 
     [TestMethod]
+    public void MissingCloseIsReviewableWithoutInterruptingStartupOrBorrowingSensors()
+    {
+        using var owned = new OwnedSession();
+        owned.Session.Dispose();
+        var path = Path.Combine(owned.Root.FullName, "support-session-v1.json");
+        var now = DateTimeOffset.UtcNow;
+        var old = new SupportState(2, "running", [new(now.AddHours(-4), "opened")]);
+        File.WriteAllText(path, JsonSerializer.Serialize(old));
+        owned.Reopen();
+        Assert.IsTrue(owned.Session.PreviousInterrupted);
+        var marker = owned.Session.Incidents.Single();
+        Assert.AreEqual("previous-interrupted", marker.Category);
+        Assert.IsNull(marker.PreviousVersion);
+        Assert.IsNull(marker.SourcesAtFailure);
+        Assert.IsNull(owned.Session.PendingIncident(now.AddMinutes(1), automatic: true));
+        owned.Session.SetDisposition(marker.Id, "deferred");
+        Assert.IsNull(owned.Session.PendingIncident(now.AddDays(2), automatic: true));
+
+        owned.Session.Dispose();
+        var live = SupportIncident.Create("live-interrupted", null, now);
+        File.WriteAllText(path, JsonSerializer.Serialize(old with { SessionVersion = "1.0.7-rc.15", Incidents = [live] }));
+        owned.Reopen();
+        var upgrade = owned.Session.Incidents[^1];
+        Assert.AreEqual("1.0.7-rc.15", upgrade.PreviousVersion);
+        Assert.AreEqual(ReleaseDistribution.CurrentVersion, upgrade.Version);
+        StringAssert.Contains(SupportReport.Describe(SupportReport.Preview("problem", "owned", true, [], upgrade)), "1.0.7-rc.15");
+        Assert.AreEqual(live.Id, owned.Session.PendingIncident(now.AddMinutes(1), automatic: true)!.Id);
+        owned.Session.Capture("app-crash", new InvalidOperationException("owned"));
+        owned.Reopen();
+        Assert.AreEqual("app-crash", owned.Session.PendingIncident(now.AddMinutes(1), automatic: true)!.Category);
+    }
+
+    [TestMethod]
+    public void LateReceiptDoesNotReopenClosedSessionAndFatalFaultStillWins()
+    {
+        using var owned = new OwnedSession();
+        var key = new string('A', 64);
+        var id = Guid.NewGuid().ToString("N");
+        Assert.AreEqual("Reserved", owned.Session.Reserve(key, id, DateTimeOffset.UtcNow));
+        owned.Session.Record("closed");
+        Assert.IsTrue(owned.Session.Complete(key, id, "accepted", DateTimeOffset.UtcNow));
+        owned.Session.Record("closed");
+        owned.Reopen();
+        Assert.AreEqual(1, owned.Session.Events.Count(item => item.Code == "closed"));
+        Assert.AreEqual("accepted", owned.Session.Delivery(key)!.State);
+        Assert.IsFalse(owned.Session.PreviousInterrupted);
+        owned.Session.Record("closed");
+        owned.Session.Record("unhandled");
+        owned.Reopen();
+        var fault = owned.Session.PendingIncident(DateTimeOffset.UtcNow, automatic: true);
+        Assert.IsNotNull(fault);
+        Assert.IsTrue(fault.PreviousFault);
+        Assert.AreEqual(ReleaseDistribution.CurrentVersion, fault.PreviousVersion);
+    }
+
+    [TestMethod]
     public void DeferredOlderInterruptionRemainsAvailableWithoutBlockingStartup()
     {
         var old = SupportIncident.Create("previous-interrupted", null, DateTimeOffset.UtcNow.AddDays(-2)) with
@@ -469,6 +525,26 @@ public sealed class SentryReportTests
         ((System.Windows.Controls.Button)view.FindName("PreviewButton")).RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Assert.AreEqual("", ((System.Windows.Controls.TextBox)view.FindName("Description")).Text);
         Assert.AreEqual(System.Windows.Visibility.Visible, ((System.Windows.FrameworkElement)view.FindName("ComposeGrid")).Visibility);
+    }
+
+    [TestMethod]
+    public async Task ProductJournalRecoversBriefLeaseConflictAndOffersOnlyCurrentCrashes()
+    {
+        using var owned = new OwnedSession();
+        using (var blocked = SupportSession.Start(owned.Root.FullName)) { Assert.AreEqual("Busy", blocked.StorageStatus); }
+        owned.Session.Record("closed");
+        var opening = SupportSession.OpenWithRetryAsync(owned.Root.FullName);
+        await Task.Delay(40);
+        owned.Session.Dispose();
+        using var next = await opening;
+        Assert.IsTrue(next.Available);
+        next.Capture("live-interrupted");
+        Assert.IsNull(next.FatalPrompt(DateTimeOffset.UtcNow));
+        next.Capture("app-crash", new InvalidOperationException());
+        next.Capture("background-error");
+        Assert.AreEqual("app-crash", next.FatalPrompt(DateTimeOffset.UtcNow)?.Category);
+        Assert.IsTrue(next.Incidents.Any(item => item.Category == "live-interrupted"));
+        next.Record("closed");
     }
 
     [TestMethod]

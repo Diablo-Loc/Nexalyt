@@ -66,7 +66,9 @@ internal static class ReleaseDistribution
             download.GetString() == "https://github.com/" + contact.Repository + "/releases/download/" + tag + "/" + name);
         if (!HasAsset("Nexalyt-" + tag.TrimStart('v') + "-win-x64-setup.exe") || !HasAsset("SHA256SUMS.txt"))
         { throw new InvalidDataException("ReleaseAssetsIncomplete"); }
-        var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
+        if (root.TryGetProperty("body", out var body) && body.ValueKind is not (JsonValueKind.String or JsonValueKind.Null))
+        { throw new InvalidDataException("ReleaseNotesInvalid"); }
+        var notes = body.ValueKind == JsonValueKind.String ? body.GetString() ?? "" : "";
         notes = new string(notes.Take(2400).Where(c => !char.IsControl(c) || c is '\n' or '\r' or '\t').ToArray());
         return new(tag.TrimStart('v'), notes, expected, tag.StartsWith('v') && HasAsset("Nexalyt.update"));
     }

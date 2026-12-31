@@ -19,42 +19,77 @@ internal static class PortableSensorProtocol
     internal static PortableSensorValue[] Normalize(IReadOnlyList<PortableSensorValue> source, out bool partial)
     {
         partial = false;
-        var result = new List<PortableSensorValue>();
+        var result = new List<PortableSensorValue>(source.Count);
         foreach (var group in source.GroupBy(s => (s.Device, s.Id, s.Kind, s.Name)))
         {
-            var entries = group.ToArray();
-            var sensor = entries[0];
-            if (entries.Length > 1) { partial = true; }
-            // Conflicting values with the same identity are ambiguous: never pick one or average them.
-            if (entries.Select(s => s.Value).Distinct().Count() != 1) { partial = true; continue; }
+            var sensor = group.First();
+            if (group.Count() > 1)
+            {
+                partial = true;
+                // An ambiguous identity must not supply a value or a device label.
+                if (group.Any(other => other.Value != sensor.Value || other.Hardware != sensor.Hardware)) { continue; }
+            }
             if (sensor.Device.Length is 0 or > 512 || sensor.Hardware.Length is 0 or > 160 || sensor.Name.Length is 0 or > 100 || sensor.Id.Length is 0 or > 768 || Unit(sensor.Kind) is null)
             { partial = true; continue; }
-            var key = JsonSerializer.Serialize(new[] { sensor.Device, sensor.Id, sensor.Kind, sensor.Name }, Json);
-            var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key)));
             var value = ValidValue(sensor.Kind, sensor.Value) ? sensor.Value : null;
             partial |= value is null && sensor.Value is not null;
-            // An observed GPU package-power spike cannot be certified against a generic 3000W envelope.
-            // The original NVML source already checks the actual board limit; this extra source has no such reference.
-            var powerWithoutReference = sensor.Device.StartsWith("/gpu-", StringComparison.Ordinal) && sensor.Kind == "Power";
+            // Extra GPU power lacks a board-specific reference. Keep validated NVML separate.
+            var powerWithoutReference = IsUnverifiedGpuPower(sensor);
             if (powerWithoutReference) { value = null; partial = true; }
-            // Intel/D3D identifiers may contain a full PnP interface path. Keep their exact
-            // identity without rejecting the entire device or exposing a truncated alias.
-            var device = sensor.Device.Length <= 100 ? sensor.Device : CanonicalDevice(sensor.Device);
-            result.Add(sensor with { Device = device, Id = "lhm:" + digest, RawId = sensor.Id.Length <= 200 ? sensor.Id : null, Value = value,
-                Reason = powerWithoutReference ? "GpuPowerReferenceUnavailable" : sensor.Value is null ? "SourceValueUnavailable"
-                    : value is null ? "SourceValueRejected" : null });
+            result.Add(sensor with { Value = value, Reason = powerWithoutReference ? "GpuPowerReferenceUnavailable" :
+                sensor.Value is null ? "SourceValueUnavailable" : value is null ? "SourceValueRejected" : null });
         }
-        // Round-robin devices so a many-core CPU cannot fill the packet before GPU/board/storage.
-        var devices = result.GroupBy(s => s.Device).Select(g => g.OrderBy(s => s.Kind is "Temperature" or "Power" ? 0 : 1).ToArray()).ToArray();
-        var selected = new List<PortableSensorValue>(256);
-        for (var index = 0; selected.Count < 256 && devices.Any(device => index < device.Length); index++)
+
+        // Give each device a turn before filling the packet with per-core or engine detail.
+        // Pack important values first so the host's byte limit preserves those as well.
+        var devices = result.GroupBy(s => s.Device, StringComparer.Ordinal)
+            .Select(g => (Device: g.Key.Length <= 100 ? g.Key : CanonicalDevice(g.Key), Channels: g.OrderBy(Priority).ToArray()))
+            .ToArray();
+        var selected = new PortableSensorValue[Math.Min(256, result.Count)];
+        partial |= selected.Length != result.Count;
+        var count = 0;
+        for (var index = 0; count < selected.Length; index++)
         {
-            foreach (var device in devices)
-            { if (index < device.Length && selected.Count < 256) { selected.Add(device[index]); } }
+            foreach (var (device, channels) in devices)
+            {
+                if (index >= channels.Length) { continue; }
+                var sensor = channels[index];
+                // Preserve the existing identity bytes. Only hash channels that will be emitted.
+                var key = JsonSerializer.SerializeToUtf8Bytes(new[] { sensor.Device, sensor.Id, sensor.Kind, sensor.Name }, Json);
+                var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(key));
+                selected[count++] = sensor with { Device = device, Id = "lhm:" + digest, RawId = sensor.Id.Length <= 200 ? sensor.Id : null };
+                if (count == selected.Length) { break; }
+            }
         }
-        partial |= selected.Count != result.Count;
-        return selected.ToArray();
+        return selected;
     }
+
+    private static bool IsUnverifiedGpuPower(PortableSensorValue sensor) =>
+        sensor.Kind == "Power" && sensor.Device.StartsWith("/gpu-", StringComparison.Ordinal);
+
+    private static int Priority(PortableSensorValue sensor)
+    {
+        if (sensor.Value is null) { return 5; }
+        if (PackageRank(sensor.Kind, sensor.Name) != int.MaxValue ||
+            sensor is { Kind: "Temperature" or "Load", Name: "GPU Core" } ||
+            sensor.Kind == "Temperature" && sensor.Device.StartsWith("/memory/dimm/", StringComparison.Ordinal) &&
+                sensor.Id.EndsWith("/temperature/0", StringComparison.Ordinal)) { return 0; }
+        if (sensor.Kind is "Temperature" or "Power") { return 1; }
+        if (sensor.Kind is "Load" or "Fan" or "SmallData") { return 2; }
+        return sensor.Kind == "Clock" ? 3 : 4;
+    }
+
+    internal static int PackageRank(string kind, string name) => (kind, name) switch
+    {
+        ("Temperature" or "Power", "CPU Package") => 0,
+        ("Power", "Package") or ("Temperature", "Core (Tdie)") => 1,
+        ("Temperature", "Core (Tctl/Tdie)") => 2,
+        ("Temperature", "CPU (Tctl/Tdie)") => 3,
+        ("Temperature", "CPU Die (average)") => 4,
+        ("Temperature", "CPU Cores (Tdie)") => 5,
+        _ => int.MaxValue,
+    };
+
     private static string CanonicalDevice(string device)
     {
         var separator = device.IndexOf('/', 1);
@@ -95,6 +130,7 @@ internal static class PortableSensorProtocol
             s.Name is { Length: > 0 and <= 100 } && s.Id is { Length: > 0 and <= 200 } &&
             (s.RawId is null || s.RawId.Length <= 200) &&
             s.Reason is null or "GpuPowerReferenceUnavailable" or "SourceValueUnavailable" or "SourceValueRejected" &&
+            (s.Value is null || s.Reason is null && !IsUnverifiedGpuPower(s)) &&
             ValidValue(s.Kind, s.Value)) &&
         frame.Sensors.Select(s => s.Id).Distinct(StringComparer.Ordinal).Count() == frame.Sensors.Length;
 }

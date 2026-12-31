@@ -429,6 +429,53 @@ public sealed class IsolatedCollectorTests
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task ProductWakeOnlyRenewsCleanCurrentGenerationAndRemembersOperatorIntent(bool live)
+    {
+        await using var provider = Create("missing");
+        var renewals = 0;
+        await using var model = new MainViewModel(provider, enableMonitoring: true, extendedSessions: true,
+            privatePreview: true, continuousMonitoring: true, newSession: () => { renewals++; return Create("missing"); });
+        model.ConfirmPowerNotificationsReady();
+        var run = model.StartMonitoringAsync();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (model.MonitoringSamples == 0 && !run.IsCompleted) { await Task.Delay(10, deadline.Token); }
+        Assert.IsGreaterThan(0, model.MonitoringSamples);
+        if (!live) { model.MarkOperatorPause(); await model.StopMonitoringAsync(); }
+        var suspend = model.RetireForPowerTransition();
+        var old = model.PowerEpoch;
+        await model.DrainProductPowerAsync();
+        await Task.WhenAll(suspend, run, model.RetireForPowerTransition());
+        Assert.AreEqual(live, model.WasLiveAtSuspend);
+        Assert.IsFalse(model.FinishProductPowerTransition(old));
+        Assert.IsTrue(model.FinishProductPowerTransition(model.PowerEpoch));
+        Assert.IsFalse(model.FinishProductPowerTransition(model.PowerEpoch));
+        Assert.IsTrue(model.CanResumePreview);
+        Assert.AreEqual(0, renewals);
+        Assert.IsTrue(provider.IsRetired && !provider.CleanupPending);
+        await model.PrepareMonitoringGuardAsync(CancellationToken.None);
+        Assert.AreEqual(1, renewals);
+        Assert.AreNotSame(provider, model.IsolatedCollector);
+        model.CompleteMonitoringGuard();
+    }
+
+    [TestMethod]
+    [DataRow("hang", true)]
+    [DataRow("crash", false)]
+    public async Task ProductCanExplicitlyRenewAConfirmedTimeoutButNeverAnUnknownExit(string mode, bool renewable)
+    {
+        await using var provider = Create(mode, TimeSpan.FromSeconds(2));
+        await using var model = new MainViewModel(provider, enableMonitoring: true, extendedSessions: true,
+            privatePreview: true, continuousMonitoring: true, newSession: () => Create(mode));
+        model.ConfirmPowerNotificationsReady();
+        await model.StartMonitoringAsync().WaitAsync(TimeSpan.FromSeconds(12));
+        Assert.IsTrue(provider.IsRetired && !provider.CleanupPending);
+        Assert.AreEqual(renewable, model.CanResumePreview, $"{provider.LastExitCode} {provider.LastReadFailure} {model.Cards[0].Reason}");
+        Assert.AreEqual(renewable, MainWindow.LiveRecoveryHome(model, false)?.Destination == "resume");
+    }
+
+    [TestMethod]
     public async Task PowerRetirementFencesAResultAlreadyQueuedForUiPublication()
     {
         await Task.Run(() =>

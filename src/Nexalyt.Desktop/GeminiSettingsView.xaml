@@ -1,16 +1,75 @@
-<UserControl x:Class="Nexalyt.Desktop.GeminiSettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Loaded="OnLoaded" Unloaded="OnUnloaded">
-  <Border Background="#FF101E33" BorderBrush="#FF33456B" BorderThickness="1" CornerRadius="12" Padding="22" Margin="0,0,0,16">
-    <StackPanel>
-      <DockPanel><Button DockPanel.Dock="Right" Content="← Quay lại" Click="BackToGaming" Style="{DynamicResource Nexalyt.ActionButton}" /><StackPanel><TextBlock Text="Gemini AI Assistant" FontSize="21" FontWeight="SemiBold" Foreground="#FFE8EFFF" /><TextBlock Text="Trợ lý tùy chọn cho dữ liệu benchmark của bạn" FontSize="13" Foreground="#FF9EB6D6" Margin="0,6,0,0" /></StackPanel></DockPanel>
-      <TextBlock x:Name="KeyStatus" Foreground="#FF7EDFC5" Margin="0,20,0,8" TextWrapping="Wrap" />
-      <TextBlock Text="API key" Foreground="#FFD6E4F9" FontWeight="SemiBold" />
-      <PasswordBox x:Name="KeyInput" MaxLength="256" Padding="12,10" Margin="0,8,0,10" Background="#FF0B1627" Foreground="#FFE7EEFA" BorderBrush="#FF354C70" AutomationProperties.Name="Gemini API key trong Settings" />
-      <TextBlock Text="Key được mã hóa bằng Windows DPAPI cho tài khoản hiện tại, lưu cục bộ ngoài thư mục mã nguồn. Không đưa vào Git, benchmark, ảnh chẩn đoán hoặc log. Để trống để giữ key đã lưu." Foreground="#FF9CB2D1" FontSize="13" LineHeight="21" TextWrapping="Wrap" />
-      <WrapPanel Margin="0,16,0,10"><Button x:Name="SaveKeyButton" Content="Lưu &amp; kết nối" Click="SaveKey" Padding="14,8" Margin="0,0,10,0" Style="{DynamicResource Nexalyt.ActionButton}" /><Button x:Name="LoadModelsButton" Content="Tải lại danh sách model" Click="LoadModels" Padding="14,8" Style="{DynamicResource Nexalyt.ActionButton}" /></WrapPanel>
-      <TextBlock x:Name="SettingsStatus" Foreground="#FFABD0EE" TextWrapping="Wrap" LineHeight="21" />
-      <Border Height="1" Background="#FF293B58" Margin="0,18,0,14" />
-      <TextBlock Text="Quyền riêng tư &amp; phạm vi trợ lý" FontSize="15" FontWeight="SemiBold" Foreground="#FFD9E7F9" />
-      <TextBlock Text="Chỉ khi bạn gửi câu hỏi, Nexalyt gửi tóm tắt benchmark, câu hỏi và lượt trao đổi gần nhất tới Google. Nút Kết nối chỉ gửi key để lấy danh mục model; không gửi benchmark. Model chọn ngay trong khung chat. Quyền truy cập, hạn mức và phí phụ thuộc tài khoản Google; danh sách model không bảo đảm mọi yêu cầu sẽ thành công." FontSize="13" Foreground="#FF9DB3D1" TextWrapping="Wrap" LineHeight="21" Margin="0,8,0,0" />
-    </StackPanel>
-  </Border>
+<UserControl x:Class="Nexalyt.Desktop.GeminiSettingsView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Loaded="OnLoaded" Unloaded="OnUnloaded">
+  <UserControl.Resources>
+    <Style x:Key="Hint" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="#A9BDD4"/><Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="LineHeight" Value="22"/><Setter Property="FontSize" Value="14"/>
+    </Style>
+    <Style x:Key="ConnectButton" TargetType="Button">
+      <Setter Property="Height" Value="42"/><Setter Property="Padding" Value="18,0"/>
+      <Setter Property="Background" Value="#82DDF2"/><Setter Property="Foreground" Value="#0B2030"/>
+      <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+          <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".86"/></Trigger>
+          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".45"/></Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate></Setter.Value></Setter>
+    </Style>
+  </UserControl.Resources>
+  <Grid Margin="0,6,0,16">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="1.55*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border x:Name="Account" CornerRadius="15" BorderBrush="#344563" BorderThickness="1" Padding="24" Margin="0,0,8,0">
+      <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0.8,0.6">
+        <GradientStop Color="#1F2443" Offset="0"/><GradientStop Color="#111E30" Offset="1"/>
+      </LinearGradientBrush></Border.Background>
+      <StackPanel>
+        <DockPanel>
+          <Border DockPanel.Dock="Right" Background="#101B2B" CornerRadius="12" VerticalAlignment="Center" Padding="10,5">
+            <TextBlock x:Name="KeyStatus" Foreground="#8FE6C9" FontSize="13" FontWeight="SemiBold"/>
+          </Border>
+          <Path Width="26" Height="26" Stretch="Uniform" Data="M 12,0 Q 12,12 24,12 Q 12,12 12,24 Q 12,12 0,12 Q 12,12 12,0 Z" Margin="0,0,10,0">
+            <Path.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#63DEFA" Offset="0"/><GradientStop Color="#B398FF" Offset=".6"/><GradientStop Color="#FFB2D9" Offset="1"/></LinearGradientBrush></Path.Fill>
+          </Path>
+          <TextBlock Text="Gemini" FontSize="23" FontWeight="SemiBold" Foreground="#F5F1FF"/>
+        </DockPanel>
+        <TextBlock x:Name="ModelName" Style="{StaticResource Hint}" Foreground="#C6BBFF" Margin="0,12,0,22"/>
+        <TextBlock Text="Khóa API Google" FontWeight="SemiBold" FontSize="15" Foreground="#E3EEFF"/>
+        <Border Background="#09131F" BorderBrush="#364C67" BorderThickness="1" CornerRadius="9" Padding="13,11" Margin="0,8,0,12">
+          <DockPanel>
+            <TextBlock Text="&#xE72E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="17" Foreground="#83BBEC" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <Grid>
+              <PasswordBox x:Name="KeyInput" PasswordChanged="InputChanged" MaxLength="256" Padding="0" Background="Transparent" BorderThickness="0"
+                           FontSize="16" Foreground="#E7EEFA" CaretBrush="#BFD9FA" AutomationProperties.Name="Khóa API Gemini"/>
+              <TextBlock x:Name="KeyHint" IsHitTestVisible="False" Foreground="#849DB8" FontSize="14" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+          </DockPanel>
+        </Border>
+        <WrapPanel>
+          <Button x:Name="SaveKeyButton" Content="Lưu &amp; kết nối" Click="SaveKey" Style="{StaticResource ConnectButton}" Margin="0,2,10,4"/>
+          <Button x:Name="LoadModelsButton" Content="Tải lại mô hình" Click="LoadModels" Style="{StaticResource ConnectButton}"
+                  Foreground="#D6E4FA" Background="#243951" Margin="0,2,0,4"/>
+        </WrapPanel>
+        <TextBlock x:Name="SettingsStatus" Style="{StaticResource Hint}" Foreground="#AAD5F5" Margin="0,11,0,0" AutomationProperties.LiveSetting="Polite"/>
+      </StackPanel>
+    </Border>
+    <Border x:Name="Privacy" Grid.Column="1" CornerRadius="15" Background="#0F1B29" BorderBrush="#263E52" BorderThickness="1" Padding="24" Margin="8,0,0,0">
+      <StackPanel>
+        <DockPanel Margin="0,0,0,15">
+          <TextBlock Text="&#xEA18;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="#6FE3B8" FontSize="20" VerticalAlignment="Center" Margin="0,0,10,0"/>
+          <TextBlock Text="Quyền riêng tư" Foreground="#DDF9EF" FontSize="18" FontWeight="SemiBold"/>
+        </DockPanel>
+        <TextBlock Text="Trên máy" Foreground="#77DDB9" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4"/>
+        <TextBlock Text="Windows mã hóa khóa cho tài khoản này. Kết nối chỉ dùng khóa để tải danh sách mô hình." Style="{StaticResource Hint}"/>
+        <TextBlock Text="Khi gửi trong Gaming Lab" Foreground="#91C7FF" FontSize="14" FontWeight="SemiBold" Margin="0,14,0,4"/>
+        <TextBlock Text="Google nhận câu hỏi, số đo và tối đa 8 lượt chat. Chỉ gửi mẫu CPU, GPU và driver khi tích Kèm cấu hình. Thử lại một lần nếu bận. Có thể tính phí API." Style="{StaticResource Hint}"/>
+        <Button Content="←  Quay lại" Click="BackToGaming" Foreground="#C9C0FF" Background="#282946" Margin="0,18,0,0"
+                HorizontalAlignment="Left" Style="{StaticResource ConnectButton}"/>
+      </StackPanel>
+    </Border>
+  </Grid>
 </UserControl>

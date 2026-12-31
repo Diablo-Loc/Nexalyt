@@ -47,8 +47,7 @@ public sealed class PerformanceCounterRow
         }
         if (reading.Kind == PerformanceCounterKind.LogicalProcessorUtilization)
         {
-            PerformanceCounterReading.TryLogicalProcessorAlias(reading.Alias, out var group, out var processor);
-            Name = $"Tải CPU logic {group}:{processor}";
+            // Shared consumers use the raw counter. Leave per-thread labels unallocated until requested.
             Unit = "%";
             Quality = reading.Measurement.Quality;
             Reason = reading.Measurement.Reason ?? string.Empty;
@@ -161,7 +160,18 @@ public sealed class PerformanceCounterRow
             : "NVML source-local device; polling may wake or keep NVIDIA graphics awake. Power averaging depends on hardware/API; 0% utilization does not mean sleeping.";
     }
     public PerformanceCounterReading Observation { get; }
-    public string Name { get; private set; } = string.Empty;
+    private string? _name;
+    public string Name
+    {
+        get
+        {
+            if (_name is not null) { return _name; }
+            if (Observation.Kind != PerformanceCounterKind.LogicalProcessorUtilization) { return string.Empty; }
+            PerformanceCounterReading.TryLogicalProcessorAlias(Observation.Alias, out var group, out var processor);
+            return _name = $"Tải CPU logic {group}:{processor}";
+        }
+        private set => _name = value;
+    }
     private string? _valueText;
     public string ValueText => _valueText ??= FormatValue();
 

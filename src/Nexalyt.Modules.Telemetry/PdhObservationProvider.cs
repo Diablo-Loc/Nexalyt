@@ -72,12 +72,22 @@ internal sealed class PdhObservationProvider : IObservationProvider, IGpuInvento
         // An unavailable warmup channel cannot downgrade valid values from another source.
         var quality = firstAvailable ? first.SourceQuality : next.SourceQuality;
         var timestamp = first.TimestampUtc > next.TimestampUtc ? first.TimestampUtc : next.TimestampUtc;
-        var logicalOverflow = first.Readings.Count + next.Readings.Count > PerformanceCounterSnapshot.MaximumReadings;
-        var readings = logicalOverflow
-            ? first.Readings.Where(row => row.Kind != PerformanceCounterKind.LogicalProcessorUtilization)
-            : first.Readings;
-        var processOverflow = logicalOverflow && readings.Count() + next.Readings.Count > PerformanceCounterSnapshot.MaximumReadings;
-        if (processOverflow) { readings = readings.Where(row => row.Kind != PerformanceCounterKind.OverviewProcessGpu); }
+        // Remove entire optional channels. Never claim complete per-CPU coverage from a prefix.
+        var excess = first.Readings.Count + next.Readings.Count - PerformanceCounterSnapshot.MaximumReadings;
+        var logicalOverflow = false;
+        var processOverflow = false;
+        IEnumerable<PerformanceCounterReading> readings = first.Readings;
+        if (excess > 0)
+        {
+            var processes = first.Readings.Count(r => r.Kind == PerformanceCounterKind.OverviewProcessGpu);
+            var logical = first.Readings.Count(r => r.Kind == PerformanceCounterKind.LogicalProcessorUtilization);
+            // Keep all CPU groups when dropping only process detail fits. Otherwise preserve
+            // the process channel if removing CPU detail alone is enough.
+            logicalOverflow = processes < excess && logical > 0;
+            processOverflow = !logicalOverflow || logical < excess;
+            if (logicalOverflow) { readings = readings.Where(r => r.Kind != PerformanceCounterKind.LogicalProcessorUtilization); }
+            if (processOverflow) { readings = readings.Where(r => r.Kind != PerformanceCounterKind.OverviewProcessGpu); }
+        }
         return new(first.SessionId, first.ProviderId, first.Sequence, first.CaptureStarted, next.CaptureCompleted,
             first.TimestampFrequency, timestamp, quality, readings.Concat(next.Readings).ToArray(),
             processOverflow ? "PdhCounterLimit" : logicalOverflow ? "PdhLogicalCpuLimit" : first.Reason ?? next.Reason);

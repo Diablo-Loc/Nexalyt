@@ -8,17 +8,83 @@ using Nexalyt.Modules.Telemetry.Gaming;
 
 namespace Nexalyt.Desktop;
 
+internal sealed record GamingDriver(string Model, string? Version);
+
+// Inventory at capture, distinct from identity-bound live readings. No machine IDs or paths.
+internal sealed record GamingMachine(string? Cpu, int? Cores, int? Threads, long? RamBytes, string? MemoryType,
+    uint? Speed, int WindowsBuild, GamingDriver[] Graphics)
+{
+    internal static bool SafeModel(string name) =>
+        Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(name) &&
+        name.All(c => char.IsLetterOrDigit(c) || c is ' ' or '(' or ')' or '-' or '.' or '+' or '®' or '™' or ',');
+    private static bool MemoryKind(string? type) => type is null or "DDR" or "DDR2" or "DDR3" or "DDR4" or "DDR5"
+        or "LPDDR" or "LPDDR2" or "LPDDR3" or "LPDDR4" or "LPDDR5";
+
+    internal bool Valid => (Cpu is null || SafeModel(Cpu)) && Cores is null or > 0 and <= 65536 &&
+        Threads is null or > 0 and <= 65536 && RamBytes is null or > 0 && MemoryKind(MemoryType) &&
+        Speed is null or > 0 and <= 100000 && WindowsBuild is > 0 and <= 999999 &&
+        Graphics is { Length: <= 8 } && Graphics.All(g => g?.Model is { } name && SafeModel(name) &&
+            GamingSessionView.ValidVersion(g.Version)) &&
+        Graphics.DistinctBy(g => g.Model, StringComparer.OrdinalIgnoreCase).Count() == Graphics.Length;
+
+    internal static GamingMachine Snapshot(SystemOverview info, int build, IEnumerable<GamingDriver> drivers)
+    {
+        // Windows has one VideoN entry per output. Conflicting driver values cannot be resolved by name.
+        var graphics = drivers.Where(d => SafeModel(d.Model))
+            .GroupBy(d => d.Model, StringComparer.OrdinalIgnoreCase).Take(8)
+            .Select(group => new GamingDriver(group.Key, group.Select(g => g.Version).Distinct().ToArray() is [var v] &&
+                GamingSessionView.ValidVersion(v) ? v : null)).ToArray();
+        return new(info.ProcessorModel is { } name && SafeModel(name) ? name : null,
+            info.PhysicalCores is > 0 and <= 65536 ? info.PhysicalCores : null,
+            info.LogicalThreads is > 0 and <= 65536 ? info.LogicalThreads : null, info.MemoryBytes is > 0 ? info.MemoryBytes : null,
+            MemoryKind(info.MemoryType) ? info.MemoryType : null, info.MemorySpeedMtPerSecond is > 0 and <= 100000 ? info.MemorySpeedMtPerSecond : null,
+            build, graphics);
+    }
+
+    internal string Description
+    {
+        get
+        {
+            var items = new List<string> { $"Windows build {WindowsBuild}" };
+            if (Cpu is not null) { items.Add(Cpu); }
+            if (Cores is not null && Threads is not null) { items.Add($"{Cores} nhân / {Threads} luồng"); }
+            if (RamBytes is { } bytes) { items.Add($"{bytes / 1073741824d:0.##} GiB RAM"); }
+            if (MemoryType is not null) { items.Add(MemoryType); }
+            if (Speed is not null) { items.Add($"{Speed} MT/s"); }
+            return string.Join(" · ", items) + string.Concat(Graphics.Select(g =>
+                $"\n{g.Model} · " + (g.Version is null ? "Windows không trả về một phiên bản duy nhất" : "Driver " + g.Version)));
+        }
+    }
+
+    internal bool DiffersFrom(GamingMachine other)
+    {
+        static bool Different<T>(T a, T b) => a is not null && b is not null && !Equals(a, b);
+        return WindowsBuild != other.WindowsBuild || Different(Cpu, other.Cpu) || Different(Cores, other.Cores) ||
+            Different(Threads, other.Threads) || Different(RamBytes, other.RamBytes) || Different(MemoryType, other.MemoryType) ||
+            Different(Speed, other.Speed) || Graphics.Length > 0 && other.Graphics.Length > 0 &&
+            !Graphics.Select(g => g.Model).ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(other.Graphics.Select(g => g.Model));
+    }
+
+    internal (GamingDriver A, GamingDriver B)[] Changes(GamingMachine other) =>
+        Graphics.Join(other.Graphics, g => g.Model, g => g.Model, (a, b) => (A: a, B: b), StringComparer.OrdinalIgnoreCase)
+            .Where(p => p.A.Version is not null && p.B.Version is not null && p.A.Version != p.B.Version).ToArray();
+}
+
 // User-selected, immutable benchmark export; not the continuous recording writer.
 internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string Name, string Source,
     DateTimeOffset At, long? CaptureStart, double DurationSeconds, string? EndEvent,
     GamingTrace Trace, GamingHardwarePoint[] Hardware, GamingProcessPoint[] Processes)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public GamingEvidence? Investigation { get; init; }
+    public GamingMachine? Machine { get; init; }
+    public string? DriverVersion { get; init; }
     public DateTimeOffset? CaptureStartUtc { get; init; }
     public double? ClockUncertaintySeconds { get; init; }
     internal static GamingBenchmarkFile From(GamingSessionView session) => new(2, Stopwatch.Frequency,
         session.Name, session.Source, session.At, session.CaptureStart, session.DurationSeconds,
         session.EndEvent, session.Trace, (session.RecordedHardware ?? session.Hardware.Timeline).ToArray(), session.Processes.ToArray())
-    { CaptureStartUtc = session.CaptureStartUtc, ClockUncertaintySeconds = session.ClockUncertaintySeconds };
+    { Investigation = session.Investigation, Machine = session.Machine, DriverVersion = session.DriverVersion, CaptureStartUtc = session.CaptureStartUtc, ClockUncertaintySeconds = session.ClockUncertaintySeconds };
 
     internal GamingSessionView ToSession(string filename)
     {
@@ -36,14 +102,19 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             ClockUncertaintySeconds = Schema >= 2 ? ClockUncertaintySeconds : null,
             DurationSeconds = DurationSeconds,
             EndEvent = EndEvent,
+            Investigation = Investigation,
             Processes = Processes,
             RecordedHardware = Hardware,
+            Machine = Machine,
+            DriverVersion = DriverVersion,
             ImportName = filename
         };
     }
 
     internal void Validate()
     {
+        if (Investigation is not null && (CaptureStart is null || Schema < 2)) { throw new InvalidDataException("Thiếu gốc thời gian truy vết."); }
+        Investigation?.Validate(DurationSeconds);
         static bool Positive(double n) => double.IsFinite(n) && n > 0;
         static bool Time(double n) => double.IsFinite(n) && n >= 0;
         static bool Optional(double? n, double maximum = double.MaxValue) => n is null || Time(n.Value) && n <= maximum;
@@ -52,11 +123,18 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             ClockUncertaintySeconds is { } uncertainty && (!double.IsFinite(uncertainty) || uncertainty < 0 || uncertainty > 2) ||
             CaptureStartUtc.HasValue && (Schema < 2 || CaptureStart is null || DurationSeconds > (DateTimeOffset.MaxValue - CaptureStartUtc.Value).TotalSeconds))
         { throw new InvalidDataException("Mốc UTC của phiên chưa hợp lệ; không đối chiếu sự kiện Windows."); }
-        if (Schema is not (1 or 2) || QpcFrequency != Stopwatch.Frequency || string.IsNullOrWhiteSpace(Name) || Name.Length > 512 ||
-            Source is null || Source.Length > 256 || EndEvent?.Length > 4096 || !Time(DurationSeconds) ||
+        if (Machine is { Valid: false } || !GamingSessionView.ValidVersion(DriverVersion) || Schema is not (1 or 2) || QpcFrequency != Stopwatch.Frequency || string.IsNullOrWhiteSpace(Name) || Name.Length > 512 ||
+            Source is null || Source.Length > 256 || EndEvent?.Length > 4096 || !Time(DurationSeconds) || DurationSeconds >= TimeSpan.MaxValue.TotalSeconds || CaptureStart is < 0 ||
             Trace?.Streams is not { Length: > 0 and <= 32 } || Hardware is null || Hardware.Length > 3602 ||
             Processes is null || Processes.Length > 1802)
         { throw new InvalidDataException("Phiên benchmark không hợp lệ hoặc dùng phiên bản/đồng hồ chưa hỗ trợ."); }
+        static bool InvalidAdapters(GamingHardwarePoint p) => p.SeparateAdapters is { } rows &&
+            (p.GpuIdentityVerified || p.GpuHeat is not null || p.GpuAdapterKey is not null || p.Gpu is not null || p.GpuTemperature is not null ||
+             p.GpuPower is not null || p.GpuClockMhz is not null || p.VramUsed is not null || p.VramTotal is not null ||
+             rows.Length is < 1 or > 8 || rows.Any(r => r is null || string.IsNullOrWhiteSpace(r.Key) || r.Key.Length > 128 ||
+                r.Name is null || !Nexalyt.Contracts.PerformanceCounterReading.IsAdapterNameSafe(r.Name) ||
+                r.Heat is { Valid: false } || !Optional(r.Load, 100) || !Optional(r.Temperature, 150) || !Optional(r.Power) || !Optional(r.ClockMhz) ||
+                !Optional(r.UsedGiB) || !Optional(r.CapacityGiB)) || rows.Select(r => r.Key).Distinct(StringComparer.Ordinal).Count() != rows.Length);
         long ranges = 0;
         foreach (var stream in Trace.Streams)
         {
@@ -77,7 +155,8 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             ValidateFrameConsistency(stream);
         }
         if (!Trace.Streams.Any(s => s.IntervalCount > 0) || !Ordered(Hardware.Select(p => p?.Seconds ?? double.NaN)) || !Ordered(Processes.Select(p => p?.Seconds ?? double.NaN)) ||
-            Hardware.Any(p => p is null || !Time(p.Seconds) || p.GpuIdentityNote is null || p.GpuIdentityNote.Length > 512 || p.GpuAdapterKey?.Length > 128 ||
+            Hardware.Any(p => p is null || InvalidAdapters(p) || p.SystemHeat is { Valid: false } ||
+                p.GpuHeat is not null && (!p.GpuHeat.Valid || !p.GpuIdentityVerified || string.IsNullOrWhiteSpace(p.GpuAdapterKey)) || !Time(p.Seconds) || p.GpuIdentityNote is null || p.GpuIdentityNote.Length > 512 || p.GpuAdapterKey?.Length > 128 ||
                 !Optional(p.Cpu, 100) || !Optional(p.Ram, 100) || !Optional(p.Gpu, 100) || !Optional(p.CpuTemperature, 150) || !Optional(p.GpuTemperature, 150) ||
                 !Optional(p.IntelOffset, 1.5) || !Optional(p.CpuPower) || !Optional(p.GpuPower) || !Optional(p.RamUsed) || !Optional(p.RamTotal) ||
                 !Optional(p.VramUsed) || !Optional(p.VramTotal) || !Optional(p.CpuEffectiveMhz) || !Optional(p.CpuReportedMhz) ||
@@ -102,7 +181,9 @@ internal sealed record GamingBenchmarkFile(int Schema, long QpcFrequency, string
             stream.Frames.Zip(stream.Frames.Skip(1)).Any(pair => pair.Second.Qpc <= pair.First.Qpc) ||
             stream.RangeFrames.Zip(stream.RangeFrames.Skip(1)).Any(pair => pair.Second.Seconds < pair.First.Seconds || pair.Second.Frame.Qpc <= pair.First.Frame.Qpc) ||
             stream.Timeline.Zip(stream.Timeline.Skip(1)).Any(pair => pair.Second.StartSeconds <= pair.First.StartSeconds || pair.Second.StartSeconds < pair.First.EndSeconds) ||
-            stream.Timeline.Any(p => p.Stutters < 0 || p.Stutters > p.Intervals || p.PacingPairs < 0 || p.PacingPairs > p.Intervals || p.UnevenPairs < 0 || p.UnevenPairs > p.PacingPairs || !Timing(p.Timing)) ||
+            stream.Timeline.Any(p => p.Stutters < 0 || p.Stutters > p.Intervals || p.PacingPairs < 0 || p.PacingPairs > p.Intervals || p.UnevenPairs < 0 || p.UnevenPairs > p.PacingPairs ||
+                p.GpuPairs is { } pairs && (pairs < 0 || pairs > p.Intervals || pairs > 0 && (p.Timing.GpuBusy is null || p.Timing.GpuWait is null)) ||
+                !Timing(p.Timing)) ||
             stream.AnalysisStartSeconds is { } from && !FiniteTime(from) || stream.AnalysisEndSeconds is { } to && !FiniteTime(to) ||
             stream.AnalysisStartSeconds is { } begin && stream.AnalysisEndSeconds is { } end && end <= begin;
         if (stream.Histogram.Length > 0 && stream.Histogram.Sum(n => (long)n) != stream.IntervalCount) { bad = true; }

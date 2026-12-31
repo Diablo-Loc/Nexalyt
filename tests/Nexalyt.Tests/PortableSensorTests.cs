@@ -131,7 +131,10 @@ public sealed class PortableSensorTests
         var held = new Dictionary<string, string> { ["dxcore.dll"] = new('A', 64), ["powrprof.dll"] = new('B', 64), ["nvml.dll"] = new('C', 64) };
         var signed = new Dictionary<string, string>(held);
         Assert.AreEqual(3, SystemSensorLibraries.Admit(held, signed)?.Count);
+        var extra = new Dictionary<string, string>(held) { ["nvapi64.dll"] = new('F', 64) };
+        Assert.AreEqual(3, SystemSensorLibraries.AdmitAvailable(held, extra)?.Count);
         signed["nvml.dll"] = new('D', 64);
+        Assert.IsNull(SystemSensorLibraries.AdmitAvailable(held, signed));
         Assert.IsNull(SystemSensorLibraries.Admit(held, signed));
         signed.Remove("nvml.dll");
         Assert.AreEqual(2, SystemSensorLibraries.Admit(held, signed)?.Count, "An absent NVIDIA driver must not disable Windows or AMD sources.");
@@ -209,6 +212,53 @@ public sealed class PortableSensorTests
         Assert.IsTrue(partial); Assert.HasCount(256, normalized);
         Assert.AreEqual(60d, MainViewModel.PortableGpuValue(normalized.Where(s => s.Device == gpu.Device), "Temperature", "GPU Core"));
         Assert.IsNull(MainViewModel.PortableGpuValue([gpu, gpu with { Id = "temperature/1", Value = 70 }], "Temperature", "GPU Core"));
+    }
+
+    [TestMethod]
+    public void OversubscribedPortableFramePreservesPackageReadingsAndStableIdentity()
+    {
+        var cores = Enumerable.Range(0, 600).Select(i =>
+            new PortableSensorValue("/amdcpu/0", "CPU", "Temperature", $"Core {i}", $"temperature/{i}", 50));
+        var die = new PortableSensorValue("/amdcpu/0", "CPU", "Temperature", "CPU (Tctl/Tdie)", "package", 67);
+        var watts = die with { Kind = "Power", Name = "Package", Id = "watts", Value = 48 };
+        var gpu = new PortableSensorValue("/gpu-amd/0", "GPU", "Load", "GPU Core", "load/0", 65);
+        var dimm = new PortableSensorValue("/memory/dimm/0", "RAM", "Temperature", "DIMM", "/memory/dimm/0/temperature/0", 44);
+        var expected = PortableSensorProtocol.Normalize([die, watts, gpu, dimm], out var clipped);
+        Assert.IsFalse(clipped);
+        var large = PortableSensorProtocol.Normalize([.. cores, die, watts, gpu, dimm], out clipped);
+        Assert.IsTrue(clipped);
+        Assert.HasCount(256, large);
+        CollectionAssert.AreEquivalent(expected.Select(s => s.Id).ToArray(), large.Take(4).Select(s => s.Id).ToArray());
+        Assert.AreEqual(67d, MainViewModel.CpuPackageValue(large.Where(s => s.Device == die.Device), "Temperature"));
+        Assert.AreEqual(48d, MainViewModel.CpuPackageValue(large.Where(s => s.Device == die.Device), "Power"));
+        Assert.AreEqual(44d, MainViewModel.DimmTemperatures(large).Single().Celsius);
+        Assert.IsTrue(PortableSensorProtocol.IsValid(new(0, 100, 0, 1024, true, "Partial", large), 0, 0, 0, 200));
+    }
+
+    [TestMethod]
+    public void PackageAttributionRejectsPartialMultiSocketAndAmbiguousChannels()
+    {
+        var a = new PortableSensorValue("/amdcpu/0", "CPU", "Power", "Package", "watts", 32);
+        var b = a with { Device = "/amdcpu/1", Value = null };
+        Assert.IsNull(MainViewModel.CpuPackageValue([a, b], "Power"));
+        Assert.IsNull(MainViewModel.CpuPackageValue([b with { Kind = "Clock", Name = "Core #1" }, a], "Power"));
+        Assert.IsNull(MainViewModel.CpuPackageValue([a, a with { Id = "watts2", Value = 30 }], "Power"));
+        Assert.IsNull(MainViewModel.CpuPackageValue([a with { Value = double.NaN }], "Power"));
+        var preferred = a with { Name = "CPU Package", Id = "package", Value = 30 };
+        Assert.AreEqual(30d, MainViewModel.CpuPackageValue([a, preferred], "Power"));
+        Assert.AreEqual(30d, MainViewModel.CpuPackageValue([preferred, a], "Power"));
+        Assert.IsEmpty(PortableSensorProtocol.Normalize([a, a with { Hardware = "Different" }], out var partial));
+        Assert.IsTrue(partial);
+    }
+
+    [TestMethod]
+    public void PortableReceiverRejectsContradictoryStatusAndUnverifiedGpuWatts()
+    {
+        var gpu = new PortableSensorValue("/gpu-amd/0", "GPU", "Power", "GPU Package", "p", 100);
+        var frame = new PortableSensorFrame(0, 100, 0, 1024, true, "Partial", [gpu]);
+        Assert.IsFalse(PortableSensorProtocol.IsValid(frame, 0, 0, 0, 200));
+        Assert.IsFalse(PortableSensorProtocol.IsValid(frame with { Sensors = [gpu with { Kind = "Load", Reason = "SourceValueRejected" }] }, 0, 0, 0, 200));
+        Assert.IsTrue(PortableSensorProtocol.IsValid(frame with { Sensors = PortableSensorProtocol.Normalize([gpu], out _) }, 0, 0, 0, 200));
     }
 
     [TestMethod]

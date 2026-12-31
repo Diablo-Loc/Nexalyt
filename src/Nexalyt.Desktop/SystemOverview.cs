@@ -20,6 +20,10 @@ public sealed class SystemOverview
         RamInventory = inventory?.Ram;
         VolumeInventory = inventory?.Volume;
         ProcessorModel = inventory?.CpuModel;
+        PhysicalCores = inventory?.Firmware.Cores;
+        LogicalThreads = inventory?.Firmware.Threads;
+        MemoryBytes = inventory?.Firmware.Bytes;
+        MemoryType = inventory?.Firmware.MemoryType;
         ProcessorTopology = inventory?.CpuTopology;
         ProcessorBootClockMHz = inventory?.Firmware.BootClockMHz;
         MemorySpeedMtPerSecond = inventory?.Firmware.Speed;
@@ -42,6 +46,10 @@ public sealed class SystemOverview
     public string? RamInventory { get; }
     public string? VolumeInventory { get; }
     public string? ProcessorModel { get; }
+    internal int? PhysicalCores { get; }
+    internal int? LogicalThreads { get; }
+    internal long? MemoryBytes { get; }
+    internal string? MemoryType { get; }
     public string? ProcessorTopology { get; }
     internal ushort? ProcessorBootClockMHz { get; }
     internal uint? MemorySpeedMtPerSecond { get; }

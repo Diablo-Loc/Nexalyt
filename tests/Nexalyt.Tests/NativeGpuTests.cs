@@ -10,7 +10,149 @@ namespace Nexalyt.Tests;
 [TestClass]
 public sealed class NativeGpuTests
 {
+    [TestMethod]
+    public async Task HiddenMonitorDropsItsStatisticsAndDoesNotRebroadcastAnUnchangedStop()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        await model.LoadAsync(default);
+        var field = typeof(MainViewModel).GetField("_sensorStatistics",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        model.RefreshSensorPage();
+        Assert.IsNull(field.GetValue(model));
+        model.SetSensorPageVisible(true);
+        Assert.IsNotNull(field.GetValue(model));
+        model.SetSensorPageVisible(false);
+        Assert.IsNull(field.GetValue(model));
+        Assert.AreEqual(0, model.SensorGroups.Count);
+        model.PresentPortableSensors(null);
+        var changes = 0;
+        model.PropertyChanged += (_, _) => changes++;
+        model.PresentPortableSensors(null);
+        Assert.AreEqual(0, changes);
+        model.PresentPortableSensors(null, "source lost");
+        Assert.IsGreaterThan(0, changes);
+        Assert.IsNull(field.GetValue(model));
+    }
+
+    [TestMethod]
+    public void StableSensorLayoutUpdatesInterleavedCategoriesAndRebuildsOnReorder()
+    {
+        var group = new SensorDisplayGroup("fixture");
+        var a = new SensorDisplayRow("core", "40", "°C", "", "", "", "", "", null);
+        var b = a with { Name = "power", Unit = "W" };
+        var c = a with { Name = "board" };
+        group.ReplaceRows([a, b, c]);
+        var categories = group.Categories;
+        group.ReplaceRows([a, b with { Current = "50" }, c with { Current = "43" }]);
+        Assert.AreSame(categories, group.Categories);
+        Assert.AreEqual("43", categories[0].Readings[1].Reading.Current);
+        Assert.AreEqual("50", categories[1].Readings[0].Reading.Current);
+        group.ReplaceRows([b, c, a]);
+        Assert.AreEqual("power", group.Categories[0].Readings[0].Reading.Name);
+        Assert.AreEqual("core", group.Categories[1].Readings[1].Reading.Name);
+    }
+
+    [TestMethod]
+    public void SensorWindowTracksEvictionMixedQualityGapsAndSequenceReuse()
+    {
+        var session = Guid.NewGuid();
+        var origin = DateTimeOffset.UnixEpoch;
+        HistoryFrame Sample(int i, MeasurementQuality quality = MeasurementQuality.Measured)
+        {
+            var value = quality == MeasurementQuality.Unavailable ? (double?)null : i % 101;
+            var item = new MetricObservation(session, "device-1", "1.0", new("cpu.utilization", "%", "FixtureApi", "fixture"),
+                i, i * 100L, i * 100L + 10, 1000, null, 0,
+                new("cpu.utilization", value, "%", origin.AddMilliseconds(i * 100), "fixture/v1", quality,
+                    quality == MeasurementQuality.Unavailable ? "Missing" : null));
+            Assert.AreEqual(HistoryResult.Accepted, HistoryFrame.TryCreate([item], [item.Capability], out var frame));
+            return frame!;
+        }
+
+        var samples = Enumerable.Range(1, 360).Select(i => Sample(i)).ToArray();
+        samples[28] = Sample(29, MeasurementQuality.Unavailable);
+        var history = new MainViewModel.SensorHistoryStatistics();
+        for (var start = 0; start <= 60; start++)
+        {
+            var window = samples[start..(start + 300)];
+            history.Update(window);
+            var values = window.Select(f => f.Observations[0].Measurement.Value).OfType<double>().ToArray();
+            var stats = history.Values.Values.Single();
+            Assert.AreEqual(values.Min(), stats.Minimum);
+            Assert.AreEqual(values.Max(), stats.Maximum);
+            Assert.AreEqual(values.Average(), stats.Average, 1e-9);
+            Assert.IsFalse(stats.IsMixed);
+        }
+
+        samples[143] = Sample(144, MeasurementQuality.Synthetic);
+        history.Update(samples[60..]);
+        Assert.IsTrue(history.Values.Values.Single().IsMixed);
+        session = Guid.NewGuid();
+        history.Update(Enumerable.Range(1, 40).Select(i => Sample(i)).ToArray());
+        Assert.AreEqual(20.5, history.Values.Values.Single().Average, 1e-9);
+        history.Update([]);
+        Assert.AreEqual(0, history.Values.Count);
+    }
+
+    [TestMethod]
+    public void NvidiaFramebufferAccountsForInclusiveAndSeparateReservationsWithoutGuessing()
+    {
+        Assert.AreEqual(40, Marshal.SizeOf(typeof(WindowsNativeGpuApi).GetNestedType("NvMemoryV2", System.Reflection.BindingFlags.NonPublic)!));
+        Assert.AreEqual(40, Marshal.SizeOf(typeof(WindowsNativeGpuApi).GetNestedType("NvFieldValue", System.Reflection.BindingFlags.NonPublic)!));
+        Assert.AreEqual(0UL, WindowsNativeGpuApi.ActiveFramebufferBytes(8188, 232, 7956, 0));
+        Assert.AreEqual(100UL, WindowsNativeGpuApi.ActiveFramebufferBytes(4096, 51, 3945, 151));
+        Assert.AreEqual(100UL, WindowsNativeGpuApi.ActiveFramebufferBytes(4096, 51, 3945, 100));
+        Assert.AreEqual(4096UL, WindowsNativeGpuApi.ActiveFramebufferBytes(4096, 0, 0, 4096));
+        Assert.IsNull(WindowsNativeGpuApi.ActiveFramebufferBytes(4096, 51, 3945, 101));
+        Assert.IsNull(WindowsNativeGpuApi.ActiveFramebufferBytes(4096, ulong.MaxValue, 0, 0));
+        Assert.IsNull(WindowsNativeGpuApi.ActiveFramebufferBytes(0, 0, 0, 0));
+        Assert.IsNull(WindowsNativeGpuApi.ActiveFramebufferBytes(1024, 0, 4096, 0));
+    }
+
+    [TestMethod]
+    public void PreciseNvidiaReadingKeepsTheFieldTimeAndRejectsInvalidOrStaleValues()
+    {
+        const string alias = "nvml-gpu-00";
+        var now = DateTimeOffset.UnixEpoch.AddSeconds(8);
+        var sample = WindowsNativeGpuApi.PreciseCoreTemperature(alias, 7_999_800, 50.125, now);
+        Assert.AreEqual(50.125, sample?.Value);
+        Assert.AreEqual(now.AddTicks(-2000), sample?.TimestampUtc);
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 8_000_001, 47, now));
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 5_999_999, 47, now));
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 7_000_000, double.NaN, now));
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 7_000_000, 0, now));
+        Assert.IsNull(WindowsNativeGpuApi.PreciseCoreTemperature(alias, 7_000_000, 155, now));
+        Assert.IsNull(WindowsNativeGpuApi.PowerReading(alias, 0, 590006, 80000).Value);
+    }
+
     private static readonly string[] TwoGpuNumbers = ["1", "2"];
+    [TestMethod]
+    public async Task BoardSnapshotNeverReplacesSystemAndRetiresAfterPauseOrExpiry()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        await model.LoadAsync(default);
+        model.SetSensorPageVisible(true);
+        var system = new PortableSensorValue("/mainboard/owned", "Fixture", "Temperature", "System", "board-temp", 39);
+        model.PresentPortableSensors(new(0, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 1048576, true, "Ready", [system]));
+        var sample = new AcerSensorSnapshot.Snapshot(DateTimeOffset.UtcNow, 43, 1500, 0, 57, "Measured");
+        model.SetAcerSnapshot(sample);
+        SensorDisplayRow[] Rows() => model.SensorGroups.SelectMany(g => g.Rows).ToArray();
+        Assert.IsTrue(Rows().Any(r => r.Name == "System" && r.Current == "39"));
+        Assert.IsTrue(Rows().Any(r => r.Name.Contains("HM770", StringComparison.Ordinal) && r.Current == "57" && r.PlotValue is null));
+        Assert.IsTrue(Rows().Any(r => r.Source == "Acer WMI" && r.Current == "43"));
+        model.ExpireAcerSnapshot(false);
+        Assert.IsFalse(Rows().Any(r => r.Source is "Acer WMI" or "Intel HM770 DTS · PawnIO"));
+        model.SetAcerSnapshot(sample with { Captured = sample.Captured.AddMinutes(-6) });
+        model.ExpireAcerSnapshot(true);
+        Assert.IsFalse(Rows().Any(r => r.Source is "Acer WMI" or "Intel HM770 DTS · PawnIO"));
+        model.SetAcerSnapshot(sample with { PchStatus = "Invalid", PchTemperature = null });
+        Assert.IsNotNull(model.AcerNotice);
+        Assert.IsFalse(Rows().Any(r => r.Source == "Intel HM770 DTS · PawnIO"));
+        Assert.IsTrue(Rows().Any(r => r.Name == "System" && r.Current == "39"));
+        model.SetAcerSnapshot(sample);
+        await model.StopForPowerTransitionAsync();
+        Assert.IsFalse(Rows().Any(r => r.Source is "Acer WMI" or "Intel HM770 DTS · PawnIO"));
+    }
+
     [TestMethod]
     public async Task GenericHardwareDoesNotAdvertiseLegacyAcerChannelsOrDuplicateMissingBoardReadings()
     {
@@ -329,6 +471,145 @@ public sealed class NativeGpuTests
         await model.StopAsync();
         model.FlushCounterPresentation();
         Assert.HasCount(0, model.OverviewDimmTemperatures);
+    }
+
+    [TestMethod]
+    public async Task CompactIncludesPortableBoardAndLpcButExcludesSpdThresholds()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        model.SetSensorPageVisible(true);
+        PortableSensorValue[] supplied = [
+            new("/mainboard", "Board", "Temperature", "PCH Core", "/lpc/0/temperature/0", 61),
+            new("/lpc/0", "Controller", "Temperature", "System 1", "/lpc/0/temperature/1", 44),
+            new("/battery/0", "Battery", "Temperature", "Battery", "/battery/0/temperature/0", 35),
+            new("/amdcpu/0", "CPU", "Temperature", "CCD1 (Tdie)", "/amdcpu/0/temperature/1", 64),
+            new("/gpu-amd/0", "GPU", "Temperature", "GPU VR SoC", "/gpu-amd/0/temperature/1", 55),
+            new("/memory/dimm/0", "RAM", "Temperature", "Module", "/memory/dimm/0/temperature/0", 42),
+            new("/memory/dimm/0", "RAM", "Temperature", "Critical", "/memory/dimm/0/temperature/3", 95)
+        ];
+        model.PresentPortableSensors(new(1, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 1024, true, "Ready",
+            PortableSensorProtocol.Normalize(supplied, out _)));
+        model.RefreshSensorPage();
+        var shown = model.SensorGroups.SelectMany(g => g.Rows.Where(r => r.Unit == "°C" && r.PlotValue.HasValue)
+            .Select(r => new MonitorReading(new(g.Name, r.Name, r.Unit, r.Source, 0), r)))
+            .Where(r => r.ShowEach || r.CompactPriority.HasValue).Select(r => r.Reading.PlotValue!.Value).ToArray();
+        double[] expected = [61, 44, 35, 64, 55, 42];
+        CollectionAssert.AreEquivalent(expected, shown);
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorDropsUnavailablePortableFrameWithoutWaitingForOtherSources()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        model.SetSensorPageVisible(true);
+        var sensor = new PortableSensorValue("/amdcpu/0", "Fixture", "Temperature", "CPU (Tctl/Tdie)", "die", 62);
+        var frame = new PortableSensorFrame(1, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 1024, true, "Ready", [sensor]);
+        model.PresentPortableSensors(frame);
+        model.RefreshSensorPage();
+        Assert.IsTrue(model.SensorGroups.SelectMany(g => g.Rows).Any(r => r.Name == sensor.Name));
+        model.PresentPortableSensors(null);
+        model.RefreshSensorPage();
+        Assert.IsFalse(model.SensorGroups.SelectMany(g => g.Rows).Any(r => r.Name == sensor.Name));
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorKeepsPortableStatisticsDistinctAndSeedsOnReopen()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        model.SetSensorPageVisible(true);
+        var sensor = new PortableSensorValue("/intelcpu/0", "Fixture", "Temperature", "CPU Package", "cpu0temp", 52);
+        var first = new PortableSensorFrame(1, System.Diagnostics.Stopwatch.GetTimestamp() - System.Diagnostics.Stopwatch.Frequency, 0, 1024, true, "Ready", [sensor]);
+        model.PresentPortableSensors(first);
+        model.RefreshSensorPage();
+        var second = first with { Sequence = 2, SourceQpc = System.Diagnostics.Stopwatch.GetTimestamp(), Sensors = [sensor with { Value = 60 }] };
+        model.PresentPortableSensors(second);
+        model.RefreshSensorPage();
+        model.PresentPortableSensors(second with { });
+        model.RefreshSensorPage();
+        SensorDisplayRow Reading() => model.SensorGroups.SelectMany(g => g.Rows).Single(r => r.Name == sensor.Name);
+        Assert.AreEqual("56", Reading().Average);
+        var timestamp = Reading().Timestamp;
+        Assert.IsNotNull(timestamp);
+        model.PresentPortableSensors(null);
+        model.PresentPortableSensors(second with { });
+        model.RefreshSensorPage();
+        Assert.AreEqual("56", Reading().Average);
+        Assert.AreEqual(timestamp, Reading().Timestamp);
+        model.SetSensorPageVisible(false);
+        model.SetSensorPageVisible(true);
+        Assert.AreEqual("60", Reading().Average);
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorDistinguishesIdenticalPackageAndDimmLabels()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource());
+        model.SetSensorPageVisible(true);
+        var cpu = new PortableSensorValue("/amdcpu/0", "Same CPU", "Temperature", "CPU Package", "cpu0", 52);
+        var dimm = new PortableSensorValue("/memory/dimm/0", "Same DIMM", "Temperature", "DIMM Temperature", "/memory/dimm/0/temperature/0", 40);
+        model.PresentPortableSensors(new(1, System.Diagnostics.Stopwatch.GetTimestamp(), 0, 1024, true, "Ready",
+            [cpu, cpu with { Device = "/amdcpu/1", Id = "cpu1", Value = 64 },
+             dimm, dimm with { Device = "/memory/dimm/1", Id = "/memory/dimm/1/temperature/0", Value = 45 }]));
+        model.RefreshSensorPage();
+        var rows = model.SensorGroups.SelectMany(g => g.Rows).ToArray();
+        var values = rows.Where(r => r.Source.StartsWith("LibreHardwareMonitor", StringComparison.Ordinal)).ToArray();
+        Assert.AreEqual(4, values.Select(r => r.Name).Distinct().Count());
+        Assert.IsTrue(values.All(r => r.Average == r.Current));
+        Assert.IsFalse(rows.Any(r => r.Name == "Nhiệt độ từng module" && r.Current == "N/A"));
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorPairsIdenticalAdaptersByIdentityInsteadOfNameOrOrder()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(identicalAdapters: true));
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+        model.SetSensorPageVisible(true);
+        var cards = model.SensorGroups.Where(g => g.Name.StartsWith("NVIDIA Fixture", StringComparison.Ordinal)).ToArray();
+        Assert.HasCount(2, cards);
+        var first = cards.Single(g => g.Name.EndsWith("Windows 00", StringComparison.Ordinal));
+        var second = cards.Single(g => g.Name.EndsWith("Windows 01", StringComparison.Ordinal));
+        Assert.AreEqual("61", first.Rows.Single(r => r.Name == "Tải nhân GPU").Current);
+        Assert.AreEqual("0", second.Rows.Single(r => r.Name == "Tải nhân GPU").Current);
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorSeparatesMatchingNamesWithoutAdapterProof()
+    {
+        await using var model = new MainViewModel(new SuppliedDashboardSource(nativeIdentity: false));
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+        model.SetSensorPageVisible(true);
+        var names = model.SensorGroups.Select(g => g.Name).ToArray();
+        CollectionAssert.Contains(names, "NVIDIA Fixture · Windows 01");
+        CollectionAssert.Contains(names, "NVIDIA Fixture · NVIDIA 00");
+    }
+
+    private sealed class SensorClock : TimeProvider
+    {
+        public TimeSpan Offset { get; set; }
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Offset;
+    }
+
+    [TestMethod]
+    public async Task HardwareMonitorExpiresIntegratedSensorWhenNoOtherSourceAdvances()
+    {
+        var time = new SensorClock();
+        await using var model = new MainViewModel(new SuppliedDashboardSource(includeIntelLuid: true), time);
+        await model.LoadAsync(default);
+        model.FlushCounterPresentation();
+        model.SetSensorPageVisible(true);
+        var clock = CollectorProfile.IntelUhd.Capabilities[0];
+        var tick = time.GetTimestamp();
+        model.PresentIntelUhd([new(Guid.NewGuid(), "intel-igpu-0000000000000042", CollectorProfile.IntelUhdProviderId,
+            clock, 0, tick, tick, time.TimestampFrequency, null, 0,
+            new(clock.MetricId, 650, clock.Unit, time.GetUtcNow(), CollectorProfile.IntelUhdProviderId, MeasurementQuality.Measured))]);
+        bool HasSensor() => model.SensorGroups.SelectMany(g => g.Rows).Any(r => r.Name == "Xung nhân GPU" && r.Current == "650");
+        model.RefreshSensorPage();
+        Assert.IsTrue(HasSensor());
+        time.Offset = TimeSpan.FromSeconds(6);
+        model.RefreshSensorPage();
+        Assert.IsFalse(HasSensor());
     }
 
     [TestMethod]

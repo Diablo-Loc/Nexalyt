@@ -49,11 +49,13 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _dimmStop;
     private Task? _dimmTask;
     private IntelCpuLiveSession.DimmFrame? _dimmResource;
-    private bool _dimmExitUnconfirmed;
+    private bool _dimmExitFailed;
+    private bool _dimmExitUnconfirmed => SensorStopBlocked(_dimmExitFailed, _dimmTask, _dimmStop);
     private long _dimmReceivedAt;
     private CancellationTokenSource? _intelCpuStop;
     private IntelCpuLiveSession.Frame? _intelCpuResource;
-    private bool _intelCpuExitUnconfirmed;
+    private bool _intelCpuExitFailed;
+    private bool _intelCpuExitUnconfirmed => SensorStopBlocked(_intelCpuExitFailed, _intelCpuTask, _intelCpuStop);
     private Task? _intelCpuTask;
     private object? _intelCpuEvidence;
     internal CollectorDeployment? IntelUhdDeployment { get; init; }
@@ -159,7 +161,7 @@ public partial class MainWindow : Window
         RefreshOverviewHome();
         DashboardTabs.SelectionChanged += OnDashboardTabChanged;
         if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
-        _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
+        UpdateHardwarePage();
         _viewModel.SetLiveTrendVisible(LiveTab.IsSelected && WindowState != WindowState.Minimized);
         StateChanged += OnExperienceWindowStateChanged;
         Loaded += OnLoaded;
@@ -276,7 +278,8 @@ public partial class MainWindow : Window
         if (_viewModel.IsPrivatePreview)
         {
             // This task owns the whole Live lifetime; start it without delaying the readonly follow-up.
-            var monitoring = _developmentLab ? StartPrivatePreviewAsync() : Task.CompletedTask;
+            var manual = EnablePortableSensors && _viewModel.DeferInitialLive(AppPreferences.Current.StartLiveAutomatically);
+            var monitoring = _developmentLab && !manual ? StartPrivatePreviewAsync() : Task.CompletedTask;
             if (!_closing) { await _maintenance.CheckFollowupAsync(); }
             await monitoring;
             return; // A missing/untrusted Preview must not refresh as if it were Live.
@@ -369,7 +372,7 @@ public partial class MainWindow : Window
         if (ReferenceEquals(e.OriginalSource, DashboardTabs))
         {
             if (_productProcessReadings) { _viewModel.SetLiveHistoryPresentationActive(HistoryTab.IsSelected); }
-            _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
+            UpdateHardwarePage();
             _viewModel.SetLiveTrendVisible(LiveTab.IsSelected);
             if (HistoryTab.IsSelected && IsLoaded) { _ = _maintenance.LoadHistoryAsync(); }
             if (OptimizationTab.IsSelected && _maintenancePage is null)
@@ -424,6 +427,20 @@ public partial class MainWindow : Window
         if (ExpertOptimizationTab.Template.FindName("ExpertTool" + index.ToString(System.Globalization.CultureInfo.InvariantCulture), ExpertOptimizationTab) is RadioButton selected) { selected.IsChecked = true; }
         _deepStoragePage?.ShowTool(index);
     }
+    private void UpdateHardwarePage()
+    {
+        if (HardwareTab.IsSelected && HardwareTab.Content is null)
+        {
+            var monitor = new HardwareMonitorView();
+            HardwareTab.Content = monitor;
+            _acerCompanions = EnableAcerSnapshot && !EnableDimm &&
+                System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "PchTrial.dll")) &&
+                System.IO.File.Exists(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "pch", "IntelPCHThermal.bin"));
+        }
+        _viewModel.SetSensorPageVisible(HardwareTab.IsSelected);
+        TickAcerSnapshot();
+    }
+
     internal void OpenHardwareMonitor() => HardwareTab.IsSelected = true;
     private PerformanceTuningView? _legacyRecovery;
     internal void OpenTuningRecovery()
@@ -512,28 +529,28 @@ public partial class MainWindow : Window
         if (_viewModel.CanClearRecording) { _viewModel.ClearRecording(); }
     }
 
-    private async void OnResumePreview(object sender, RoutedEventArgs e)
+    private bool _resumingLive;
+    private async void OnResumePreview(object sender, RoutedEventArgs e) => await ResumeLiveAsync();
+
+    private async Task ResumeLiveAsync()
     {
-        if (!_viewModel.CanResumePreview || _developmentTrialTask?.IsCompleted == false) { return; }
-        _developmentTrialTask = null;
-        _trialStopRequested = false; _closeLiveStopRequested = false;
-        await StopPortableSensorsAsync();
-        if (_portableSensorExitUnconfirmed || _closing) { return; }
-        _portableSensorTask = null;
-        if (EnableIntelCpu && !_intelCpuExitUnconfirmed)
+        bool Ready() => !_closing && !WaitingForMaintenanceClose && Volatile.Read(ref _powerPosted) == 0 &&
+            _viewModel.CanResumePreview && _developmentTrialTask?.IsCompleted != false;
+        if (_resumingLive || !Ready()) { return; }
+        _resumingLive = true;
+        Task monitoring;
+        try
         {
-            await StopIntelCpuAsync();
-            if (_closing) { return; }
-            if (!_intelCpuExitUnconfirmed) { _intelCpuTask = null; }
+            await Task.WhenAll(StopPortableSensorsAsync(), StopIntelCpuAsync(), StopDimmAsync());
+            if (!await StopAcerSnapshotAsync() || !Ready() || _portableSensorExitUnconfirmed || _intelCpuExitUnconfirmed || _dimmExitUnconfirmed) { return; }
+            _portableSensorTask = _intelCpuTask = _dimmTask = null;
+            _developmentTrialTask = null;
+            _trialStopRequested = false; _closeLiveStopRequested = false;
+            _freshnessTimer.Start();
+            monitoring = StartPrivatePreviewAsync();
         }
-        if (EnableDimm && !_dimmExitUnconfirmed)
-        {
-            await StopDimmAsync();
-            if (_closing) { return; }
-            if (!_dimmExitUnconfirmed) { _dimmTask = null; }
-        }
-        _freshnessTimer.Start();
-        await StartPrivatePreviewAsync();
+        finally { _resumingLive = false; }
+        await monitoring;
     }
 
     private async Task PrepareLatencyAsync()
@@ -557,8 +574,7 @@ public partial class MainWindow : Window
             "Benchmark đang chạy. Dừng Live sẽ làm thiếu cảm biến và tiến trình trong phần còn lại; thu khung hình vẫn tiếp tục. Bạn muốn dừng Live?",
             "Dừng Live khi đang benchmark", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) { return; }
         if (ReferenceEquals(sender, PauseLiveButton)) { _viewModel.MarkOperatorPause(); }
-        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
-        _acerStop?.Cancel();
+        var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync(), StopAcerSnapshotAsync());
         _trialStopRequested = true;
         try
         {
@@ -597,7 +613,9 @@ public partial class MainWindow : Window
         using var cancellationLease = cancellation;
         var token = cancellation.Token;
         await Task.Yield(); // Publish the owned guard task before callbacks/Close can observe it.
-        var budget = new DevelopmentLab.ResourceBudget(Environment.ProcessorCount, _viewModel.ExtendedSessions, _viewModel.ContinuousMonitoring);
+        var budget = _viewModel.ContinuousMonitoring && DevelopmentLab.IsProductBuild
+            ? DevelopmentLab.ResourceBudget.Product(Environment.ProcessorCount, _viewModel.Overview.MemoryBytes)
+            : new DevelopmentLab.ResourceBudget(Environment.ProcessorCount, _viewModel.ExtendedSessions, _viewModel.ContinuousMonitoring);
         var observations = new List<object>(privatePreview ? 0 : _viewModel.MonitoringSampleLimit);
         var failed = false;
         var measured = 0;
@@ -661,12 +679,17 @@ public partial class MainWindow : Window
                 storage is { } fileWorker ? new(fileWorker.CpuTime.TotalMilliseconds, fileWorker.WorkingSetBytes, fileWorker.PrivateBytes, fileWorker.Handles) : null,
                 _portableSensorResource is { } portable ? new(portable.CpuMs, 0, portable.PrivateBytes, 0) : cpu is null ? null : new(cpu.CpuMs, 0, cpu.PrivateBytes, 0),
                 gpu is { } helper ? new(helper.CpuTime.TotalMilliseconds, helper.WorkingSetBytes, helper.PrivateBytes, helper.Handles) : null,
-                dimm is null ? null : new(dimm.CpuMs, 0, dimm.PrivateBytes, 0));
+                // The legacy DIMM helper and the board host are mutually exclusive.
+                dimm is null ? _boardResource : new(dimm.CpuMs, 0, dimm.PrivateBytes, 0));
             if (budget.Points.Count > 0 && budget.Points[^1] != lastPoint)
             {
                 _viewModel.RecordDiagnosticResources(budget.Points[^1]);
                 if (privatePreview && _viewModel.ContinuousMonitoring)
-                { _liveCpuPressure = ReduceLivePresentation(budget.Points[^1].ObservedCapacityCpuPercent, _liveCpuPressure); }
+                {
+                    _liveCpuPressure = budget.MemoryPressure ||
+                        ReduceLivePresentation(budget.Points[^1].ObservedCapacityCpuPercent, _liveCpuPressure);
+                    _viewModel.ConserveLive = _liveCpuPressure && !HasActiveBenchmark && !_viewModel.CanStopRecording;
+                }
             }
             if (budget.FailureCode is { } reason)
             {
@@ -904,6 +927,7 @@ public partial class MainWindow : Window
             _viewModel.PropertyChanged -= Changed;
             _cancelDevelopmentTrial = null;
             _liveCpuPressure = false;
+            _viewModel.ConserveLive = false;
             _viewModel.CompleteMonitoringGuard();
             if (WriteOverviewEvidence)
             {
@@ -979,9 +1003,9 @@ public partial class MainWindow : Window
         SupportSourceState.UpdateDisks(DiskState(Nexalyt.Contracts.PerformanceCounterKind.OverviewDiskRead), DiskState(Nexalyt.Contracts.PerformanceCounterKind.OverviewDiskWrite));
         _viewModel.UpdateRecordingClock();
         _viewModel.ExpireDiagnostics();
-        var presentNow = PresentNow();
-        if (presentNow) { _viewModel.FlushGpuPresentation(); if (LiveTab.IsSelected) { RefreshOverviewHome(); } }
         _viewModel.IsMinimized = WindowState == WindowState.Minimized;
+        var presentNow = !_viewModel.IsMinimized && PresentNow();
+        if (presentNow) { _viewModel.FlushGpuPresentation(); if (LiveTab.IsSelected) { RefreshOverviewHome(); } }
         if (!_viewModel.IsMinimized) { _viewModel.ExpireReadings(); }
         _viewModel.ExpireCounterReadings();
         _viewModel.FlushCounterPresentation();
@@ -995,67 +1019,121 @@ public partial class MainWindow : Window
         {
             await _viewModel.UpdateProcessResourcesAsync(
                 ((LiveTab.IsSelected && !_viewModel.IsMinimized) || _gamingLabPage?.IsCapturing == true) &&
-                    _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5),
+                    _viewModel.LiveIndicator == "Live" && ReadyForOptionalWork(5) && (!_liveCpuPressure || HasActiveBenchmark) &&
+                    CanSampleProcesses(_gamingLabPage?.IsCapturing == true, _viewModel.MonitoringSamples,
+                        _portableSensorTask is { IsCompleted: false }, _portableSensorResource?.Status),
                 _windowLifetime.Token, _gamingLabPage?.CaptureTarget);
         }
     }
 
+    // Avoid scheduling the first background-process scan during hardware discovery.
+    // Never hold a game capture or block indefinitely on a missing sensor frame.
+    internal static bool CanSampleProcesses(bool gaming, int samples, bool sensorsRunning, string? status) =>
+        gaming || !sensorsRunning || samples >= 12 || status is not (null or "Starting");
+
+    private bool _acerCompanions;
+    private readonly BoardVisit _boardVisit = new();
+
+    // A failed sample blocks this visit. Neither pressure changes nor timer ticks
+    // may retry it. Child ownership and the cooldown survive navigation.
+    internal sealed class BoardVisit
+    {
+        internal string? Failure { get; private set; }
+        internal void Fail(string reason) => Failure = reason;
+        internal bool CanStart(bool selected, Task<bool>? previous, TimeSpan? sinceExit)
+        {
+            if (!selected) { Failure = null; return false; }
+            return Failure is null && (previous is null ||
+                previous.IsCompletedSuccessfully && previous.Result &&
+                sinceExit is { } elapsed && elapsed >= TimeSpan.FromSeconds(10));
+        }
+    }
+    private long? _lastBoardExit;
+    private long _retiredBoardCpu;
+    private DevelopmentLab.ProcessResources? _boardResource;
+
+    internal static bool BoardVisible(bool live, bool selected, bool minimized, bool busy) =>
+        live && selected && !minimized && !busy;
+
+    private bool WantsBoard => !_closing && IsVisible && _acerCompanions && !_liveCpuPressure &&
+        BoardVisible(_viewModel.LiveIndicator == "Live", HardwareTab.IsSelected, WindowState == WindowState.Minimized,
+            WaitingForMaintenanceClose || HasActiveBenchmark || _maintenance.IsWorking || _powerPosted != 0);
+
     private void TickAcerSnapshot()
     {
-        if (!EnableAcerSnapshot || _closing) { return; }
-        if (_viewModel.LiveIndicator != "Live")
+        if (!_acerCompanions || _closing || HardwareTab.Content is not HardwareMonitorView monitor) { return; }
+        var wanted = WantsBoard;
+        if (!wanted) { _acerStop?.Cancel(); }
+        _viewModel.ExpireAcerSnapshot(wanted);
+        var allowed = _boardVisit.CanStart(HardwareTab.IsSelected, _acerTask,
+            _lastBoardExit is { } exit ? _labTime.GetElapsedTime(exit) : null);
+        if (wanted && allowed && AdministrationSession.Ready && !_portableSensorExitUnconfirmed &&
+            _portableSensorResource is { Elevated: true, Status: "Ready" or "Partial" })
         {
-            _acerStop?.Cancel();
-            return;
+            _acerStop?.Dispose();
+            _acerStop = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
+            _acerTask = ReadAcerSnapshotAsync(_acerStop.Token);
         }
-        // Each existing helper publishes only after its UAC prompt has completed.
-        if (_acerTask is not null || !ReadyForOptionalWork(15) ||
-            EnableIntelCpu && (_intelCpuTask is null || _intelCpuTask is { IsCompleted: false } && _intelCpuResource is null) ||
-            EnableDimm && (_dimmTask is null || _dimmTask is { IsCompleted: false } && _dimmResource is null))
-        { return; }
-
-        _acerStop = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
-        _viewModel.SetAcerSnapshot(null, "Đang đọc cảm biến Acer và PCH.");
-        _acerTask = ReadAcerSnapshotAsync(_acerStop.Token);
+        var notice = !wanted ? null : _acerTask is { IsCompletedSuccessfully: true } task && !task.Result
+            ? "Chưa xác nhận bộ đọc bo mạch đã thoát. Đã ngừng đọc để tránh chạy trùng."
+            : _boardVisit.Failure ?? _viewModel.AcerNotice;
+        monitor.AcerNotice.Text = notice ?? string.Empty;
+        monitor.AcerNotice.Visibility = notice is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async Task<bool> ReadAcerSnapshotAsync(CancellationToken token)
     {
         try
         {
-            var snapshot = await Task.Run(() => AcerSensorSnapshot.Read(token), token);
-            if (!_closing && !token.IsCancellationRequested && _viewModel.LiveIndicator == "Live")
-            { _viewModel.SetAcerSnapshot(snapshot); }
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            if (!_closing) { _viewModel.SetAcerSnapshot(null, "Lần đọc Acer/PCH đã dừng."); }
-        }
-        catch (Win32Exception error) when (error.NativeErrorCode == 1223)
-        {
-            if (!_closing && !token.IsCancellationRequested)
-            { _viewModel.SetAcerSnapshot(null, "Đã từ chối quyền đọc cảm biến Acer."); }
-        }
-        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
-            Win32Exception or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
-        {
-            if (!_closing && !token.IsCancellationRequested)
+            await Task.Run(() => PortableSensorSession.RunBoardAsync(packet => Dispatcher.InvokeAsync(() =>
             {
-                _viewModel.SetAcerSnapshot(null, error is System.IO.IOException { Message: "AcerHelperExitUnconfirmed" }
-                    ? "Chưa xác nhận helper Acer đã thoát." : "Không đọc được cảm biến Acer/PCH.");
+                if (_closing || token.IsCancellationRequested || !WantsBoard) { return; }
+                // The guard compares cumulative CPU across child replacements within one Live session.
+                _boardResource = new(_retiredBoardCpu + packet.CpuMs, 0, packet.PrivateBytes, 0);
+                if (packet.Sample is not { } sample) { return; }
+                if (System.Diagnostics.Stopwatch.GetElapsedTime(packet.SourceQpc) > TimeSpan.FromSeconds(4)) { return; }
+                var snapshot = AcerSensorSnapshot.Validate(sample);
+                _viewModel.SetAcerSnapshot(snapshot with
+                {
+                    Captured = DateTimeOffset.UtcNow - System.Diagnostics.Stopwatch.GetElapsedTime(packet.SourceQpc),
+                });
+                if (snapshot.PchStatus != "Measured")
+                {
+                    _boardVisit.Fail(_viewModel.AcerNotice ?? "Không đọc được cảm biến PCH.");
+                    _acerStop?.Cancel();
+                }
+            }).Task, token), token);
+        }
+        catch (Exception error) when (SensorReadFailure(error) || error is ArgumentException)
+        {
+            var uncertain = error is System.IO.IOException { Message: "SensorHelperExitUnconfirmed" or "AdminLaunchUnverified" };
+            if (uncertain || !token.IsCancellationRequested)
+            {
+                if (!_closing && HardwareTab.IsSelected && _boardVisit.Failure is null)
+                {
+                    _viewModel.SetAcerSnapshot(null);
+                    _boardVisit.Fail("Không đọc được cảm biến Acer/PCH. Mở lại tab để thử lại.");
+                }
             }
-            return error is not System.IO.IOException { Message: "AcerHelperExitUnconfirmed" };
+            return !uncertain;
+        }
+        finally
+        {
+            // Start the cooldown at exit, even if the last read was cancelled mid-sample.
+            _lastBoardExit = _labTime.GetTimestamp();
+            if (_boardResource is { } final) { _retiredBoardCpu = (long)final.CpuMs; }
+            _boardResource = null;
         }
         return true;
     }
 
     private async Task<bool> StopAcerSnapshotAsync()
     {
-        _acerStop?.Cancel();
+        var stop = _acerStop;
+        stop?.Cancel();
         if (_acerTask is not { } task) { return true; }
         var exited = await task;
-        _acerStop?.Dispose();
-        _acerStop = null;
+        if (ReferenceEquals(stop, _acerStop)) { stop?.Dispose(); _acerStop = null; }
         return exited;
     }
 
@@ -1094,10 +1172,9 @@ public partial class MainWindow : Window
                 _viewModel.PresentSpdTemperatures(fresh ? frame.Sensors : null);
             }).Task, _viewModel.ContinuousMonitoring, token), token);
         }
-        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
-            Win32Exception or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception error) when (SensorReadFailure(error))
         {
-            _dimmExitUnconfirmed |= error is System.IO.IOException { Message: "CpuHelperExitUnconfirmed" };
+            _dimmExitFailed |= error is System.IO.IOException { Message: "CpuHelperExitUnconfirmed" };
         }
         finally
         {
@@ -1108,14 +1185,13 @@ public partial class MainWindow : Window
 
     private async Task StopDimmAsync()
     {
-        _dimmStop?.Cancel();
+        var stop = _dimmStop;
+        stop?.Cancel();
         _viewModel.PresentSpdTemperatures(null);
-        if (_dimmTask is not { } running) { return; }
-        try { await running.WaitAsync(TimeSpan.FromSeconds(5)); }
-        catch (TimeoutException) { _dimmExitUnconfirmed = true; }
-        if (running.IsCompleted)
+        if (_dimmTask is { } running && !await WaitForSensorStopAsync(running, TimeSpan.FromSeconds(5))) { return; }
+        if (ReferenceEquals(stop, _dimmStop))
         {
-            _dimmStop?.Dispose();
+            stop?.Dispose();
             _dimmStop = null;
         }
     }
@@ -1139,14 +1215,13 @@ public partial class MainWindow : Window
 
     private async Task StopIntelCpuAsync()
     {
-        _intelCpuStop?.Cancel();
+        var stop = _intelCpuStop;
+        stop?.Cancel();
         _viewModel.PresentIntelCpu(null);
-        if (_intelCpuTask is not { } running) { return; }
-        try { await running.WaitAsync(TimeSpan.FromSeconds(5)); }
-        catch (TimeoutException) { _intelCpuExitUnconfirmed = true; }
-        if (running.IsCompleted)
+        if (_intelCpuTask is { } running && !await WaitForSensorStopAsync(running, TimeSpan.FromSeconds(5))) { return; }
+        if (ReferenceEquals(stop, _intelCpuStop))
         {
-            _intelCpuStop?.Dispose();
+            stop?.Dispose();
             _intelCpuStop = null;
         }
     }
@@ -1172,10 +1247,9 @@ public partial class MainWindow : Window
                 }
             }).Task, _viewModel.ContinuousMonitoring, token), token);
         }
-        catch (Exception error) when (error is System.IO.IOException or UnauthorizedAccessException or
-            Win32Exception or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception error) when (SensorReadFailure(error))
         {
-            _intelCpuExitUnconfirmed |= error is System.IO.IOException { Message: "CpuHelperExitUnconfirmed" };
+            _intelCpuExitFailed |= error is System.IO.IOException { Message: "CpuHelperExitUnconfirmed" };
             if (WriteOverviewEvidence && !token.IsCancellationRequested)
             { _intelCpuEvidence = new { Failure = error.GetType().Name }; }
         }
@@ -1269,25 +1343,45 @@ public partial class MainWindow : Window
         finally { _intelUhdBusy = false; }
     }
 
+    private Task<bool>? _powerDrain;
+    private bool CanResumeAfterWake => !_closing && !WaitingForMaintenanceClose && !_trialStopRequested &&
+        !_closeLiveStopRequested && !_maintenance.IsWorking && !_maintenance.EmbeddedWinUtilOpen &&
+        !HasActiveBenchmark && _diagnosticsPage?.LatencyWorking != true;
+
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
         if (_closing || Dispatcher.HasShutdownStarted || e.Mode is not (PowerModes.Suspend or PowerModes.Resume)) { return; }
         // This event can arrive off Dispatcher: fence the transport before queueing UI completion.
         _ = _viewModel.RetireForPowerTransition();
-        if (Interlocked.Exchange(ref _powerPosted, 1) != 0) { return; }
+        var epoch = _viewModel.PowerEpoch;
+        Interlocked.Exchange(ref _powerPosted, 1);
         _ = Dispatcher.InvokeAsync(async () =>
         {
-            if (_closing || Dispatcher.HasShutdownStarted) { return; }
-            _freshnessTimer.Stop();
-            await _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token);
-            if (_closing) { return; }
-            _gamingLabPage?.StopForPowerTransition();
-            _diagnosticsPage?.CancelLatency();
-            var cpuStop = Task.WhenAll(StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync());
-            _acerStop?.Cancel();
-            if (!await DrainForCloseAsync(cpuStop, _viewModel.StopForPowerTransitionAsync()))
-            { SupportSession.Current?.Record("close-pending"); }
+            if (_closing || Dispatcher.HasShutdownStarted || epoch != _viewModel.PowerEpoch) { return; }
+            var drain = _powerDrain ??= DrainPowerAsync();
+            if (!await drain || e.Mode != PowerModes.Resume || _closing || _powerDrain != drain ||
+                epoch != _viewModel.PowerEpoch || !_viewModel.FinishProductPowerTransition(epoch)) { return; }
+            _powerDrain = null;
+            Interlocked.Exchange(ref _powerPosted, 0);
+            _freshnessTimer.Start();
+            if (_viewModel.WasLiveAtSuspend && CanResumeAfterWake) { await ResumeLiveAsync(); }
         });
+    }
+
+    private async Task<bool> DrainPowerAsync()
+    {
+        _freshnessTimer.Stop();
+        _gamingLabPage?.StopForPowerTransition();
+        _diagnosticsPage?.CancelLatency();
+        var acer = StopAcerSnapshotAsync();
+        var drained = await DrainForCloseAsync(_viewModel.DrainProductPowerAsync(),
+            _viewModel.UpdateProcessResourcesAsync(false, _windowLifetime.Token),
+            StopIntelCpuAsync(), StopDimmAsync(), StopPortableSensorsAsync(), StopOptionalGpuAsync(),
+            acer, _developmentTrialTask ?? Task.CompletedTask);
+        if (drained && await acer && !_intelCpuExitUnconfirmed && !_portableSensorExitUnconfirmed && !_dimmExitUnconfirmed)
+        { return true; }
+        SupportSession.Current?.Record("close-pending");
+        return false;
     }
 
     private void DetachPowerEvents()
@@ -1319,6 +1413,35 @@ public partial class MainWindow : Window
         if (optional.CleanupPending) { throw new System.IO.IOException("IntelUhdCleanupUnconfirmed"); }
     }
 
+    private bool _restartOnClose;
+    private bool HasUnsavedRecordings => _viewModel.HasUnsavedSystemRecordings || _gamingLabPage?.HasUnsavedSessions == true;
+    private bool ReadyForRefreshRestart => _experienceEnabled && !_closing && !_allowClose && !WaitingForMaintenanceClose &&
+        !_maintenanceCloseQueued && !_maintenance.IsWorking && !_maintenance.EmbeddedWinUtilOpen &&
+        !HasActiveBenchmark && !_viewModel.CanStopRecording && !HasUnsavedRecordings;
+
+    internal void OfferRefreshRestart(WindowsRefreshViewModel model)
+    {
+        if (!model.CanOfferRestart) { return; }
+        var generation = model.Generation;
+        var title = WindowsRefreshViewModel.Text("Khởi động lại Windows", "Restart Windows");
+        if (!ReadyForRefreshRestart)
+        {
+            MessageBox.Show(this, WindowsRefreshViewModel.Text(
+                "Hãy lưu phiên ghi, đóng WinUtil và chờ các tác vụ kết thúc trước khi khởi động lại.",
+                "Save recordings, close WinUtil and wait for active tasks to finish before restarting."), title);
+            return;
+        }
+        if (MessageBox.Show(this, WindowsRefreshViewModel.Text(
+                "Lưu công việc ở tất cả ứng dụng trước khi tiếp tục. Đóng Nexalyt và khởi động lại máy ngay?",
+                "Save work in all apps first. Close Nexalyt and restart your PC now?"),
+                title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes ||
+            !ReadyForRefreshRestart || !model.CanOfferRestart || generation != model.Generation) { return; }
+        _restartOnClose = true;
+        _explicitExit = true;
+        try { Close(); }
+        finally { _restartOnClose = false; if (!_closing) { _explicitExit = false; } }
+    }
+
     private async void OnClosing(object? sender, CancelEventArgs e)
     {
         if (_allowClose)
@@ -1333,6 +1456,9 @@ public partial class MainWindow : Window
         }
 
         if (WaitingForMaintenanceClose) { return; }
+        // Single use. A cancelled/failed close cannot arm a later normal exit.
+        var restart = _restartOnClose && ReadyForRefreshRestart;
+        _restartOnClose = false;
         if (!ConfirmProductClose(out var stopTasks)) { return; }
         if (_maintenance.IsWorking || (!stopTasks && (HasActiveBenchmark || _viewModel.CanStopRecording)))
         {
@@ -1363,7 +1489,7 @@ public partial class MainWindow : Window
         var acerStop = StopAcerSnapshotAsync();
         var drained = await DrainForCloseAsync(stop, trialCancel, maintenanceStop, cpuStop,
             gamingStop, diagnosticsStop, StopOptionalGpuAsync(), acerStop, _developmentTrialTask ?? Task.CompletedTask);
-        if (!drained || _portableSensorExitUnconfirmed || !await acerStop)
+        if (!drained || _portableSensorExitUnconfirmed || _intelCpuExitUnconfirmed || _dimmExitUnconfirmed || !await acerStop)
         {
             SupportSession.Current?.Record("close-pending");
             SetValue(ActivityLabelProperty, AppPreferences.Current.Language == "en"
@@ -1374,6 +1500,13 @@ public partial class MainWindow : Window
         _diagnosticsPage?.Dispose();
         // Stop can complete synchronously: unwind the first Closing event before Close.
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
+        if (restart && (_maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
+            HasUnsavedRecordings || !await WindowsRepair.RequestRestartAsync()))
+        {
+            MessageBox.Show(this, WindowsRefreshViewModel.Text(
+                "Chưa xác nhận được yêu cầu khởi động lại. Nếu máy chưa khởi động lại, hãy dùng menu Start.",
+                "Restart request unconfirmed. If Windows does not restart, use the Start menu."), "Nexalyt");
+        }
         _allowClose = true;
         Close();
     }

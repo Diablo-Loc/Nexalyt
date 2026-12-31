@@ -7,6 +7,9 @@ public readonly record struct GameFrame(long Qpc, double Milliseconds, bool GapB
 public sealed record GameFrameMetrics(double AverageFps, double P99Milliseconds, double? OnePercentLow,
     int StutterCandidates, int Intervals, double DurationSeconds)
 {
+    // Derived from complete retained intervals only. Never trust an imported tail value.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double? PointOnePercentLow { get; init; }
     public double MedianMilliseconds { get; init; }
     public double P95Milliseconds { get; init; }
     public bool PercentilesAreApproximate { get; init; }
@@ -26,6 +29,8 @@ public readonly record struct GamingTimelinePoint(double StartSeconds, double En
     public int Stutters { get; init; }
     public int PacingPairs { get; init; }
     public int UnevenPairs { get; init; }
+    // Null for older archives. Two means alone do not prove they cover the same frames.
+    public int? GpuPairs { get; init; }
     public GamingFrameTiming Timing { get; init; }
 }
 
@@ -36,6 +41,7 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
 {
     public GameFrameMetrics? Summary { get; init; }
     public GamingTimelinePoint[] Timeline { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<GamingTimelinePoint>? TimingTimeline { get; init; }
     public int[] Histogram { get; init; } = [];
     public IReadOnlyList<GamingTimedFrame> RangeFrames { get; init; } = [];
@@ -43,40 +49,88 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
     public double? AnalysisEndSeconds { get; init; }
     public bool RangeFramesComplete => RangeFrames.Count == IntervalCount;
 
+    // Pre-existing live archives end the last bucket at the last frame start.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double TimelineEnd
+    {
+        get
+        {
+            var end = Timeline.LastOrDefault().EndSeconds;
+            if (RangeFramesComplete && RangeFrames.Count > 0)
+            { return Math.Max(end, FrameEnd(RangeFrames[^1].Seconds, RangeFrames[^1].Frame)); }
+            // A long run can retain the final spike even after the raw prefix runs out.
+            if (Timeline.Length > 0 && Summary is { } summary)
+            {
+                var last = Timeline[^1];
+                foreach (var spike in summary.TimedSpikes)
+                {
+                    if (spike.Seconds >= last.StartSeconds && spike.Seconds <= last.EndSeconds)
+                    { end = Math.Max(end, FrameEnd(spike.Seconds, spike.Frame)); }
+                }
+            }
+            return end;
+        }
+    }
+
+    private static double FrameEnd(double start, GameFrame frame) =>
+        Math.Round(start + frame.Milliseconds / 1000, 7);
+
     public GameFrameSeries? SelectRange(double start, double end, long? captureStart)
     {
         if (!(start >= 0 && end > start && double.IsFinite(end))) { return null; }
+        // A selection wholly inside a stall has no frame starts. Include the
+        // complete measured interval and expose the effective bounds to the UI.
+        var requestedStart = start;
+        var requestedEnd = end;
+        void IncludeStall(double at, GameFrame frame)
+        {
+            if (frame.Milliseconds < 1000 || at >= requestedEnd) { return; }
+            var until = FrameEnd(at, frame);
+            if (until <= requestedStart) { return; }
+            start = Math.Min(start, at);
+            end = Math.Max(end, until);
+        }
+        foreach (var spike in Summary?.TimedSpikes ?? []) { IncludeStall(spike.Seconds, spike.Frame); }
+        foreach (var sample in RangeFrames)
+        {
+            if (sample.Seconds >= requestedEnd) { break; }
+            // A first frame or a frame after a gap lacks the 30-frame baseline.
+            // Keep the duration even when this is not a classified stutter.
+            IncludeStall(sample.Seconds, sample.Frame);
+        }
         if (RangeFramesComplete || RangeFrames.Count > 0 && end <= RangeFrames[^1].Seconds)
         {
             var range = new GamingStreamAccumulator(captureStart ?? 0);
             foreach (var sample in RangeFrames)
             {
                 if (sample.Seconds < start) { continue; }
-                if (sample.Seconds > end || sample.Seconds == end && (!RangeFramesComplete || end < RangeFrames[^1].Seconds)) { break; }
+                if (sample.Seconds >= end) { break; }
                 var frame = captureStart.HasValue ? sample.Frame : sample.Frame with
                 {
                     Qpc = (long)Math.Round(sample.Seconds * System.Diagnostics.Stopwatch.Frequency),
                 };
                 var timing = sample.WasStutter
-    ? Summary?.TimedSpikes.FirstOrDefault(spike => spike.Frame == sample.Frame).Timing ?? default
-    : default;
+                    ? Summary?.TimedSpikes.FirstOrDefault(spike => spike.Frame == sample.Frame).Timing ?? default
+                    : default;
                 range.Add(frame, sample.WasStutter, timing);
             }
             var selected = range.Build(Application, ProcessId, SwapChain, 0, 0, 0, 0);
             return selected.IntervalCount == 0 ? null : selected with
             {
                 Frames = [],
+                Summary = Refine(selected.Summary!, RangeFrames.Where(p => p.Seconds >= start && p.Seconds < end)),
                 TimelineContinuityUnknown = TimelineContinuityUnknown,
                 AnalysisStartSeconds = start,
                 AnalysisEndSeconds = end,
-                TimingTimeline = Timeline.Where(point => point.StartSeconds >= start && point.EndSeconds <= end).ToArray(),
+                TimingTimeline = Timeline.Where(point => point.StartSeconds >= start && point.StartSeconds < end && point.EndSeconds <= end).ToArray(),
             };
         }
 
         // A long capture still has complete per-time-bucket totals. Avoid inventing a tail
         // distribution or allocating unbounded raw frames just for range review.
-        var buckets = Timeline.Where(point => point.StartSeconds < end && (point.EndSeconds > start || point.StartSeconds == start) ||
-            point == Timeline[^1] && point.StartSeconds == point.EndSeconds && point.StartSeconds >= start && point.EndSeconds <= end).ToArray();
+        var timelineEnd = TimelineEnd;
+        var buckets = Timeline.Where(point => point.StartSeconds < end &&
+            (point.EndSeconds > start || point.StartSeconds >= start || point == Timeline[^1] && timelineEnd > start)).ToArray();
         if (buckets.Length == 0) { return null; }
         var count = buckets.Sum(point => point.Intervals);
         var sum = buckets.Sum(point => point.MeanMilliseconds * point.Intervals);
@@ -88,7 +142,8 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
             Timeline = buckets,
             TimelineContinuityUnknown = TimelineContinuityUnknown,
             AnalysisStartSeconds = buckets[0].StartSeconds,
-            AnalysisEndSeconds = buckets[^1].EndSeconds,
+            AnalysisEndSeconds = buckets[^1] == Timeline[^1] ? timelineEnd :
+                end > requestedEnd ? Math.Max(buckets[^1].EndSeconds, end) : buckets[^1].EndSeconds,
             Summary = new(count * 1000d / sum, 0, null, buckets.Sum(point => point.Stutters), count, sum / 1000)
             {
                 HasPercentiles = false,
@@ -101,9 +156,36 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
     public int IntervalCount => Summary?.Intervals ?? Frames.Length;
     public string Label => $"{Application} · PID {ProcessId} · 0x{SwapChain:X} · {IntervalCount:N0} khoảng khung hình";
 
+    // Bounded by the existing 131,072 retained intervals across all streams.
+    // Sort once when building an analysis view, never in the capture loop.
+    private static GameFrameMetrics Refine(GameFrameMetrics m, IEnumerable<GamingTimedFrame> samples)
+    {
+        if (!m.HasPercentiles || m.Intervals <= 4096) { return m; }
+        var sorted = samples.Select(p => p.Frame.Milliseconds).ToArray();
+        if (sorted.Length != m.Intervals) { return m; }
+        Array.Sort(sorted);
+        var n = sorted.Length;
+        double Slowest(int divisor)
+        {
+            var count = (n + divisor - 1) / divisor;
+            var sum = 0d;
+            for (var i = n - count; i < n; i++) { sum += sorted[i]; }
+            return 1000d * count / sum;
+        }
+        return m with
+        {
+            MedianMilliseconds = (sorted[(n - 1) / 2] + sorted[n / 2]) / 2,
+            P95Milliseconds = sorted[(int)Math.Ceiling(n * .95) - 1],
+            P99Milliseconds = sorted[(int)Math.Ceiling(n * .99) - 1],
+            OnePercentLow = Slowest(100),
+            PointOnePercentLow = n >= 10_000 ? Slowest(1000) : null,
+            PercentilesAreApproximate = false,
+        };
+    }
+
     public GameFrameMetrics? Calculate()
     {
-        if (Summary is not null) { return Summary; }
+        if (Summary is not null) { return RangeFramesComplete ? Refine(Summary, RangeFrames) : Summary; }
         if (Frames.Length == 0) { return null; }
         var sorted = new double[Frames.Length];
         Span<double> window = stackalloc double[30];
@@ -152,6 +234,7 @@ public sealed record GameFrameSeries(string Application, int ProcessId, ulong Sw
 public sealed record GamingTrace(GameFrameSeries[] Streams, int Rows, uint? EventsLost, uint? BuffersLost,
     uint? OverflowedPresents, bool LimitReached, bool UnlocatedLoss = false)
 {
+    public bool GpuTrackingRequested { get; init; }
     public bool HasPreStopEtwSnapshot { get; init; }
     public bool HasKnownLoss => EventsLost is > 0 || BuffersLost is > 0 || OverflowedPresents is > 0;
 }
@@ -212,7 +295,7 @@ public static class GamingTraceReader
 
         return new(streams.Values.Select(s => s.Build()).OrderByDescending(s => s.IntervalCount)
             .ThenBy(s => s.ProcessId).ThenBy(s => s.SwapChain).ToArray(), rows,
-            eventsLost, buffersLost, overflow, false);
+            eventsLost, buffersLost, overflow, false) { GpuTrackingRequested = schema.GpuBusy >= 0 || schema.GpuWait >= 0 };
     }
 
     private static void ParseRow(ReadOnlySpan<char> line, Schema schema, int? selectedPid,
@@ -456,6 +539,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
     internal bool Add(GameFrame frame, bool? knownStutter = null, GamingFrameTiming timing = default)
     {
         var ms = frame.Milliseconds;
+        var relativeStart = _sum / 1000;
         var adjusted = ms - _correction;
         var updated = _sum + adjusted;
         _correction = (updated - _sum) - adjusted;
@@ -463,7 +547,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
         _count++;
         _seconds = captureStart is { } start
             ? Math.Max(_seconds, System.Diagnostics.Stopwatch.GetElapsedTime(start, frame.Qpc).TotalSeconds)
-            : _sum / 1000;
+            : relativeStart;
 
         if (_counts is null && _exact.Count < ExactWindow)
         { _exact.Add(frame); }
@@ -575,12 +659,13 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
         {
             var bucket = _timeline[i];
             if (bucket.Count == 0) { empty = true; continue; }
-            points.Add(new(i * _period, Math.Min((i + 1) * _period, _seconds), bucket.Count,
+            points.Add(new(i * _period, Math.Min((i + 1) * _period, _seconds + _previous / 1000), bucket.Count,
                 Math.Clamp(bucket.Sum / bucket.Count, bucket.Min, bucket.Max), bucket.Min, bucket.Max, empty || bucket.Gap)
             {
                 Stutters = bucket.Stutters,
                 PacingPairs = bucket.Pairs,
                 UnevenPairs = bucket.Uneven,
+                GpuPairs = bucket.GpuPairs,
                 Timing = new(bucket.CpuBusy.Mean, bucket.CpuWait.Mean, bucket.GpuBusy.Mean, bucket.GpuWait.Mean),
             });
             empty = false;
@@ -622,7 +707,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
 
     private struct Bucket
     {
-        internal int Count, Stutters, Pairs, Uneven;
+        internal int Count, Stutters, Pairs, Uneven, GpuPairs;
         internal TimingMean CpuBusy, CpuWait, GpuBusy, GpuWait;
         internal double Sum, Min, Max;
         internal bool Gap;
@@ -639,6 +724,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
             if (uneven) { Uneven++; }
             CpuBusy.Add(timing.CpuBusy); CpuWait.Add(timing.CpuWait);
             GpuBusy.Add(timing.GpuBusy); GpuWait.Add(timing.GpuWait);
+            if (timing.GpuBusy.HasValue && timing.GpuWait.HasValue) { GpuPairs++; }
         }
 
         internal void Merge(Bucket following)
@@ -650,6 +736,7 @@ internal sealed class GamingStreamAccumulator(long? captureStart)
             Count += following.Count;
             Stutters += following.Stutters;
             Pairs += following.Pairs; Uneven += following.Uneven;
+            GpuPairs += following.GpuPairs;
             CpuBusy.Merge(following.CpuBusy); CpuWait.Merge(following.CpuWait);
             GpuBusy.Merge(following.GpuBusy); GpuWait.Merge(following.GpuWait);
             Sum += following.Sum;

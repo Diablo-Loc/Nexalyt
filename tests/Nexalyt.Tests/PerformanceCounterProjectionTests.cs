@@ -308,7 +308,7 @@ public sealed class PerformanceCounterProjectionTests
             var shell = (DockPanel)window.Content;
             var hardware = (TabItem)window.FindName("HardwareTab"); hardware.IsSelected = true;
             shell.Measure(new Size(width, height)); shell.Arrange(new Rect(0, 0, width, height)); shell.UpdateLayout();
-            var scroll = (ScrollViewer)window.FindName("HardwareScroll");
+            var scroll = ((HardwareMonitorView)hardware.Content).TableScroll;
             var stop = (Button)window.FindName(preview ? "PauseLiveButton" : "StopMonitoringButton");
             var other = (Button)window.FindName(preview ? "StopMonitoringButton" : "PauseLiveButton");
             Assert.AreEqual(Visibility.Visible, stop.Visibility); Assert.AreEqual(Visibility.Collapsed, other.Visibility);

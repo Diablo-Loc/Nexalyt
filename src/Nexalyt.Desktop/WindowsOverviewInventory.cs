@@ -62,7 +62,17 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
         return new(root[..2], bytes, free, BestEffort(() => volume.DriveFormat is { Length: > 0 } format ? format : null));
     }
 
-    private static List<string> ReadAdapters()
+    private static List<string> ReadAdapters() => ReadAdapters(null);
+
+    // Same fixed display map as Overview. Read the driver field only on explicit game capture.
+    internal static GamingMachine CaptureGaming(SystemOverview overview)
+    {
+        var list = new List<GamingDriver>();
+        _ = BestEffort(() => ReadAdapters(list));
+        return GamingMachine.Snapshot(overview, Environment.OSVersion.Version.Build, list);
+    }
+
+    private static List<string> ReadAdapters(List<GamingDriver>? drivers)
     {
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var map = machine.OpenSubKey(VideoKey, writable: false);
@@ -80,7 +90,14 @@ internal sealed record WindowsOverviewInventory(string? Windows, string? CpuMode
             var name = BestEffort(() =>
             {
                 using var adapter = machine.OpenSubKey(path[MachinePrefix.Length..], writable: false);
-                return adapter is null ? null : ReadText(adapter, "DriverDesc");
+                if (adapter is null) { return null; }
+                var model = ReadText(adapter, "DriverDesc");
+                if (drivers is not null && model is not null && GamingMachine.SafeModel(model))
+                {
+                    var version = BestEffort(() => ReadText(adapter, "DriverVersion"));
+                    drivers.Add(new(model, GamingSessionView.ValidVersion(version) ? version : null));
+                }
+                return model;
             });
             if (name is not null && !names.Contains(name, StringComparer.OrdinalIgnoreCase)) { names.Add(name); }
         }

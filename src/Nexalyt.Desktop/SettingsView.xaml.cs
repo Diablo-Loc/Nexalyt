@@ -11,11 +11,13 @@ public partial class SettingsView : UserControl
         InitializeComponent(); UiSeconds.ItemsSource = new[] { 1, 2, 3, 4, 5 };
         RecordMinutes.ItemsSource = new[] { 1, 3, 5 }; RecordSeconds.ItemsSource = new[] { 0, 2, 5 };
         var p = AppPreferences.Current;
+        BenchmarkGpuTiming.IsChecked = p.BenchmarkGpuTiming;
         _chosenBenchmarkFolder = p.BenchmarkDirectory is not null;
         LanguageChoice.SelectedValue = p.Language; ModeChoice.SelectedValue = p.Performance; UiSeconds.SelectedItem = p.CustomUiSeconds;
         Compact.IsChecked = p.CompactNavigation; MinimizeClose.IsChecked = p.MinimizeOnClose;
         ConfirmClose.IsChecked = p.ConfirmUnsaved; RememberWindow.IsChecked = p.RememberWindow;
         AutomaticUpdates.IsChecked = p.CheckUpdatesAutomatically;
+        AutoLive.IsChecked = p.StartLiveAutomatically;
         RecordMinutes.SelectedItem = p.RecordingMinutes; RecordSeconds.SelectedItem = p.RecordingSeconds;
         DiagnosticsChoice.IsChecked = p.SessionDiagnostics;
         BenchmarkPath.Text = p.BenchmarkDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Nexalyt", "Benchmarks");
@@ -45,8 +47,10 @@ public partial class SettingsView : UserControl
                 MinimizeOnClose = MinimizeClose.IsChecked == true, ConfirmUnsaved = ConfirmClose.IsChecked == true,
                 RememberWindow = RememberWindow.IsChecked == true, RecordingMinutes = (int)RecordMinutes.SelectedItem,
                 RecordingSeconds = (int)RecordSeconds.SelectedItem, SessionDiagnostics = DiagnosticsChoice.IsChecked == true,
+                BenchmarkGpuTiming = BenchmarkGpuTiming.IsChecked == true,
                 BenchmarkDirectory = _chosenBenchmarkFolder ? BenchmarkPath.Text : null,
                 CheckUpdatesAutomatically = AutomaticUpdates.IsChecked == true,
+                StartLiveAutomatically = AutoLive.IsChecked == true,
             });
             SaveStatus.Text = UiText.Translate("Đã lưu và áp dụng. Không thay đổi cấu hình Windows.");
         }

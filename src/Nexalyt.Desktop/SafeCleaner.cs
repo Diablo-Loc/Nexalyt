@@ -228,7 +228,7 @@ internal static class SafeCleaner
     }
 
     internal static CleanerResult Execute(CleanerPlan plan, string journalRoot, CancellationToken token) => ExecuteCore(plan, journalRoot, Root, token);
-    internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null, Func<string, bool>? sourceBusy = null, bool administrative = false, TempLog? tempLog = null, Action<Exception>? retained = null)
+    internal static CleanerResult ExecuteCore(CleanerPlan plan, string journalRoot, Func<string, string> resolveRoot, CancellationToken token, string? recoveryStore = null, Func<string, bool>? sourceBusy = null, bool administrative = false, TempLog? tempLog = null, Action<Exception>? retained = null, Action? nonEmpty = null)
     {
         var systemTemp = administrative && tempLog is not null && IsTempBatch(plan) && journalRoot == MaintenanceJournal.DefaultRoot;
         if (systemTemp) { resolveRoot = Root; }
@@ -300,7 +300,7 @@ internal static class SafeCleaner
                     { skipped++; outcomes![processed - 1] = 'S'; details.Add(target.Name + ": thư mục đã đổi"); continue; }
                     token.ThrowIfCancellationRequested();
                     if (!CleanerFileAccess.DeleteEmptyHeldDirectory(folder.Handle))
-                    { skipped++; outcomes![processed - 1] = 'S'; details.Add(target.Name + ": còn nội dung"); continue; }
+                    { skipped++; nonEmpty?.Invoke(); outcomes![processed - 1] = 'S'; details.Add(target.Name + ": còn nội dung"); continue; }
                     attempted = true;
                     folder.CloseFile();
                     if (!folder.Absent()) { throw new IOException("RemovalNotVerified"); }

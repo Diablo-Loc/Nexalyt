@@ -161,7 +161,9 @@ internal static class WindowsRefreshPlan
         {
             if (!independentUserTools || tool.Task != WindowsRepairTask.ResetStoreCache) { return false; }
             var status = WindowsServicingState.Observe(servicing);
-            if (!status.ActiveTask && !status.RestartRequired && !current.RestartRequired &&
+            if ((!status.ActiveTask || status.ComponentWorkerOnly && (follow.WindowsState == "Completed" || current.ExtrasOnly ||
+                    current is { RepairAttempted: false, Maintenance: { State: "Blocked", Attempted: false } })) &&
+                !status.Unreadable && !status.RestartRequired && !current.RestartRequired &&
                 current.Maintenance is not { Attempted: true, State: "Failed" or "Unverified" }) { return false; }
             follow = follow with { Reason = status.Unreadable ? "StatusUnavailable" : status.RestartRequired || current.RestartRequired ? "RestartRequired" :
                 status.ActiveTask ? "Busy" : "ToolUnverified" };
@@ -192,6 +194,12 @@ internal static class WindowsRefreshPlan
             // Journal and guard failures must never be mistaken for an isolated tool error.
             if (StopForConditions())
             { tools[index] = tool with { State = "Skipped" }; return Finish(true); }
+            if (StoreDeferred(tool))
+            {
+                tools[index] = tool with { State = "Skipped" };
+                Persist("Running");
+                continue;
+            }
             RepairResult result;
             try { result = await run(tool.Task); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or

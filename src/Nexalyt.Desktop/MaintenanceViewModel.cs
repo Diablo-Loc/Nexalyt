@@ -222,8 +222,9 @@ internal sealed partial class MaintenanceViewModel : INotifyPropertyChanged, IDi
         if (_active is { } work)
         {
             try { await work.WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (TimeoutException) when (work.IsCompleted) { /* The tool timed out. The operation already reported its own outcome. */ }
             catch (TimeoutException) { Status = "Đang chờ thao tác tệp kết thúc an toàn; chưa đóng app. Hãy chờ rồi đóng lại."; Notify(); throw new IOException("MaintenanceCleanupPending"); }
-            catch (Exception error) when (error is OperationCanceledException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException) { }
+            catch (Exception error) when (error is OperationCanceledException or IOException or InvalidDataException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException or System.Security.SecurityException) { }
         }
     }
     internal async Task WaitForIdleAsync(CancellationToken token)

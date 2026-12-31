@@ -11,12 +11,39 @@ namespace Nexalyt.Desktop;
 internal static class PortableSensorSession
 {
     internal static bool Available => typeof(PortableSensorSession).Assembly.GetManifestResourceInfo("Nexalyt.ProductSensors.sha256") is not null;
-    internal static async Task RunAsync(bool elevated, Func<PortableSensorFrame, Task> publish, CancellationToken token)
+    private static string DirectoryPath => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "sensors"));
+
+    // Broker resolves and verifies its own fixed installation. No path or command line crosses the pipe.
+    internal static async Task<Process> StartVerifiedAsync(AdministrationSession.Launch launch, int parent, CancellationToken token)
     {
-        var directory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "sensors"));
+        if (parent <= 0 || !AdministrationSession.Allowed(launch) || !AdministrationSession.IsMonitor(launch.Mode) ||
+            launch.Mode == AdministrationSession.Acer && ReleaseDistribution.ParseVersion(ReleaseDistribution.CurrentVersion) is not { Rc: not null })
+        { throw new IOException("SensorLaunchRejected"); }
+        var directory = DirectoryPath;
+        if (!string.Equals(directory, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Nexalyt", "sensors"),
+            StringComparison.OrdinalIgnoreCase)) { throw new IOException("SensorDeploymentRejected"); }
+        var leases = new List<FileStream>();
+        try
+        {
+            await VerifyAsync(directory, leases, token).ConfigureAwait(false);
+            var start = new ProcessStartInfo(Path.Combine(directory, "Nexalyt.SensorHost.exe"))
+            {
+                WorkingDirectory = directory, UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden,
+            };
+            start.ArgumentList.Add("Nexalyt-Sensors-" + launch.Nonce.ToString("N"));
+            start.ArgumentList.Add(parent.ToString(CultureInfo.InvariantCulture));
+            if (launch.Mode == AdministrationSession.Acer) { start.ArgumentList.Add("--acer-board"); }
+            token.ThrowIfCancellationRequested();
+            return Process.Start(start) ?? throw new IOException("SensorHelperLaunchFailed");
+        }
+        finally { foreach (var lease in leases) { await lease.DisposeAsync().ConfigureAwait(false); } }
+    }
+
+    private static async Task VerifyAsync(string directory, List<FileStream> leases, CancellationToken token)
+    {
         var root = Path.GetDirectoryName(directory)!;
-        using var identity = WindowsIdentity.GetCurrent();
-        var user = identity.User ?? throw new IOException("SensorIdentityUnavailable");
+        // No trust in user-writable binaries across an elevation boundary.
+        var user = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         using var resource = typeof(PortableSensorSession).Assembly.GetManifestResourceStream("Nexalyt.ProductSensors.sha256")
             ?? throw new IOException("SensorDeploymentMissing");
         using var reader = new StreamReader(resource);
@@ -29,33 +56,38 @@ internal static class PortableSensorSession
         }
         if (!hashes.ContainsKey("Nexalyt.SensorHost.exe") || !hashes.ContainsKey("LibreHardwareMonitorLib.dll")) { throw new IOException("SensorCatalogIncomplete"); }
         DevelopmentLab.CheckPath(directory, root, user);
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
+        { if (Directory.Exists(entry) || !hashes.ContainsKey(Path.GetFileName(entry))) { throw new IOException("SensorDeploymentUnexpectedEntry"); } }
+        foreach (var (name, digest) in hashes)
+        {
+            var path = Path.Combine(directory, name);
+            DevelopmentLab.CheckPath(path, root, user);
+            var lease = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            leases.Add(lease);
+            if (lease.Length is < 1 or > 16 * 1024 * 1024 || !CryptographicOperations.FixedTimeEquals(
+                await SHA256.HashDataAsync(lease, token).ConfigureAwait(false), Convert.FromHexString(digest)))
+            { throw new IOException("SensorArtifactMismatch"); }
+        }
+    }
+
+    internal static Task RunAsync(Func<PortableSensorFrame, Task> publish, CancellationToken token) =>
+        RunCoreAsync(publish, null, token);
+
+    internal static Task RunBoardAsync(Func<AcerSensorSnapshot.Packet, Task> publish, CancellationToken token) =>
+        RunCoreAsync(null, publish, token);
+
+    private static async Task RunCoreAsync(Func<PortableSensorFrame, Task>? publish,
+        Func<AcerSensorSnapshot.Packet, Task>? board, CancellationToken token)
+    {
         var leases = new List<FileStream>();
         try
         {
-            foreach (var entry in Directory.EnumerateFileSystemEntries(directory))
-            { if (Directory.Exists(entry) || !hashes.ContainsKey(Path.GetFileName(entry))) { throw new IOException("SensorDeploymentUnexpectedEntry"); } }
-            foreach (var (name, digest) in hashes)
-            {
-                var path = Path.Combine(directory, name);
-                DevelopmentLab.CheckPath(path, root, user);
-                var lease = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                leases.Add(lease);
-                if (lease.Length is < 1 or > 16 * 1024 * 1024 || !CryptographicOperations.FixedTimeEquals(
-                    await SHA256.HashDataAsync(lease, token).ConfigureAwait(false), Convert.FromHexString(digest)))
-                { throw new IOException("SensorArtifactMismatch"); }
-            }
-            var pipeName = "Nexalyt-Sensors-" + Guid.NewGuid().ToString("N");
+            await VerifyAsync(DirectoryPath, leases, token).ConfigureAwait(false);
+            var nonce = Guid.NewGuid();
+            var pipeName = "Nexalyt-Sensors-" + nonce.ToString("N");
             using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
             using var cancellation = token.Register(static state => ((NamedPipeServerStream)state!).Dispose(), pipe);
-            var start = new ProcessStartInfo(Path.Combine(directory, "Nexalyt.SensorHost.exe"))
-            {
-                Arguments = pipeName + " " + Environment.ProcessId.ToString(CultureInfo.InvariantCulture),
-                WorkingDirectory = directory, UseShellExecute = elevated, CreateNoWindow = !elevated,
-                WindowStyle = ProcessWindowStyle.Hidden,
-            };
-            if (elevated) { start.Verb = "runas"; }
-            token.ThrowIfCancellationRequested();
-            using var helper = Process.Start(start) ?? throw new IOException("SensorHelperLaunchFailed");
+            using var helper = await AdministrationSession.StartMonitorAsync(board is not null, nonce, token).ConfigureAwait(false);
             Exception? failure = null;
             try
             {
@@ -77,16 +109,28 @@ internal static class PortableSensorSession
                         if (code is not { Length: > 0 and <= 80 } || !code.All(char.IsAsciiLetter)) { throw new IOException("SensorSourceFailure"); }
                         throw new IOException("SensorSource" + code);
                     }
+                    if (board is not null)
+                    {
+                        if (bytes.Length > 1536) { throw new IOException("AcerFrameTooLarge"); }
+                        var packet = JsonSerializer.Deserialize<AcerSensorSnapshot.Packet>(bytes.Span, PortableSensorProtocol.Json);
+                        var received = Stopwatch.GetTimestamp();
+                        if (packet is null || !AcerSensorSnapshot.ValidPacket(packet, sequence, qpc, cpu, received) ||
+                            Stopwatch.GetElapsedTime(packet.SourceQpc, received) > TimeSpan.FromSeconds(4))
+                        { throw new IOException("AcerFrameInvalid"); }
+                        sequence++; qpc = packet.SourceQpc; cpu = packet.CpuMs;
+                        await board(packet).ConfigureAwait(false);
+                        continue;
+                    }
                     var frame = JsonSerializer.Deserialize<PortableSensorFrame>(bytes.Span, PortableSensorProtocol.Json)
                         ?? throw new IOException("SensorFrameMissing");
                     var now = Stopwatch.GetTimestamp();
                     if (!PortableSensorProtocol.IsValid(frame, sequence, qpc, cpu, now))
                     { throw new IOException("SensorFrameRejected" + PortableSensorProtocol.Failure(frame, sequence, qpc, cpu, now)); }
-                    if (frame.Elevated != elevated) { throw new IOException("SensorFrameRejectedElevation"); }
+                    if (!frame.Elevated) { throw new IOException("SensorFrameRejectedElevation"); }
                     if (Stopwatch.GetElapsedTime(frame.SourceQpc, now) > TimeSpan.FromSeconds(8)) { throw new IOException("SensorFrameRejectedStale"); }
                     sequence++;
                     qpc = frame.SourceQpc; cpu = frame.CpuMs;
-                    await publish(frame).ConfigureAwait(false);
+                    await publish!(frame).ConfigureAwait(false);
                 }
             }
             catch (Exception error) when (error is not OutOfMemoryException) { failure = error; }
@@ -136,19 +180,26 @@ internal static class PortableSensorSession
     {
         try
         {
-            // Only this held read-only helper can be retired; no process-name/tree termination.
-            using var shutdown = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-            try { await helper.WaitForExitAsync(shutdown.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException)
-            {
-                if (!helper.HasExited) { helper.Kill(); }
-                using var killed = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-                await helper.WaitForExitAsync(killed.Token).ConfigureAwait(false);
-                return new IOException("SensorHelperForcedExit");
-            }
-            return helper.ExitCode == 0 ? null : new IOException("SensorHelperExit" + helper.ExitCode.ToString(CultureInfo.InvariantCulture));
+            using var shutdown = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            await AdministrationSession.WaitForHelperExitAsync(helper, shutdown.Token).ConfigureAwait(false);
+            var exit = AdministrationSession.HelperExitCode(helper);
+            return exit == 0 ? null : new IOException("SensorHelperExit" + exit.ToString(CultureInfo.InvariantCulture));
         }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException)
-        { return new IOException("SensorHelperExitUnconfirmed", error); }
+        catch (Exception error) when (error is IOException or InvalidOperationException or System.ComponentModel.Win32Exception or OperationCanceledException)
+        {
+            // Broker idle expiry can lose the exit code even when the verified child
+            // has already stopped. Distinguish that from an outstanding process.
+            try
+            {
+                for (var attempt = 0; attempt < 40; attempt++)
+                {
+                    if (helper.WaitForExit(0)) { return new IOException("SensorHelperExitCodeUnavailable", error); }
+                    await Task.Delay(100).ConfigureAwait(false);
+                }
+            }
+            catch (Exception waitError) when (waitError is InvalidOperationException or System.ComponentModel.Win32Exception)
+            { return new IOException("SensorHelperExitUnconfirmed", waitError); }
+            return new IOException("SensorHelperExitUnconfirmed", error);
+        }
     }
 }

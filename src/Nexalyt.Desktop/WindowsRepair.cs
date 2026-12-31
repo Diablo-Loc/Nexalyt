@@ -260,6 +260,13 @@ internal static class WindowsRepair
         if (!source.Validated) { throw new IOException("RepairSourceNotValidated"); }
         return RunToolAsync(WindowsRepairTask.RestoreHealth, ("Dism.exe", WindowsRepairSource.RepairArguments(source.Choice)), _ => Task.CompletedTask);
     }
+    // WSReset can request highestAvailable. Let Windows open the fixed protected
+    // binary from this user's session. Never force elevation or supply arguments.
+    internal static ProcessStartInfo StoreCommand() => new(Path.Combine(Environment.SystemDirectory, "WSReset.exe"))
+    {
+        UseShellExecute = true, Verb = "open", WorkingDirectory = Environment.SystemDirectory
+    };
+
     private static async Task<RepairResult> RunToolAsync(WindowsRepairTask task, (string File, string[] Arguments) command, Func<string, Task> report,
         Func<bool, Task>? pulse = null)
     {
@@ -271,6 +278,21 @@ internal static class WindowsRepair
         ProtectedPath(path, false);
         using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) { throw new IOException("WindowsToolReparseRejected"); }
+        if (task == WindowsRepairTask.ResetStoreCache)
+        {
+            var store = StoreCommand();
+            if (path != store.FileName || command.Arguments.Length != 0) { throw new IOException("UnexpectedStoreCommand"); }
+            WindowsOptionalRepairs.AssertStandardContext(task);
+            using var reset = Process.Start(store) ?? throw new IOException("StoreProcessUnavailable");
+            using var waitForStore = new CancellationTokenSource();
+            try
+            {
+                if (!await WatchToolAsync(task, reset.WaitForExitAsync(waitForStore.Token), () => TimeSpan.Zero, null))
+                { throw new TimeoutException("OptionalToolTimeout"); }
+                return Interpret(task, reset.ExitCode, "");
+            }
+            finally { waitForStore.Cancel(); }
+        }
         var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory, RedirectStandardOutput = true, RedirectStandardError = true };
         if (command.File == "sfc.exe") { start.StandardOutputEncoding = Encoding.Unicode; start.StandardErrorEncoding = Encoding.Unicode; }
         if (task is WindowsRepairTask.AnalyzeDelivery or WindowsRepairTask.CleanDelivery or WindowsRepairTask.ScheduleCheck or WindowsRepairTask.RecoverUpdate)
@@ -383,31 +405,65 @@ internal static class WindowsRepair
         return true;
     }
 
-    // Read-only. No repository path, salvage, reset, service control or caller-supplied arguments.
-    internal static async Task<int?> VerifyRepositoryAsync(Func<bool> connected, CancellationToken token)
+    // Called only after the user confirms and the normal close path drains.
+    // A positive timeout implies force-close on Windows. Do not use one.
+    internal static ProcessStartInfo RestartCommand() => new(Path.Combine(Environment.SystemDirectory, "shutdown.exe"))
+    {
+        UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory,
+        ArgumentList = { "/r", "/t", "0" }
+    };
+
+    internal static async Task<bool> RequestRestartAsync()
     {
         try
         {
-            if (WindowsCleanupTasks.ServicingPending()) { return null; }
+            AssertInstalled(Environment.ProcessPath!);
+            var command = RestartCommand();
+            ProtectedPath(command.FileName, false);
+            using var lease = File.Open(command.FileName, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if ((File.GetAttributes(command.FileName) & FileAttributes.ReparsePoint) != 0) { return false; }
+            using var process = Process.Start(command);
+            if (process is null) { return false; }
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+            return process.ExitCode == 0;
+        }
+        catch (Exception error) when (error is not OutOfMemoryException) { return false; }
+    }
+
+    // Read-only. No repository path, salvage, reset, service control or caller-supplied arguments.
+    internal static async Task<RepositoryReport> VerifyRepositoryAsync(Func<bool> connected, CancellationToken token)
+    {
+        try
+        {
+            var status = WindowsServicingState.Observe(WindowsCleanupTasks.ReadServicingState);
+            if (status.Unreadable) { return new(null) { Issue = RepositoryIssue.Status }; }
+            if (status.RestartRequired) { return new(null) { Issue = RepositoryIssue.Restart }; }
+            if (status.ActiveTask && !status.ComponentWorkerOnly) { return new(null) { Issue = RepositoryIssue.Busy }; }
             var root = Path.Combine(Environment.SystemDirectory, "wbem");
             var path = Path.Combine(root, "winmgmt.exe");
             ProtectedPath(root, true);
             ProtectedPath(path, false);
             using var lease = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (((File.GetAttributes(root) | File.GetAttributes(path)) & FileAttributes.ReparsePoint) != 0 ||
-                !connected() || token.IsCancellationRequested) { return null; }
+            if (((File.GetAttributes(root) | File.GetAttributes(path)) & FileAttributes.ReparsePoint) != 0)
+            { return new(null) { Issue = RepositoryIssue.Unavailable }; }
+            token.ThrowIfCancellationRequested();
+            if (!connected()) { return new(null) { Issue = RepositoryIssue.Interrupted }; }
             var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory };
             start.ArgumentList.Add("/verifyrepository");
             using var process = Process.Start(start);
-            if (process is null) { return null; }
+            if (process is null) { return new(null) { Issue = RepositoryIssue.Unavailable }; }
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
             limit.CancelAfter(TimeSpan.FromSeconds(45));
             await process.WaitForExitAsync(limit.Token);
-            return process.ExitCode;
+            return new(process.ExitCode);
         }
+        catch (OperationCanceledException) { return new(null) { Issue = token.IsCancellationRequested ? RepositoryIssue.Cancelled : RepositoryIssue.TimedOut }; }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or
-            InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception or NotSupportedException)
-        { return null; }
+            InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return new(null) { Issue = ex is UnauthorizedAccessException or System.Security.SecurityException or
+                System.ComponentModel.Win32Exception { NativeErrorCode: 5 } ? RepositoryIssue.Access : RepositoryIssue.Unavailable };
+        }
     }
 
     internal static async Task<int> HelperAsync(string[] args)

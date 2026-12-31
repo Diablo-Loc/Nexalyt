@@ -13,7 +13,7 @@ namespace Nexalyt.Desktop;
 internal static class LatencyCapture
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8 };
-    internal static async Task<LatencyReport> RunAsync(Action<string> status, CancellationToken cancel, int durationSeconds = LatencyProtocol.DurationSeconds)
+    internal static async Task<LatencyReport> RunAsync(Action<string> status, CancellationToken cancel, int durationSeconds = LatencyProtocol.DurationSeconds, bool gaming = false, Action<bool>? readySignal = null)
     {
         if (!LatencyProtocol.IsDuration(durationSeconds)) { throw new ArgumentOutOfRangeException(nameof(durationSeconds)); }
         WindowsRepair.AssertInstalled(Environment.ProcessPath!);
@@ -29,16 +29,20 @@ internal static class LatencyCapture
         using var child = await Task.Run(() => Process.Start(start) ?? throw new IOException("LatencyHelperMissing"));
         try
         {
-            using var bootstrap = CancellationTokenSource.CreateLinkedTokenSource(cancel); bootstrap.CancelAfter(TimeSpan.FromSeconds(10));
+            // Leave cold launch headroom outside the helper's ten-second handshake.
+            // The actual trace duration and its stop receipt deadline do not change.
+            using var bootstrap = CancellationTokenSource.CreateLinkedTokenSource(cancel); bootstrap.CancelAfter(TimeSpan.FromSeconds(15));
             await pipe.WaitForConnectionAsync(bootstrap.Token);
             if (!IntelCpuLiveSession.IsOwnedPipePeer(pipe, child.Id)) { throw new IOException("LatencyPeerRejected"); }
-            var command = LatencyProtocol.StartCommand(durationSeconds);
+            var command = gaming ? LatencyProtocol.GamingCommand() : LatencyProtocol.StartCommand(durationSeconds);
             await pipe.WriteAsync(command, bootstrap.Token); await pipe.FlushAsync(bootstrap.Token);
             var ready = new byte[1]; await pipe.ReadExactlyAsync(ready, bootstrap.Token);
+            bootstrap.CancelAfter(Timeout.InfiniteTimeSpan);
             if (ready[0] is not (0x52 or 0x45)) { throw new InvalidDataException("LatencyHandshakeRejected"); }
+            readySignal?.Invoke(ready[0] == 0x52);
             status(ready[0] == 0x52 ? "Đang đo DPC / ISR và hard page fault · tối đa " + durationSeconds + " giây…" : "Không khởi tạo được nguồn đo · đang chờ bộ thu đóng…");
             var result = await ReadWithStopAsync(pipe, nonce, cancel, durationSeconds);
-            if (result.RequestedDurationSeconds != durationSeconds) { throw new InvalidDataException("LatencyDurationMismatch"); }
+            if (result.RequestedDurationSeconds != durationSeconds || (result.Gaming is not null) != gaming) { throw new InvalidDataException("LatencyDurationMismatch"); }
             status("Đang xác nhận bộ thu đã thoát…");
             await child.WaitForExitAsync(CancellationToken.None);
             if (child.ExitCode != 0 || !result.SessionStopped) { throw new IOException("LatencyCleanupUnconfirmed"); }

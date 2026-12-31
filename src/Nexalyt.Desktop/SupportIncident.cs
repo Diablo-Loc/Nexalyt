@@ -11,13 +11,18 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
 {
     // Frozen safe source state belongs to the failure, not the next launch's sensors.
     public SupportSources? SourcesAtFailure { get; init; }
+    // For a missing close, Version/LastUtc identify the detecting launch, including legacy records.
+    public string? PreviousVersion { get; init; }
+    public bool PreviousFault { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public string SavedLabel => $"{Summary} · {Origin}";
-    internal string Origin => $"Nexalyt {Version} · {LastUtc.ToLocalTime():dd/MM/yyyy HH:mm:ss}";
+    internal string Origin => Category == "previous-interrupted"
+        ? $"{(PreviousVersion is null ? "" : $"Nexalyt {PreviousVersion} · ")}{UiText.Translate("Phát hiện khi mở")} {Version} · {LastUtc.ToLocalTime():dd/MM/yyyy HH:mm:ss}"
+        : $"Nexalyt {Version} · {LastUtc.ToLocalTime():dd/MM/yyyy HH:mm:ss}";
     public string Summary => UiText.Translate(Category switch
     {
         "app-crash" => "Nexalyt gặp lỗi không thể tiếp tục",
-        "previous-interrupted" => "Phiên trước kết thúc không bình thường",
+        "previous-interrupted" => PreviousFault ? "Phiên trước kết thúc không bình thường" : "Phiên trước thiếu dấu đóng",
         "live-interrupted" => SourcesAtFailure?.ResourceGuard?.Code switch
         {
             "PrivateMemoryBudgetExceeded" => "Nexalyt đã dừng Live vì vượt giới hạn bộ nhớ",
@@ -45,6 +50,7 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
         Category is "app-crash" or "previous-interrupted" or "live-interrupted" or "sensor-error" or "background-error" or "startup-error" or "operation-error" &&
         SafeSymbol(ExceptionType) && Frames is { Length: <= 6 } && Frames.All(SafeSymbol) &&
         Version is { Length: > 0 and <= 60 } && Version.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+') &&
+        (PreviousVersion is null || (Category == "previous-interrupted" && PreviousVersion.Length <= 60 && ReleaseDistribution.ParseVersion(PreviousVersion) is not null)) &&
         Count is > 0 and <= 65535 && FirstUtc <= LastUtc && Disposition is "pending" or "review" or "deferred" or "declined" or "sent";
     private static bool SafeSymbol(string value) => value is { Length: > 0 and <= 180 } &&
         value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '+' or '<' or '>' or '`');
@@ -69,7 +75,8 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
             Frames.Any(frame => frame.StartsWith("Nexalyt.Desktop.MaintenanceView+<AppIconLoaded>", StringComparison.Ordinal)) &&
             ReleaseDistribution.ParseVersion(Version) is { } recorded && recorded.Core < new System.Version(1, 0, 1));
     }
-    internal static SupportIncident Create(string category, Exception? error, DateTimeOffset now)
+    internal static SupportIncident Create(string category, Exception? error, DateTimeOffset now,
+        SupportState? previousSession = null)
     {
         for (var depth = 0; depth < 3 && error?.InnerException is { } inner; depth++) { error = inner; }
         var type = error?.GetType().FullName ?? "NotRecorded";
@@ -81,12 +88,18 @@ internal sealed record SupportIncident(string Id, string Fingerprint, string Cat
                 method.DeclaringType != typeof(SupportSession) && method.DeclaringType != typeof(ProductMessage))
             .Select(method => method!.DeclaringType!.FullName + "." + method.Name).Where(SafeSymbol).Take(6).ToArray();
         var version = ReleaseDistribution.CurrentVersion;
-        var sources = SupportSourceState.Sanitize(SupportSourceState.Current);
+        var interruption = previousSession is not null && category == "previous-interrupted";
+        var previousVersion = previousSession?.SessionVersion;
+        var previousFault = previousSession?.State == "fault";
+        if (previousVersion is not { Length: <= 60 } || ReleaseDistribution.ParseVersion(previousVersion) is null) { previousVersion = null; }
+        var sources = interruption ? null : SupportSourceState.Sanitize(SupportSourceState.Current);
         var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
             category + "|" + type + "|" + error?.HResult + "|" + string.Join('|', frames) + "|" + version +
-            (sources.ResourceGuard is { } guard ? "|" + guard.Code : "") +
-            (category == "startup-error" ? "|startup:" + (sources.DeploymentFailure ?? "Unclassified") : ""))));
-        var value = new SupportIncident(Guid.NewGuid().ToString("N"), fingerprint, category, type, error?.HResult ?? 0, frames, now, now, version);
+            (interruption ? $"|previous:{previousVersion}|fault:{previousFault}" : "") +
+            (sources?.ResourceGuard is { } guard ? "|" + guard.Code : "") +
+            (category == "startup-error" ? "|startup:" + (sources?.DeploymentFailure ?? "Unclassified") : ""))));
+        var value = new SupportIncident(Guid.NewGuid().ToString("N"), fingerprint, category, type, error?.HResult ?? 0, frames, now, now, version)
+        { PreviousVersion = previousVersion, PreviousFault = previousFault };
         if (!value.Valid) { throw new ArgumentException("SupportIncidentInvalid", nameof(category)); }
         return value with { SourcesAtFailure = sources };
     }

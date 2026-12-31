@@ -25,7 +25,7 @@ internal sealed class LatencySessionLease(Guid nonce, ILatencySessionApi api)
     internal long BuffersLost { get; private set; }
     internal static uint Keywords => 0x10000000u | (uint)(KernelTraceEventParser.Keywords.DeferedProcedureCalls | KernelTraceEventParser.Keywords.Interrupt |
         KernelTraceEventParser.Keywords.ImageLoad | KernelTraceEventParser.Keywords.Process | KernelTraceEventParser.Keywords.Thread | KernelTraceEventParser.Keywords.MemoryHardFaults);
-    internal static byte[] Properties(string name, bool start)
+    internal static byte[] Properties(string name, bool start, bool gaming = false)
     {
         if (!name.StartsWith("Nexalyt-Latency-", StringComparison.Ordinal) || !Guid.TryParseExact(name[16..], "N", out var id) || id == Guid.Empty) { throw new IOException("LatencySessionRejected"); }
         var text = Encoding.Unicode.GetBytes(name + "\0"); var data = new byte[120 + text.Length];
@@ -42,14 +42,16 @@ internal sealed class LatencySessionLease(Guid nonce, ILatencySessionApi api)
             BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(56), 512); // 32 MiB maximum
             BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(64), 0x02000100); // SYSTEM_LOGGER | REAL_TIME
             BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(68), 1); // seconds per flush
-            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(72), Keywords);
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(72), Keywords | (gaming ?
+                (uint)(KernelTraceEventParser.Keywords.DiskIO | KernelTraceEventParser.Keywords.DiskIOInit) : 0u));
         }
         return data;
     }
-    internal void Start()
+    internal void Start() => Start(false);
+    internal void Start(bool gaming)
     {
         if (Started || Stopped) { throw new IOException("LatencySessionAlreadyUsed"); }
-        var result = api.Start(_name, Properties(_name, true), out var handle);
+        var result = api.Start(_name, Properties(_name, true, gaming), out var handle);
         if (result != 0) { throw new Win32Exception((int)result); }
         if (handle == 0) { throw new IOException("LatencySessionHandleMissing"); }
         _handle = handle;

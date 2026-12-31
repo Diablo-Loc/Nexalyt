@@ -1,5 +1,358 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Grouped sensor table · compact follow-up
+
+Keep the existing physical device boundaries. Compact mode prioritizes a measured
+channel for each role per source device, and includes explicit pins. Keep each
+reading on a fixed row with one plot. Expose source and time as accessibility
+help without expanding a row or showing a hover panel. Retain available clocks,
+power, hotspot, memory temperatures, fans and disk rates in compact. No cross-GPU
+deduplication by model or index. Searching bypasses compact mode. Full view groups
+core and logical thread rows under CPU. Keep search and close controls free of
+hover tips, with accessible names and Ctrl+F. Changes are presentation-only.
+
+Compact headers switch between the primary rows (including pins) and every
+row for that device. CPU includes its core and logical thread branches.
+Hide the arrow when there is nothing more to show. Selecting Compact again
+resets the expanded devices. Search and the full table retain their own state.
+
+Keep thermal channels separate by source. Board and LPC temperatures are
+eligible independently of vendor wording. Retain ACPI zone names and exclude
+programmed DIMM thresholds from primary temperatures. Device icons belong on
+top-level headers, and the star is the only action on individual readings.
+
+## Hardware Monitor table · UI only
+
+Create the view on first selection. Refresh from the existing visible-page projection.
+Keep source, device, metric and unit distinct. Plot raw numeric samples at their
+timestamps (receipt time for Intel CPU and SPD), with a 60 s / 128-point bound
+per channel. Break on unavailable readings or gaps over five seconds. Drop plots
+when the tab closes. Preserve filter choices and pins for this window only.
+Offscreen WPF fixtures cover layout and scrolling. Real mouse, high-DPI transitions
+and sustained Live resource cost with this layout remain unverified.
+
+## Gaming Lab thermal projection
+
+Reuse existing Live samples only while capturing a benchmark. The 1.5 s freshness
+window for auxiliary samples applies on the capture clock, with one consumption per
+source timestamp. The Acer PCH snapshot stays one-shot. Portable explicitly named PCH
+channels can form a time series. No new helper, driver, native call, polling or limit
+override. Unknown GPU identity retains device-specific samples without identifying a
+renderer. Temperature maxima and clock changes are context, not hardware limit flags.
+Old archives remain readable and cannot supply missing channels retroactively.
+
+## NVIDIA readout qualification for rc.18 · 29 December 2026
+
+Owner approved local read-only measurements, the required NVML bindings,
+and updating the private test installation. The scope proposal follows.
+System32 nvml.dll and nvidia-smi were signature and hash checked. The
+public NVIDIA nvidia-settings header nvml.h used for ABI review had SHA-256
+511C746EDAB90132529904E1674EAAA399094C34941B32886E0712BB018B6E98.
+No new driver, service, collector, writes to devices, or changes to the UI.
+
+On a hybrid laptop with NVIDIA 621.01, the first driver read after idle
+often returned a successful stale value, even using the high precision
+temperature field. Some power readings exceeded the validated board limit.
+A temperature read followed by a 32 ms pause did not resolve it. A clock
+query with no pause failed in 7 of 8 pairs. A discarded clock query followed
+by a 35 ms delay matched temperature at the reference precision and clock
+in 8/8 pairs. The worker waits once across devices and honors cancellation.
+Power remains the guarded NVML power usage reading. Do not equate separate
+samples with different averaging periods or claim exact instantaneous parity.
+
+Use existing read-only nvmlDeviceGetFieldValues for field 308, scope 0,
+double in Celsius, valid timestamp up to two seconds old. Retain the original
+integer and mapped core fallback when unsupported. One additional System32
+Cdecl import, nvmlDeviceGetMemoryInfo_v2, uses a versioned 40-byte x64
+structure with four unsigned 64-bit values. The header describes inclusive
+usage but the installed driver reported exclusive usage. Require conservation
+of capacity under one of these conventions before reporting active bytes.
+Do not alter saved reports. Older drivers missing v2 retain legacy reported
+usage which may include reservations. No reserved value assumed. No change
+to handle lifetime or library trust. Exact source pin and ABI allowlist
+reviewed together. 130 focused Release tests passed including existing guard
+checks, ABI size, a stale field, invalid arithmetic and both VRAM conventions.
+
+## NVIDIA accuracy and Live retention proposal · 29 December 2026
+
+Observed on the preceding installed run: NVML legacy fields differed from
+nvidia-smi. Compare paired samples on one verified local adapter at a time.
+Use a separate local, standard-user, bounded, read-only diagnostic probe,
+pinned Windows System32 NVIDIA libraries and signed nvidia-smi. Compare
+the existing NVML temperature, clock, memory and power calls against
+nvmlDeviceGetTemperatureV, nvmlDeviceGetMemoryInfo_v2 and fixed NVML
+field values for GPU temperature, graphics clock and board power
+(instantaneous and average), where supported. No driver install, fan or
+power writes, settings, gaming, load generation or network reporting.
+Only adopt verified bindings needed by the existing reviewed worker,
+keeping per-field validation, API return codes, device identity, cleanup,
+fallback for older drivers and the exact-source guard. Recheck installed
+app with a private integrated build under the existing installer and Live
+guards. Use user-driven tab changes, read process counters and bounded
+local numerical evidence. No UI changes, publication or Windows changes.
+
+## Hardware Monitor · visibility, measurement and WPF isolation · 29 December 2026
+
+### Runtime boundary
+
+The installed Windows x64 build was 1.0.7-rc.17 (8fdfa3f), verified against
+533 payload files. These readings predate the source changes here and in
+e35f9d1. The owner changed tabs manually. No concurrent benchmark, driver
+installation, stress workload, power change or UI automation was requested.
+
+Live is shared. On normal launch, the basic worker and the optional sensor
+helper can run before the first visit to Hardware Monitor. Overview, recording,
+Gaming Lab and diagnostics can need their readings. Closing the tab must not
+restart them or drop the shared history. Reading a discrete GPU may wake it.
+These measurements do not establish battery drain or GPU residency.
+
+Hardware Monitor builds rows and statistics when visible. Retiring the tab now
+drops the complete block cache, the visible groups and the advanced dictionary
+capacity. On reentry the standard window comes from shared Live history and the
+advanced statistics start over. A block has 20 immutable frames. Reuse requires
+every frame reference in order. The current history cap is 300. A changed frame,
+a partial prefix after eviction, or an incomplete tail cannot reuse an invalid
+aggregate. Preserve source, device, quality, min/max and count-weighted averages.
+No polling, history or actor added outside the tab. Repeated empty stop reports
+do not invalidate the GPU choices again. Per-processor names are lazy. Stable
+row layouts reuse category objects. The portable view-model integrity pin
+covers only the reviewed empty-state notification change.
+
+### Resource observations
+
+Local evidence in artifacts/hw-live-ordinary-01/usage.csv. Input is elapsed
+seconds, per-process cumulative CPU time normalized over 20 logical processors
+and private bytes, sampled approximately once per second. The observer tracked
+two Nexalyt processes, CollectorHost and SensorHost. The first collector sample
+was at 5.08 s, the first SensorHost sample at 14.22 s. Transition intervals are
+excluded. The following times are relative to the first observed process.
+
+| View | Seconds | Combined CPU | Main CPU | Mean private MiB, combined |
+| --- | --- | --- | --- | --- |
+| Overview | 30–105 | 0.301% | 0.138% | 238.7 |
+| Hardware Monitor | 130–235 | 0.371% | 0.303% | 263.05 |
+| Overview again | 270–307 | 0.148% | 0.099% | 275.9 |
+
+All four exited on ordinary close, zero remaining at 315.24 s. The original
+process IDs were stable across views. The final interval retained more private
+memory as the Live window filled. A single pass cannot attribute that increase
+to the tab or rule out long-run growth. Private bytes are not resident RAM.
+Power transitions remain simulated. Existing policy retires the session on
+suspend/resume and requires a fresh launch.
+
+### Paired readings
+
+Separate installed software-rendered evidence profile with NVIDIA enabled,
+without the portable helper. Operator pause, 20 samples, 20 history frames,
+worker and application exited 0, no pending cleanup. Local evidence in
+artifacts/hw-live-review-01. One captured snapshot, not a continuous trace.
+The Windows and NVIDIA observation envelope was 15:33:00.675–15:33:01.220 UTC.
+The app timestamps were 15:33:00.715 for RAM and 15:33:01.113 for GPU.
+
+* Windows visible memory matched at 31.72643 GiB. Available RAM differed
+  by 17.94 MiB. The Windows drive capacity matched at 475.66015 GiB.
+* RTX 4060 Laptop with driver 621.01. Total 8,188 MiB and utilization 0%
+  agreed. NVML v1 reported 232 MiB used. The reference reported 0 MiB of
+  active contexts and a later explicit query gave 232 MiB reserved. These
+  scopes must stay distinct. Never subtract a machine-specific constant.
+* NVIDIA core temperature 65 vs 50.98 °C, graphics clock 2,250 vs 1,335 MHz
+  and power 1.20 vs 15.47 W were not validated. The independent NVAPI hotspot
+  read 59.41 °C. A separate reference query returned average 1.00 vs instant
+  17.99 W with default power.draw 17.99 W. Repeat under matching sampling
+  modes on a second driver. This observation does not prove the reason for
+  the earlier differences. No correction factor or invented fallback.
+* The startup NVMe snapshot at 15:32:54.977 UTC reported 51.85 °C, 100%
+  spare, 2% used endurance, zero critical warning and media errors. Windows
+  denied the independent reliability counter on the uniquely matched drive.
+  No elevation. Battery 80% at capture and 79% in a later Windows query are
+  separate observations. CPU temperature and power lack a paired reference.
+
+### Isolated statistics check
+
+Local harness in artifacts/hw-history-cost-01 used the production statistics
+implementation with 48 supplied metrics per frame and a sliding 300-frame
+window. All 121 windows matched the complete scan for membership, extrema
+and mixed quality, with mean differences below 1e-9. Four alternating Release
+runs of 120 updates each measured 804–828 µs and 9,632 allocated bytes per
+full scan vs 91–116 µs and 1,249 bytes per rolling update. This measures the
+algorithm only. Recheck the integrated application on a future private build.
+
+### Storage binding fixture
+
+The earlier inactive host recorded only the active fixture. It used FakeApi
+and no physical NVMe reads. Its timer started after Close and ran on the same
+dispatcher, so a blocked load, layout or close could bypass the timeout.
+The replacement runs one STA dispatcher for load through disposal, awaits
+Closed without pushing a nested frame, and monitors the stage independently
+from the test thread with a 15 s deadline. Both widths, automation name,
+all eight cards, original timestamp, hidden window, five-second Closed check
+and thread termination remain checked. This removes a confirmed watchdog
+blind spot. There was no historical stack dump to prove which call blocked.
+
+Real AMD CPUs, Radeon, Arc, additional board controllers, multiple sockets,
+sleeping discrete GPUs, SATA and sustained multi-cycle memory checks remain
+outside this machine's evidence. Use the existing matrix below before making
+a hardware-wide accuracy claim.
+
+## Hardware Monitor backend · Windows 11 x64 · 29 December 2026
+
+This revision supersedes the 64-logical-processor PDH limit below. It uses
+the existing queries and transport. No new Windows source, native binding,
+package, privileged command, polling loop, service or driver. The portable
+view-model pin was reviewed for package attribution only. The installed
+rc.17 is unchanged.
+
+| Channel | Implemented | Supplied evidence and limits |
+| --- | --- | --- |
+| Processor Information | Preserve group and processor index for up to 128 logical processors. A duplicate invalidates that channel. Oversized sets are omitted as a unit. | 64, 65, 96, 128 and 129 logical processors, invalid then recovered input. This does not expand vendor-specific clock or thermal APIs. |
+| Disk and ACPI | Up to 16 physical disk rates per direction and 16 ACPI zones. Ambiguous zone values become unavailable while other zones survive. | 16 and 17 devices, duplicate temperature path. No change to SMART, firmware or disk identity mapping. |
+| GPU | Preserve valid adapter memory when other counters are missing. Above 96 process identities keep processing engine totals without reporting a subset of PIDs. Match Windows and NVML only by unique shared LUID. | 97 simulated GPU processes, two identical cards in reversed order, no identity, integrated reading expiring without a Live update. No inference of physical identity from vendor or name. |
+| Portable | Select devices fairly and rank package readings before per-core detail. Check power provenance at reception. A second socket with missing power disqualifies a machine-wide package value. | 600 core readings plus CPU package, DIMM and Radeon fixtures. Duplicate identities, contradictory statuses and unverified GPU wattage rejected. |
+
+The counter limit remains 256 per snapshot. When the merge exceeds this limit,
+discard the entire process-detail channel if that suffices. Otherwise omit CPU
+detail or both as necessary. The bounded 128 KiB collector message, 64 KiB
+history frame, 96 KiB portable frame and Resource Guard remain in effect.
+Round-trip tests cover complete and limited channels and removal of process
+details before history retention. These are ceilings, not simultaneous guarantees.
+
+### Offline cost comparison
+
+A Release harness compared the previous and revised normalization routines
+in the same process. Each of four alternating pairs used 120 iterations per
+implementation after warmup, tiering disabled. Identical synthetic per-core
+temperatures produced identical ordered channel IDs. Median managed allocation
+per call dropped from 133,960 to 87,408 bytes for 96 inputs, and from 813,512
+to 342,472 bytes for 600 inputs. The larger case emits 256 readings.
+Only emitted channels are hashed. This isolates normalization work and says
+nothing about sensor access latency, total Live CPU, private memory or battery
+cost. No stress test or hardware access was performed for these measurements.
+
+### Test isolation
+
+The first full run passed 2,031 of 2,033 ordinary tests. Two Intel worker
+fixtures returned no first sample around 2.32 s, before the second-read fault
+or hang could be injected. Both had passed in the focused set. The TRX logs
+show overlapping test activity but did not record the initial exit cause.
+Treat contention as likely, not proven. Apply the existing non-parallel
+policy to the entire deadline-sensitive fixture class. Keep the two-second
+deadline, check the initial sample and terminal cause, and include worker
+failure details in the assertion. The isolated Intel and PDH subset then
+passed 12 of 12. The tests still exercise concurrent standard reads during
+the optional source fault. No production timeout or worker behavior changed.
+
+The next suite run stopped under the 45 s inactivity guard after 1,814 passes.
+The open test was the hidden WPF storage binding fixture
+CompiledStoragePanelBindsRealCardsAndOriginalTimestampWithoutShowingWindow.
+It passed in 62 ms in the first run and 559 ms in the subsequent combined
+Intel/NVMe run (60 of 60 passed). The sequence file does not establish the
+cause of the stall. No change to the storage test, watchdog, WPF lifecycle
+or NVMe provider was made on this evidence. Keep the incident open for
+reproduction with a dispatcher trace if it recurs.
+
+### Hardware qualification still open
+
+Compare synchronized sources on Intel and AMD systems, discrete and hybrid
+graphics including Arc and Radeon, more than 64 logical processors, and a
+multi-drive rig. Check missing permissions, driver absence, sleep and resume,
+manual stop, collector cleanup and sustained resource cost. Preserve existing
+access constraints. No native runtime or release acceptance is implied.
+
+## Hardware Monitor review · 29 December 2026
+
+Target Windows 11 x64. Keep one Live pipeline and the existing optional
+SensorHost. No new hardware calls, polling, privileges or driver dependencies.
+The only revised portable-source pin covers the view model. The four-second
+freshness limit and acquisition protocol are unchanged.
+
+Three supplied-data regressions reproduced on the previous code. A lost source
+could leave a temperature displayed until unrelated Live history advanced.
+Redisplaying a sample could bias the mean. Matching names obscured which
+package or DIMM produced a reading and a valid RAM temperature could appear
+beside a contradictory unavailable row. The table now invalidates on loss,
+uses the source counter for sample identity across refreshes and reconnects,
+and labels logical device indices without asserting physical slots. Advanced
+statistics restart when reopening the tab. Live rows use the existing history.
+
+| Area | Coverage and remaining qualification |
+| --- | --- |
+| CPU | PDH per-processor detail is bounded at 64 logical processors. Check larger systems for an explicit limit. Compare supported Intel and AMD package readings with a reference on the same interval. |
+| GPU | Verify iGPU-only, sleeping dGPU, Intel Arc, Radeon and multiple identical adapters. Separate adapters and distinguish missing readings from measured zero. |
+| RAM, fans, board and battery | Depend on firmware, sensor support and permissions. Check missing modules, absent battery, denied elevation and unavailable drivers. Overview shows up to eight unambiguous DIMM readings. |
+| Storage | Live activity and point-in-time health have different timestamps. Check NVMe, SATA, multiple drives and unavailable SMART independently. |
+| Cost and recovery | Portable frames have limits of 256 readings and 96 KiB. Advanced statistics have 320 keys. Check partial frames, long Live runs, sleep/resume, repeated tab changes and cleanup on real hardware. |
+
+The regression tests use supplied readings. They establish display behavior.
+Physical accuracy, idle cost and coverage across the matrix still need hardware
+comparisons. Keep the installed rc.17 separate from these source changes.
+
+## Gaming Lab attribution audit after rc.15
+
+Covered offline: scope-limited recurrence, missing intervals, adjacent time
+windows, partial CPU overlaps, anonymous adapter metrics and claim checks.
+Keep the current limits and explicit opt-in for machine configuration.
+An owner-approved online replay used anonymous measurements only. Treat
+answers as advisory. Check time units and distinguish observed recurrence
+from predictions. Never promote a system-wide read peak to game asset I/O.
+
+Open work in priority order:
+- Mark host provenance, stale log reads and clock uncertainty before interpreting
+  local Windows events alongside imported sessions. Keep names and paths local.
+- Show sampled process groups at the selected event separately from the last
+  sample. Keep coverage, PID lifetime and shared-service ambiguity explicit.
+- Future opt-in captures need timed disk requests and latency, process lifetime,
+  service mappings, task start/stop and focus changes. Avoid attributing shared
+  host activity to one service or deriving network latency from frame times.
+- Evaluate synchronized DPC/ISR, page faults and display events with a bounded
+  shared tracing design. Preserve mutual exclusion until overhead, timing,
+  lost events, cancellation and cleanup are verified on real hardware.
+
+## Gaming Lab A/B usability · 1.0.7-rc.15
+
+Exercise both destinations, same-file refresh, opposite-file rejection,
+failed reads and the fifth import with a pinned session. Reverse the pair
+and verify selected ranges, delta signs, per-minute stutter and color.
+Keep mixed tracking neutral and prevent ranking mismatched runs. Review
+compact and wide WPF layouts, including clustered spikes. Offline rendering
+does not exercise native dialogs or measure display refresh.
+
+## Gaming Lab session review · 1.0.7-rc.14
+
+Keep the frame stream, selected event, chat scope and displayed pair consistent
+when replacing either session. Validate value-equal events, stale selector
+callbacks, independent ranges, clearing A, empty scopes and unsupported ranking.
+Keep the detail rows unloaded when collapsed. Use supplied recordings for WPF
+layout and raw metric checks. No new capture, driver or cloud authorization.
+
+## Gaming Lab capture profile · 1.0.7-rc.13
+
+Keep the display map read scoped to benchmark start and preserve ambiguous driver
+versions as unknown. Validate saved profiles and compare matching GPU models.
+Verify legacy files without backfilling the current machine. Share selected
+configuration fields only by explicit per-question opt-in. Test contradictory
+answers and temporary outages offline. For driver attribution, repeat the same
+scene, capture mode and game settings with each driver. A single run per mode
+can describe the readings but cannot isolate the driver effect.
+
+## Gaming Lab comparison and chat · 1.0.7-rc.12
+
+Private verification. Reuse recorded monitor samples, no new polling, elevation
+or driver detection. Keep frame, scope and device attribution boundaries and
+separate drafts by both recordings. Interactive Google requests remain bounded
+and cancelable. Verify with offline transport cases, archive round trips, saved
+A/B playback and the owner-approved single-frame chat. Treat one pair as
+descriptive, especially across tracking modes. Testing different real drivers
+and physical display cadence remains outside this check. Roll back to rc.11
+with the original archives. No change to monitor acceptance gates.
+
+## Live retirement and long-session regression · 1.0.7-rc.3
+
+Keep canceled sensor sessions owned until retirement completes. A UI wait
+deadline can expire independently of retirement. Unconfirmed helper exits
+continue to block restart and close. Exercise late completion and rolling
+guard limits with supplied samples. Synthetic duration does not qualify
+physical endurance, sleep/wake or cross-machine compatibility.
+
 ## Live during maintenance · 2026-12-12
 
 Coalesce overview invalidations, prevent concurrent freshness ticks, and back
@@ -2868,3 +3221,36 @@ Owner-approved wizard/list changes preserve Live/collector APIs, lifecycle and r
 ## Uninstaller presentation cleanup · 08/12/2026
 
 Friendly current-user Store names and bounded manifest PNG decoration do not change Live/sensor sources, collector APIs or resource guards. Package identity/flags and cleanup guards remain separate. Full safe 1628 pass plus final related 37 pass; read-only Store display/icon evidence in artifacts/uninstaller-display-20261208. No Windows change or real app removal; not hardware/endurance qualification.
+## Review scope for optional Acer board temperatures and launch audio
+
+The previous portable transition (71098e2) disabled the one-shot reader. Local qualification files in PCH-HM770-ReadOnly-20261122-01 match the two SHA-256 pins in AcerSensorSnapshot.cs. Proposed local-only test uses those exact two files in the installed, administrator-protected pch directory beside ui. No public redistribution, driver install, new native binding or widening of device identity. Explicit Hardware Monitor request only, standard parent, same-user UAC, existing fixed shell, Acer PHN16-71 WMI and existing running verified PawnIO + 8086:7A0C + subsystem + location + route + three valid samples. Keep timestamped readings distinct from continuous System, PCH and ACPI data. No automatic retry.
+
+Owner approved local installation of the pinned pair and manual read. For USB DAC playback, separate optional process enumeration from sensor discovery and support manual Live startup. No audio capture, new trace source or Windows changes. No attribution without matching observations.
+
+## Product stability review after rc.26
+
+The owner requested adaptive resource limits, bounded Live recovery, fewer modal warnings and cross-machine compatibility. Use existing measurements only. Keep finite lab deadlines and budgets unchanged. For continuous installed monitoring use 2–6% capacity (up to 12% of one logical processor on small systems), three consecutive intervals, and a 350–448 MiB private cap scaled by known RAM. Shed presentation and optional work earlier. Keep CPU and memory accounting for all active sources. Allow up to four seconds for product overview responses, within the existing five-second freshness check. Keep bootstrap, cleanup, EOF and trust checks.
+
+Recovery creates a fresh read-only session only after confirmed retirement. No restart of recording, benchmark, hardware load, maintenance or elevated UI. Suspend fences reads first. Declining elevation leaves basic Live. Existing privileged commands, same-account requirement and driver restrictions remain. Preserve reports locally. Only a current fatal event can interrupt the user. Qualify using supplied observations, synthetic lifecycle transitions and ReleaseReview. No publication or real sleep, load, repair or driver installation.
+
+### rc.28 board recovery after the rc.27 trial
+
+On one installed rc.27 system, real sleep and wake preserved the UI and broker, retired both collectors and resumed active Live with fresh collectors. The resource samples under artifacts/stability-rc27 are short observations. The initial 128 s stable window averaged 0.229% of machine CPU and 231.8 MiB private memory. A separate 75.9 s window with the board reader averaged 0.170% and 250.9 MiB. Different runs cannot isolate marginal cost. The optional reader disappeared during the second launch and delivered measured PCH and external temperatures on the third. Its original exit cause is unknown.
+
+Keep the failure reason for the current visit even when the measurement ages out. Only leaving and revisiting the page clears the failure. A pending, cancelled, failed or unconfirmed owner still blocks replacement. The ten-second minimum since confirmed retirement applies across visits. No change to native paths, checks, read frequency, consent or other collectors. Test the gate with supplied task states. No forced hardware error on the machine.
+
+### rc.27 recovery and compatibility
+
+The product guard checks combined process cost. CPU pressure at 1.5% slows presentation, with recovery below 1%. Memory enters conservation at five sixths of the cap and exits below three quarters. Optional process scans and the board reader yield first. The ordinary interval can move from one to two seconds. Recording and game capture retain their sampling cadence. Unknown RAM keeps the 350 MiB limit. A high CPU interval still counts toward a hard stop even with partial helper coverage. A missing helper never contributes a fabricated reading.
+
+Normal wake can resume a previously active product session after confirmed clean retirement. Never resume a paused session, cancelled operation or recording. A collector timeout offers manual renewal only after a confirmed terminal timeout with a drained owner. Never restart an unconfirmed child. A missing optional NVIDIA library cannot enter the signature manifest. Held digest mismatches still fail. A disconnected elevated launcher cannot receive a child receipt request intended for a different launcher. No background consent refresh.
+
+Game relay setup has a ten-second parent budget and accepts Stop during the handshake. Latency startup has fifteen seconds including process startup. Child identity, stop, measurement and cleanup checks remain in force. Existing maintenance observation deadlines stay independent of the Windows work itself. Explicitly distinguish trial replay from measurements on other hardware.
+
+## Single monitoring consent · owner-approved local RC
+
+rc.25 uses three elevation entry points (administration broker, portable sensor host, Acer snapshot). The one-shot PCH reader waits between three register samples and has its own process exit watchdog. It must never be run on the UI or inside the broker. Proposal for explicit new approval: use only the existing same-user broker started with Windows consent. Permit fixed, verified installed sensor commands only. No arbitrary command, arguments, script or path supplied by the caller. Retain identity, hash, parent, endpoint, exit, duration and resource guards. Declining consent leaves basic Live, without an automatic elevation retry.
+
+For the local Acer preview only, reuse the pinned WMI channels and HM770 module through an isolated reader. Request readings at most every 10 seconds only while Hardware Monitor is visible with Live active. Stop on leaving, pause, sleep or close. Expire old readings on all paths, no restart storm, no interference with unrelated sensors or servicing. No driver installation, new device commands, public packaging of the two private files or change to Windows settings. Validate denied/expired broker, missing sources, cancellation, UI stop and the installed preview separately.
+
+The owner approved implementation and local trial. rc.26 pins the broker, fixed sensor deployment, reader, host entry point and packet checks. The existing same-account broker independently checks installed ACLs and embedded SHA-256 values before launching a fixed sensor mode. The host checks the parent and pipe peer. Its board mode is RC-only and checks the original Acer protocol, driver, PCI ID, location and five hashes. No new native import. The pinned module can exit its caller, so it runs in a separate SensorHost only while requested. One-second resource heartbeats are distinct from readings. Allow at least ten seconds between starts, also after retirement. Discard snapshots at sixteen seconds, or immediately on stopping. Never elevate again for sensors if consent is absent or expired.

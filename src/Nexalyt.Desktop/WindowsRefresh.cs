@@ -212,6 +212,8 @@ internal static class WindowsRefresh
     private static void Validate(RefreshResult result)
     {
         WindowsRefreshPlan.Validate(result);
+        if (result.Repository is { } repo && (!Enum.IsDefined(repo.Issue) || repo.Issue != RepositoryIssue.None && repo.ExitCode is not null))
+        { throw new IOException("InvalidRepositoryReport"); }
         if (result.ExtrasOnly && (result.VerificationOnly || result.RepairAttempted || result.RecoverySuggested ||
             result.Repository is not null || result.UnparsedCheck is not null || result.Maintenance is not { State: "Skipped", Attempted: false } ||
             result.Steps is not [{ State: "Skipped" }, { State: "Skipped" }, { State: "Skipped" }, { State: "Skipped" }] ||
@@ -604,7 +606,7 @@ internal static class WindowsRefresh
                 }
                 var receipt = JsonSerializer.Deserialize<TempReceipt>(line);
                 if (receipt?.Operation != operation || receipt.Result is not { Action: RefreshAction.SystemTemp, TempCounts: { Valid: true } counts } ||
-                    counts.All != all || receipt.Result.Bytes < 0 || receipt.Result.Deleted < 0 || receipt.Result.Held < 0)
+                    !receipt.Result.ValidRetention || counts.All != all || receipt.Result.Bytes < 0 || receipt.Result.Deleted < 0 || receipt.Result.Held < 0)
                 { break; }
                 await AdministrationSession.WaitForHelperExitAsync(child, CancellationToken.None);
                 if (AdministrationSession.HelperExitCode(child) == 0) { return receipt.Result; }
@@ -785,7 +787,7 @@ internal static class WindowsRefresh
                 updates.Clear();
                 await Send(new("RefreshProgress", "", Progress: new(3, "Running", "VerifyRepository")));
                 CheckToolContext(Environment.ProcessPath!);
-                result = result with { Repository = new(await WindowsRepair.VerifyRepositoryAsync(Connected, interrupted.Token)) };
+                result = result with { Repository = await WindowsRepair.VerifyRepositoryAsync(Connected, interrupted.Token) };
                 SaveCore(result);
             }
             if (plan is not null)

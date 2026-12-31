@@ -110,13 +110,16 @@ public sealed partial class MainViewModel
             PublishProcessResources(all.OrderByDescending(r => r.WorkingSetBytes).Take(MaximumProcessRows).ToArray(), status);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
-        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
+        catch (Exception exception) when (ProcessReadFailure(exception))
         {
             if (generation == _processGeneration && !cancellationToken.IsCancellationRequested)
             { _previousProcesses = null; PublishProcessResources([], "N/A · Không đọc được danh sách tiến trình."); }
         }
         finally { _processReadPending = false; }
     }
+
+    internal static bool ProcessReadFailure(Exception error) => error is InvalidOperationException or Win32Exception or NotSupportedException
+        or UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException or ArgumentException;
 
     internal static PerformanceCounterSnapshot? ProcessCountersAt(PerformanceCounterSnapshot? snapshot, long completed) =>
         snapshot is not null && snapshot.TimestampFrequency == Stopwatch.Frequency && snapshot.CaptureCompleted <= completed &&
@@ -183,8 +186,11 @@ public sealed partial class MainViewModel
         IReadOnlyDictionary<int, ProcessCpuSample>? previous, ProcessSnapshot snapshot, int logicalProcessors,
         GamingTarget? target, PerformanceCounterSnapshot? counters)
     {
-        var rows = all.OrderByDescending(r => r.CpuPercent).Take(12)
-            .Concat(all.OrderByDescending(r => r.WorkingSetBytes).Take(MaximumProcessRows))
+        // The group can include the game and cannot be split reliably into other
+        // PIDs. Keep only the exact target below and rank the remaining groups.
+        var groups = target is null ? all : all.Where(r => !string.Equals(r.Name, target.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var rows = groups.OrderByDescending(r => r.CpuPercent).Take(12)
+            .Concat(groups.OrderByDescending(r => r.WorkingSetBytes).Take(MaximumProcessRows))
             .DistinctBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList();
         if (target is not null)
         {
@@ -242,7 +248,7 @@ public sealed partial class MainViewModel
                         ? current with { Count = current.Count + 1, WorkingSetBytes = current.WorkingSetBytes + bytes } : new(name, 1, bytes);
                     candidates.Add(process.Id, (process, name));
                 }
-                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
+                catch (Exception exception) when (ProcessReadFailure(exception))
                 {
                     unavailable++;
                     if (process.Id == target?.ProcessId) { candidates.TryAdd(process.Id, (process, target.Name)); }
@@ -261,7 +267,7 @@ public sealed partial class MainViewModel
                     var ticks = candidate.Process.TotalProcessorTime.Ticks;
                     cpu.Add(id, new(candidate.Name, born, Stopwatch.GetTimestamp(), ticks));
                 }
-                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException) { unavailable++; }
+                catch (Exception exception) when (ProcessReadFailure(exception)) { unavailable++; }
             }
             return new(startedAt, Stopwatch.GetTimestamp(), groups.Values.ToArray(), cpu, present,
                 processes.Length, inspected, ids.Length, unavailable, processes.Length > inspected || candidates.Count > ids.Length, targetMemory);

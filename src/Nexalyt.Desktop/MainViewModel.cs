@@ -600,11 +600,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     private bool _operatorPausedPreview;
     private int _previewReadAttempts;
     private long? _previewBudgetStarted;
-    private bool PreviewMayRenew => _operatorPausedPreview && (ContinuousMonitoring || PreviewProfile.IsIntegratedOverview &&
+    private bool RecoverableRead => RenewableProduct &&
+        _monitoringFailure is "CollectorReadTimedOut" or "CollectorSessionRetired" &&
+        _provider is IsolatedObservationProvider { RetiredAfterTimeout: true };
+    private bool PreviewMayRenew => RecoverableRead || _operatorPausedPreview && (ContinuousMonitoring || PreviewProfile.IsIntegratedOverview &&
         _previewReadAttempts < MonitoringSampleLimit && PreviewRemaining > TimeSpan.Zero);
     private TimeSpan PreviewRemaining => _previewBudgetStarted is { } started
         ? MonitoringTimeLimit - _time.GetElapsedTime(started) : MonitoringTimeLimit;
-    public bool CanResumePreview => IsPrivatePreview && CanStartMonitoring && CanRenewSession;
+    private bool _manualFirstStart;
+    public bool CanResumePreview => IsPrivatePreview && CanStartMonitoring &&
+        (CanRenewSession || _manualFirstStart && !_monitoringUsed && !_monitoringGuardActive);
+
+    internal bool DeferInitialLive(bool autoStart)
+    {
+        if (autoStart || !ContinuousMonitoring || !IsPrivatePreview || !CanStartMonitoring || _monitoringUsed) { return false; }
+        _manualFirstStart = true;
+        PropertyChanged?.Invoke(this, new(nameof(CanResumePreview)));
+        return true;
+    }
 
     internal void MarkOperatorPause()
     {
@@ -614,9 +627,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
     private bool CanRenewSession => (!IsPrivatePreview || PreviewMayRenew) && ExtendedSessions && _newSession is not null && _monitoringUsed && !_monitoringGuardActive &&
         State == DashboardState.Stopped && _drained is null && _monitoringCancellation is null &&
-        _monitoringTask?.IsCompleted != false && (_monitoringFailure is null or "RefreshCancelled") &&
+        _monitoringTask?.IsCompleted != false && (RecoverableRead || (_monitoringFailure is null or "RefreshCancelled") &&
         (_provider is not IsolatedObservationProvider isolated || (!isolated.CleanupPending &&
-            (isolated.LastExitCode == 0 || (isolated.LastExitCode is null && isolated.IsRetired && isolated.Resources is null))));
+            (isolated.LastExitCode == 0 || (isolated.LastExitCode is null && isolated.IsRetired && isolated.Resources is null)))));
     public bool CanStartMonitoring => _monitoringEnabled && (!IsPrivatePreview || !_monitoringUsed || PreviewMayRenew) && !_shutdown && _powerNotificationsReady && _monitoringGuardReady &&
         _monitoringCancellation is null && Volatile.Read(ref _powerTransition) == 0 &&
         ((!_monitoringUsed && !_stopping && !CollectorRetired) || CanRenewSession);
@@ -625,6 +638,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     internal Task MonitoringCompletion => _monitoringTask ?? Task.CompletedTask;
     internal IsolatedObservationProvider? IsolatedCollector => _provider as IsolatedObservationProvider;
     public bool IsMinimized { get; set; }
+    internal bool ConserveLive { get; set; }
     public string MonitoringNotice => IsPrivatePreview
         ? _monitoringEnabled
             ? IsCombinedPreview
@@ -670,6 +684,8 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         _previewStartupFailure = failure;
     }
     public bool IsUnactivatedPreview => _previewStartupFailure?.Code == "PreviewNotActivated";
+    internal bool RequiresNormalLaunch => _previewStartupFailure?.Code == "UnsupportedLaunchContext";
+    internal bool MayRetryTimedOutRead => CanResumePreview && RecoverableRead;
 
     public string RefreshGuidance => IsPrivatePreview ? PreviewGuidance : _monitoringEnabled ? MonitoringGuidance
         : CollectorRetired && State is not (DashboardState.Stopping or DashboardState.Stopped)
@@ -702,7 +718,10 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         : Cards[0].Reason == "CollectorCleanupUnconfirmed"
         ? "Live cleanup is not confirmed. This monitoring session cannot restart. Keep the app open and request support."
         : Volatile.Read(ref _powerTransition) != 0
-        ? "Live stopped for a power transition. No automatic resume; current readings are unavailable."
+        ? RenewableProduct ? "Live is waiting for power transition cleanup. Current readings are unavailable."
+            : "Live stopped for a power transition. No automatic resume; current readings are unavailable."
+        : RecoverableRead && CanResumePreview
+        ? "The collector timed out and closed. Resume Live to start a fresh session."
         : State == DashboardState.Stopped
         ? (_monitoringFailure is not (null or "RefreshCancelled")
             ? _monitoringFailure switch
@@ -934,7 +953,9 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
             if (!monitoringRead || State != DashboardState.Ready) { SetState(DashboardState.Ready); }
             NotifyHistory();
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested ||
+            RenewableProduct && Volatile.Read(ref _powerTransition) != 0 &&
+            _provider is IsolatedObservationProvider { LastReadFailure.Cause: "Cancelled", CleanupPending: false })
         {
             SetCards(MissingCards("RefreshCancelled"));
             SetState(_stopping ? DashboardState.Stopping : DashboardState.Cancelled);
@@ -1028,13 +1049,24 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     }
 
     // Thread-safe event boundary ONLY: retire the transport immediately, without touching UI-bound state.
+    private int _powerEpoch;
+    internal int PowerEpoch => Volatile.Read(ref _powerEpoch);
+    internal bool RenewableProduct => ContinuousMonitoring && IsPrivatePreview && _fileStore is null &&
+        _newSession is not null && RequiresPowerNotifications;
+    internal bool WasLiveAtSuspend { get; private set; }
+
     public Task RetireForPowerTransition()
     {
         lock (_lifecycleGate)
         {
             _fileStore?.Retire();
             if (_provider is not IsolatedObservationProvider isolated) { return Task.CompletedTask; }
-            Interlocked.Exchange(ref _powerTransition, 1);
+            if (Interlocked.Exchange(ref _powerTransition, 1) == 0)
+            {
+                WasLiveAtSuspend = RenewableProduct && _monitoringCancellation is { IsCancellationRequested: false } &&
+                    !_operatorPausedPreview && !_stopping && !_shutdown;
+            }
+            Interlocked.Increment(ref _powerEpoch);
             return isolated.StopAsync();
         }
     }
@@ -1044,6 +1076,33 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
     {
         _ = RetireForPowerTransition(); // StopAsync observes that same owned task and reports cleanup faults.
         await StopAsync();
+    }
+
+    internal Task DrainProductPowerAsync()
+    {
+        if (!RenewableProduct || Volatile.Read(ref _powerTransition) == 0) { return StopForPowerTransitionAsync(); }
+        return _monitoringTask is null ? StopCoreAsync(preserveHistory: true) : StopMonitoringAsync();
+    }
+
+    internal bool FinishProductPowerTransition(int epoch)
+    {
+        lock (_lifecycleGate)
+        {
+            if (!RenewableProduct || epoch != _powerEpoch || _powerTransition == 0 || _shutdown ||
+                _monitoringGuardActive || _monitoringTask?.IsCompleted == false || _monitoringCancellation is not null ||
+                State != DashboardState.Stopped || _drained is not null ||
+                _monitoringFailure is not (null or "RefreshCancelled" or "PowerLifecycleRequiresNewSession" or "CollectorSessionRetired") ||
+                _provider is not IsolatedObservationProvider { IsRetired: true, CleanupPending: false, Resources: null,
+                    LastExitCode: null or 0, LastReadFailure: null or { Cause: "Cancelled" } }) { return false; }
+            _monitoringUsed = true;
+            _manualFirstStart = false;
+            _operatorPausedPreview = true;
+            _monitoringFailure = null;
+            Volatile.Write(ref _powerTransition, 0);
+        }
+        SetCards(MissingCards("MonitorStopped"));
+        NotifyMonitoring();
+        return CanResumePreview;
     }
 
     // UI-affine lifecycle confirmation, only after Window successfully subscribes; not collector execution authority.
@@ -1060,6 +1119,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         var renew = CanRenewSession;
         ClearGuardFailure();
         _monitoringGuardReady = false;
+        _manualFirstStart = false;
         _monitoringPreparation = true;
         _monitoringGuardActive = true;
         NotifyMonitoring();
@@ -1089,7 +1149,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         _monitoringUsed = true;
         RecordDiagnostic(DiagnosticEvent.LiveStarting);
         _monitoringCancellation = new();
-        if (PreviewProfile.IsIntegratedOverview)
+        if (ContinuousMonitoring || PreviewProfile.IsIntegratedOverview)
         {
             _operatorPausedPreview = false;
             if (!ContinuousMonitoring)
@@ -1128,7 +1188,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
                 NotifyMonitoringSample();
                 if (ContinuousMonitoring || MonitoringSamples < MonitoringSampleLimit)
                 {
-                    await Task.Delay(IsMinimized ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(1), _time, token);
+                    await Task.Delay(TimeSpan.FromSeconds(IsMinimized ? 3 : ConserveLive ? 2 : 1), _time, token);
                 }
             }
         }
@@ -1142,7 +1202,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
         finally
         {
             MonitoringTimeLimitReached = !ContinuousMonitoring && started is { } timestamp && _time.GetElapsedTime(timestamp) >= MonitoringTimeLimit;
-            try { await StopCoreAsync(preserveHistory: Volatile.Read(ref _powerTransition) == 0); }
+            try { await StopCoreAsync(preserveHistory: RenewableProduct || Volatile.Read(ref _powerTransition) == 0); }
             finally
             {
                 _monitoringCancellation?.Dispose();
@@ -1207,6 +1267,7 @@ public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDispos
 
     private async Task StopCoreAsync(bool preserveHistory)
     {
+        ExpireAcerSnapshot(false);
         Task? drain;
         lock (_lifecycleGate)
         {

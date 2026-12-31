@@ -4,6 +4,80 @@ namespace Nexalyt.LatencyHost;
 // Managed supplied-event aggregation, with no trace/session, file or process access.
 internal sealed class LatencyAccumulator
 {
+    private sealed class GamePeaks(long origin)
+    {
+        internal readonly Dictionary<ulong, (long At, int Pid, int Instance, bool Read)> Pending = [];
+        // Bounded peaks per 100 ms bucket. Preserve exact completion QPC, never use bucket start for attribution.
+        private readonly Dictionary<(StallSource Kind, int Bucket), StallPeak> _best = [];
+        internal bool Partial;
+        internal long Now;
+        internal void Record(StallSource kind, double ms, string? name, int pid = 0, int bytes = 0)
+        {
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(origin, Now);
+            if (Now < origin || !double.IsFinite(ms) || ms is <= 0 or > 35000 || bytes < 0 || elapsed.TotalMilliseconds + .01 < ms)
+            { Partial = true; return; }
+            if (ms < (kind is StallSource.Dpc or StallSource.Isr ? .1 : 1)) { return; }
+            var key = (kind, (int)(elapsed.TotalSeconds * 10));
+            if (_best.TryGetValue(key, out var previous))
+            {
+                Partial = true;
+                if (previous.Milliseconds >= ms) { return; }
+            }
+            else if (_best.Count >= LatencyProtocol.MaximumAggregates) { Partial = true; return; }
+            _best[key] = new(kind, Now, ms, name, pid, bytes);
+        }
+        internal StallTrace Finish(double seconds)
+        {
+            var peaks = _best.Values.Where(p => System.Diagnostics.Stopwatch.GetElapsedTime(origin, p.EndQpc).TotalSeconds <= seconds)
+                .GroupBy(p => p.Kind).SelectMany(g => g.OrderByDescending(p => p.Milliseconds)
+                    .Select((item, position) => (item, position))).OrderBy(p => p.position)
+                .Take(StallTrace.Capacity).Select(p => p.item).ToArray();
+            return new(origin, System.Diagnostics.Stopwatch.Frequency, peaks, Partial || _best.Count != peaks.Length || Pending.Count > 0);
+        }
+    }
+    private GamePeaks? _game;
+    internal void EnableGaming(long origin) => _game = new(origin);
+    // TraceEvent exposes session-relative time. Anchor it to the interrupt's initial
+    // QPC using the same elapsed interval as TraceEvent. Never use wall time.
+    private long? _zero;
+    private double _relativeMs;
+    internal void RelativeTime(double milliseconds)
+    {
+        _relativeMs = milliseconds;
+        if (_game is { } game)
+        { game.Now = _zero is { } origin && double.IsFinite(milliseconds) ? origin + Ticks(milliseconds) : 0; }
+    }
+    private static long Ticks(double ms) => (long)Math.Round(ms * System.Diagnostics.Stopwatch.Frequency / 1000d);
+    private long _interruptStart;
+    private void AlignInterrupt(double ms)
+    {
+        if (_game is not { } game || _interruptStart <= 0 || !double.IsFinite(_relativeMs) || _relativeMs < ms) { return; }
+        var zero = _interruptStart - Ticks(_relativeMs - ms);
+        _interruptStart = 0;
+        if (_zero is { } previous && Math.Abs(previous - (double)zero) > 2)
+        { game.Partial = true; game.Now = 0; return; }
+        _zero ??= zero;
+        game.Now = _zero.Value + Ticks(_relativeMs);
+    }
+    internal void DiskStart(ulong irp, int thread, bool read)
+    {
+        if (_game is not { } game) { return; }
+        if (game.Now <= 0 || irp == 0 || game.Pending.Count >= LatencyProtocol.MaximumAggregates || game.Pending.ContainsKey(irp))
+        { game.Pending.Remove(irp); game.Partial = true; return; }
+        _threads.TryGetValue(thread, out var pid);
+        _names.TryGetValue(pid, out var instance);
+        game.Pending.Add(irp, (game.Now, pid, instance.Instance, read));
+    }
+    internal void DiskEnd(ulong irp, int bytes, bool read)
+    {
+        if (_game is not { } game) { return; }
+        if (!game.Pending.Remove(irp, out var request) || request.Read != read || request.At >= game.Now)
+        { game.Partial = true; return; }
+        var mapped = _names.TryGetValue(request.Pid, out var current) && request.Instance == current.Instance;
+        game.Record(read ? StallSource.Read : StallSource.Write,
+            System.Diagnostics.Stopwatch.GetElapsedTime(request.At, game.Now).TotalMilliseconds,
+            mapped ? current.Name : null, mapped ? request.Pid : 0, bytes);
+    }
     private readonly int _duration;
     private readonly int _bucket;
     internal LatencyAccumulator(int durationSeconds = LatencyProtocol.DurationSeconds)
@@ -77,7 +151,8 @@ internal sealed class LatencyAccumulator
     // Keep the event/invalid count, but never use that fabricated interval in peaks.
     internal bool InterruptStart(ReadOnlySpan<byte> payload)
     {
-        if (payload.Length >= sizeof(long) && System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(payload) > 0) { return true; }
+        _interruptStart = payload.Length >= sizeof(long) ? System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(payload) : 0;
+        if (_interruptStart > 0) { return true; }
         _invalid++; return false;
     }
     internal void IsrEvent(int opcode, int version, int returned, int cpu, ulong routine, double milliseconds)
@@ -97,6 +172,7 @@ internal sealed class LatencyAccumulator
     internal void Interrupt(bool dpc, int cpu, ulong routine, double milliseconds)
     {
         if (cpu is < 0 or >= 4096 || !double.IsFinite(milliseconds) || milliseconds is < 0 or > 35000) { _invalid++; return; }
+        if (_game is not null) { AlignInterrupt(milliseconds); }
         var us = milliseconds * 1000;
         var interval = CurrentInterval();
         if (interval is not null)
@@ -110,17 +186,19 @@ internal sealed class LatencyAccumulator
         if (core is not null) { Add(core, dpc, us); }
         var low = 0; var high = _images.Count - 1; var found = -1;
         while (low <= high) { var middle = low + (high - low) / 2; if (_images.Keys[middle] <= routine) { found = middle; low = middle + 1; } else { high = middle - 1; } }
-        if (found < 0 || routine - _images.Values[found].Base >= _images.Values[found].Size) { _unmapped++; return; }
+        if (found < 0 || routine - _images.Values[found].Base >= _images.Values[found].Size) { _unmapped++; _game?.Record(dpc ? StallSource.Dpc : StallSource.Isr, milliseconds, null); return; }
         var name = _images.Values[found].Name;
+        _game?.Record(dpc ? StallSource.Dpc : StallSource.Isr, milliseconds, name);
         if (interval is not null && us >= interval.Peak) { interval.Driver = name; }
         if (!_modules.TryGetValue(name, out var module) && Space(_modules.Count)) { module = new(); _modules.Add(name, module); }
         if (module is not null) { Add(module, dpc, us); }
     }
     private static void Add(Totals totals, bool dpc, double us) { if (dpc) { totals.Dpc++; totals.DpcMaximum = Math.Max(totals.DpcMaximum, us); } else { totals.Isr++; totals.IsrMaximum = Math.Max(totals.IsrMaximum, us); } totals.Total += us; totals.Maximum = Math.Max(totals.Maximum, us); }
-    internal void HardFault(int thread)
+    internal void HardFault(int thread, double milliseconds = 0)
     {
         _hard++; var interval = CurrentInterval(); if (interval is not null) { interval.Faults++; }
-        if (!_threads.TryGetValue(thread, out var pid) || !_names.TryGetValue(pid, out var name)) { _unknownFaults++; return; }
+        if (!_threads.TryGetValue(thread, out var pid) || !_names.TryGetValue(pid, out var name)) { _unknownFaults++; _game?.Record(StallSource.HardFault, milliseconds, null); return; }
+        _game?.Record(StallSource.HardFault, milliseconds, name.Name, pid);
         var key = (pid, name.Instance);
         if (interval is not null)
         {
@@ -145,7 +223,7 @@ internal sealed class LatencyAccumulator
                 identified ? process.Key.Pid : null, identified ? process.Key.Instance : null, identified ? process.Value.Name : null, identified ? process.Value.Count : 0);
         }).ToArray();
         return new(3, nonce, started, seconds, reason, _events, lost, buffersLost, stopped,
-            Limited || _modules.Count > 128 || _faults.Count > 128 || _cpus.Count > 256, _invalid, _unmapped, _unknownFaults, _dpc, _isr, _hard, _maxDpc, _maxIsr, modules, processes, cpus) { IsrClasses = _isrClasses.OrderBy(pair => pair.Key.Opcode).ThenBy(pair => pair.Key.Version).ThenBy(pair => pair.Key.ReturnValue)
+            Limited || _modules.Count > 128 || _faults.Count > 128 || _cpus.Count > 256, _invalid, _unmapped, _unknownFaults, _dpc, _isr, _hard, _maxDpc, _maxIsr, modules, processes, cpus) { Gaming = _game?.Finish(seconds), IsrClasses = _isrClasses.OrderBy(pair => pair.Key.Opcode).ThenBy(pair => pair.Key.Version).ThenBy(pair => pair.Key.ReturnValue)
                 .Select(pair => new LatencyIsrClass(pair.Key.Opcode, pair.Key.Version, pair.Key.ReturnValue, pair.Value.Isr, pair.Value.Total, pair.Value.Maximum)).ToArray(),
             IsrClassesComplete = _isrClasses.Values.Sum(row => row.Isr) == _isr,
             RequestedDurationSeconds = _duration, TimelineBucketSeconds = _bucket, Timeline = timeline, TimelineTruncated = _timelineTruncated || _intervals.Keys.Any(second => second > seconds) };

@@ -150,7 +150,7 @@ internal sealed partial class MaintenanceViewModel
                     "Run/RunOnce/Startup, Explorer Policies, Winlogon, AppInit, IFEO, Active Setup, BootExecute, AppCertDlls, LSA, Print Monitors và đăng ký driver trong phạm vi hỗ trợ. Đăng ký không chứng minh đang chạy. Nguồn hệ thống chỉ xem; đăng ký 32/64-bit có thể là alias. Dịch vụ và tác vụ ở Nâng cao. Giới hạn 2.048 mục; không phải mọi nguồn của Autoruns.";
             }
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or OperationCanceledException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException or OperationCanceledException or Win32Exception or NotSupportedException or TimeoutException or InvalidOperationException)
         { _appsReadFailed = true; SelectedStartup = null; SelectedInstalledApplication = null; AppsStatus = "Tải chưa hoàn tất · dữ liệu cũ chỉ để xem.\nKhông coi nguồn bị chặn là danh sách rỗng. Tải lại trước khi thay đổi."; }
         finally { _active = null; SetBusy(false); Changed(nameof(StartupItems)); Changed(nameof(InstalledApplications)); Changed(nameof(AppsStatus)); Changed(nameof(AppsStatusLine)); Changed(nameof(StartupHint)); Changed(nameof(CanOpenSelectedApp)); }
     }
@@ -171,7 +171,7 @@ internal sealed partial class MaintenanceViewModel
             StartupOutcome = result.State == "Completed" ? "Đã thay đổi và xác minh trạng thái khởi động." : result.State == "Cancelled" ? "Đã hủy · chưa thay đổi khởi động." : "Chưa xác nhận hoàn tất · xem chi tiết.";
             StartupItems = await Task.Run(read); SelectedStartup = StartupItems.FirstOrDefault(item => item.Name == row.Name && item.Source == row.Source);
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or ArgumentException or OperationCanceledException)
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or ArgumentException or OperationCanceledException or Win32Exception or NotSupportedException or TimeoutException or InvalidOperationException)
         { _appsReadFailed = true; SelectedStartup = null; StartupOutcome = "Chưa xác minh thay đổi · tải lại trước khi thao tác tiếp."; AppsStatus = "Chưa xác minh thay đổi startup. Đã dừng; xem lịch sử và tải lại trước khi thử tiếp.\n" + error.Message; }
         finally { _active = null; SetBusy(false); Changed(nameof(StartupItems)); Changed(nameof(AppsStatus)); Changed(nameof(AppsStatusLine)); Changed(nameof(StartupHint)); Changed(nameof(StartupOutcome)); }
         await history(); Changed(nameof(CanRestoreStartup));
@@ -194,7 +194,14 @@ internal sealed partial class MaintenanceViewModel
             RepairOutput = result.Output; RepairStatus = result.State + " · " + result.Summary + (result.Restart ? " Windows yêu cầu khởi động lại; hãy lưu công việc rồi tự khởi động lại." : " Không tự khởi động lại máy.");
             RepairNextStep = result.NextStep; Changed(nameof(RepairNextStep));
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or Win32Exception or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
+        catch (TimeoutException)
+        {
+            RepairStatus = WindowsRefreshViewModel.Text("Hết thời gian chờ · ", "Timed out · ") + choice.Name;
+            RepairOutput = WindowsRefreshViewModel.Text("Windows có thể vẫn đang chạy công cụ này.", "Windows may still be running this tool.");
+            RepairNextStep = WindowsRefreshViewModel.Text("Kiểm tra kết quả trước khi thử lại. Nexalyt không tự chạy lại.", "Check the result before retrying. Nexalyt will not retry automatically.");
+            Changed(nameof(RepairNextStep));
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or Win32Exception or InvalidOperationException or OperationCanceledException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException or NotSupportedException)
         { RepairStatus = "Chưa hoàn tất/xác minh Repair. Không tự thử lại. " + error.Message; RepairNextStep = "Giữ output và xem Lịch sử; chưa xác minh thì không chạy lại hoặc xếp thêm sửa chữa."; Changed(nameof(RepairNextStep)); }
         finally { accepting = false; _active = null; RepairActive = false; SetBusy(false); Changed(nameof(RepairStatus)); Changed(nameof(RepairOutput)); Changed(nameof(CanSuggestedRepair)); }
         await history();

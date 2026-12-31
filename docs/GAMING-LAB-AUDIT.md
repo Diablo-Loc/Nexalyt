@@ -1,5 +1,189 @@
 # Gaming Lab — rà soát trước nâng cấp
 
+## 1.0.7-rc.8 · kiểm tra hai phiên game thật trên máy có hai GPU
+
+Thu bằng bản cài rc.7, Live bật, cùng game, mỗi chế độ một lượt.
+Mở lại cả hai tệp bằng mã rc.8. Tính riêng từ từng khoảng khung hình
+cho FPS, P99 và 1% Low khớp với kết quả ứng dụng. Không đủ 10.000
+khoảng để công bố 0,1% Low. Không đưa tệp game vào Git.
+
+| Chỉ số | GPU Busy/Wait bật | Tắt |
+| --- | ---: | ---: |
+| Thời lượng phiên (s) | 60,14 | 60,17 |
+| Khoảng khung hình khớp đồng hồ QPC | 3.449/3.449 | 3.426/3.426 |
+| Cặp GPU Busy/Wait | 3.449 | 0 |
+| FPS trung bình | 57,60 | 57,23 |
+| 1% Low (FPS) | 11,12 | 9,47 |
+| P99 (ms) | 46,98 | 43,58 |
+| Mốc có tải riêng cả hai GPU | 56/56 | 55/56 |
+| CPU của các tiến trình theo dõi (% toàn máy) | 0,100 | 0,227 |
+| Bộ nhớ riêng trung bình cộng gộp (MiB) | 255,9 | 274,5 |
+
+Các bộ đếm mất sự kiện, mất bộ đệm và tràn Present đều bằng 0 trong
+ảnh chụp ETW trước khi dừng. Đây là kiểm tra tính nhất quán, chưa có
+nguồn độc lập đo cùng khung trên game. GPU rời có nhiệt độ, xung,
+công suất và VRAM tại các mốc có tải. GPU tích hợp không cung cấp đủ
+các kênh đó. Tại một khung dài 232,39 ms có CPU Busy 231,8 ms, GPU
+Busy 4,15 ms và GPU Wait 0,03 ms. Kiểm tra tải cảnh khi lặp thao tác
+trước khi thử thay đổi thiết lập. Không xác định được nguyên nhân gốc
+hay nghẽn CPU chỉ từ khung này.
+
+Mỗi cửa sổ tài nguyên có 55 lần lấy mẫu, cách khoảng một giây, trong
+54,7 giây giữa lượt. Cộng thời gian CPU của UI, tiến trình hỗ trợ,
+collector, SensorHost, relay và PresentMon rồi chuẩn hóa theo 20 luồng.
+Không gồm chi phí ETW trong nhân Windows hay CPU của game. Bộ nhớ riêng
+của relay và PresentMon cộng lại trung bình 7,5 và 7,6 MiB. Cả hai
+thoát sau mỗi lượt. Khoảng 22 giây sau lượt nhẹ còn bốn tiến trình
+ứng dụng tổng cộng 267,8 MiB. Khi đóng app, cả bốn đã thoát bình thường.
+Thứ tự cố định, số phiên trong bộ nhớ và tải cảnh có thể khác nhau.
+Không xếp hạng hiệu năng hay quy chênh lệch FPS cho chế độ đo.
+
+Bản rc.8 loại dòng tổng hợp GPU đơn gây báo sai 0/56. Thống kê từng
+thiết bị trong phiên và trước, trong, sau sự kiện. Đếm độ phủ mỗi mốc
+tối đa một lần. Không cộng tải, điền số 0 vào mốc trống hay gửi tên
+thiết bị trong ngữ cảnh trợ lý. Kiểm tra nội dung cục bộ, không gọi Google.
+
+## 1.0.7-rc.7 · đo ngoại tuyến và sửa lỗi sau rà soát
+
+### GPU và khung hình
+
+- Các mẫu có nhiều thiết bị 3D đã nhận diện giữ số đo riêng từng GPU
+  theo định danh của cùng phiên, cùng lần thu. Đồ thị không nối hai card
+  thành một và không lấy tải cao nhất để gán card render. Khi không có
+  tên nhưng có định danh phần cứng hợp lệ, dùng nhãn GPU theo số thứ tự.
+  Không thêm bộ thu hay nguồn nhiệt mới. Chỉ số nào thiếu vẫn để trống.
+- Mở tệp cũ không thể khôi phục cảm biến bị bỏ trước khi ghi. Trên phiên
+  game đã lưu, 171 trong 174 mốc có hai tên GPU, chỉ 3 mốc lưu được số đo
+  GPU riêng. Chưa xác minh độ phủ mới bằng lần thu trực tiếp.
+- Chọn theo khoảng nửa mở, giữ thời lượng khung dài đầu phiên/sau mất mẫu
+  mà không tự gán khựng. Ưu tiên sự kiện chứa điểm bấm, tách hội thoại theo
+  loại sự kiện. Chặn kết luận từ nhiệt, tải, xung ở các mẫu rời nhau.
+  Gemini nhận số mốc nhiều GPU, không nhận tên hay định danh GPU.
+- Khi giữ đủ từng khung, phân tích tính lại phân vị và mức thấp nhất 1%
+  theo thời gian trung bình của ceil(N/100) khung chậm nhất. Từ 10.000
+  khoảng có thể tính thêm 0,1% Low theo ceil(N/1000) khung chậm nhất.
+  Chỉ dùng các khoảng đã giữ trong bộ nhớ, tối đa 131.072 cho tất cả luồng.
+  Khi thiếu chi tiết vẫn ghi rõ phân vị xấp xỉ hoặc dùng số liệu theo cụm.
+- Tệp phiên game cũ có 10.411 khoảng. Tính riêng từng khung cho 57,8772
+  FPS, P99 25,8356 ms, 1% Low 10,48067 và 0,1% Low 1,77821 FPS. Một
+  khung dài 4,4 giây chiếm 71,14% tổng thời gian của 11 khung chậm nhất.
+
+### Đối chứng
+
+Phát lại gold-0.etl cục bộ bằng PresentMon 2.6.0 đã cài, CPUStartQPC,
+--v2_metrics, cùng PID của tệp tham chiếu, tắt thu đầu vào. Mỗi chế độ
+5 lượt xen kẽ, so với gold-0-v2.csv. Mỗi lần khớp 197/197 dòng về mốc,
+swap chain, frametime. Chế độ sâu khớp cả GPU Busy, Wait và Time. Dùng
+sai định dạng dòng lệnh mặc định trong thử nghiệm đầu cho tên cột khác
+nên chỉ nghiệm thu lượt dùng đúng định dạng v2 như relay.
+
+| Trung vị mỗi lượt phát lại | Nhẹ | GPU Busy/Wait |
+| --- | ---: | ---: |
+| Thời gian trôi qua | 139 ms | 146 ms |
+| Thời gian CPU của tiến trình | 46,88 ms | 62,50 ms |
+| Đỉnh bộ nhớ làm việc quan sát | 12,23 MiB | 12,26 MiB |
+
+Mẫu ngắn bao gồm khởi chạy. Bộ đếm CPU có bước khoảng 15,6 ms. Không
+quy đổi thành FPS mất khi chơi hay chi phí đo ETW trực tiếp. Đối chứng
+cùng công cụ không xác minh được sai số của chính PresentMon. Cần hai
+lượt cùng cảnh game, với cùng cấu hình và Live, để so sánh khi chơi.
+Lưu riêng hai phiên và đối chiếu tải cả UI, collector, relay và PresentMon.
+Không quy lỗi cho driver, mạng, throttling hay tiến trình từ một mốc
+khựng nếu thiếu sự kiện, nguồn đo trực tiếp và kiểm tra lặp lại.
+
+### Chi phí đọc và phân tích trên cùng máy
+
+Lặp 80 lần các dòng từ tệp đối chứng, dịch đồng hồ tăng dần và giữ
+nguyên frametime. Mỗi lượt đọc và tính thống kê 4 lần trên 15.760 dòng
+trong bộ nhớ. Mỗi bản chạy 4 lượt mỗi chế độ xen kẽ sau bước làm nóng.
+Dùng trung vị thời gian CPU và số byte cấp phát .NET của tiến trình thử.
+
+| Bản | Chế độ | ms CPU/1.000 dòng | Byte cấp phát/dòng |
+| --- | --- | ---: | ---: |
+| rc.6 | Nhẹ | 6,44 | 985 |
+| rc.6 | GPU | 6,57 | 1.166 |
+| rc.7 | Nhẹ | 5,45 | 993 |
+| rc.7 | GPU | 6,82 | 1.174 |
+
+Khoảng 8 byte thêm mỗi dòng phù hợp với mảng tạm dùng để tính phân vị
+chính xác. Đây là tổng cấp phát, không phải bộ nhớ giữ lại. Mức CPU
+dao động theo tiến trình thử, không suy ra thay đổi FPS trong game.
+Ba tệp CSV đối chứng khớp số khoảng, FPS và P99 theo bảng tham chiếu.
+
+## 1.0.7-rc.6 · kiểm tra trước khi cài
+
+- Chọn đoạn nằm trong khung khựng từ một giây trở lên sẽ mở rộng đến biên
+  của khung đã ghi. Với phiên chỉ còn số liệu theo cụm, phạm vi thực tế có
+  thể rộng hơn. Tệp nhập không có mốc bắt đầu dùng thời gian tích lũy trước
+  từng khung. Tệp cũ đã mất mốc gốc có thể cần nhập lại từ CSV.
+- Khi đọc lại phiên cũ, 10.411/10.411 khoảng có cặp GPU Busy và GPU Wait.
+  Chọn 31–34 giây giữ nguyên khung 4.400,73 ms. Đoạn 35–180 giây có 8.726
+  khoảng, 60,18 FPS và 5 mốc khựng. Ngữ cảnh AI loại bỏ mốc ngoài đoạn.
+  Mức đọc đĩa là số liệu toàn máy. Không xác định được tiến trình gây ra.
+- Tính trực tiếp từ từng khung cho 57,8772 FPS, 1% Low 10,48067 FPS và
+  P99 25,8356 ms. Phiên vượt 4.096 khung lưu phân vị xấp xỉ. Tính lại từ
+  các nhóm cùng độ rộng cho đúng 10,48071 FPS và 25,8222 ms như báo cáo.
+  Tệp đối chứng ETL ngoài game cho 197 dòng cùng mốc và frametime giữa
+  hai chế độ. GPU Busy + Wait bằng GPUTime ở cả 197 dòng này.
+- Chỉ nhận diện GPU qua bộ đếm 3D hoạt động có định danh rõ. Các máy chỉ
+  báo Copy, Compute hoặc nhiều GPU cùng render có thể thiếu thông tin cảm
+  biến gắn với game. Không dùng mẫu thưa để kết luận tải GPU cả phiên.
+- Còn cần đo đối chứng cùng lúc trên nhiều GPU và so tải giữa hai chế độ
+  trong cùng cảnh game. Bản lưu chỉ xác nhận độ phủ và tính nhất quán nội bộ.
+
+## GL-F01 · 1.0.7-rc.5 · bản thử nội bộ
+
+GPU Busy / Wait mặc định bật khi bắt đầu benchmark, giữ giá trị đã lưu nếu
+người dùng từng chọn chế độ nhẹ. Tùy chọn này không mở thêm nguồn lúc khởi
+động hay xem báo cáo. Không xếp hạng hoặc chồng biểu đồ hai chế độ khác nhau.
+
+Khung từ một giây được giữ trong FPS và phân vị. Khi xem khung này, ưu tiên
+kiểm tra tải cảnh và khoảng dừng trước khi đổi cấu hình. Chỉ đối chiếu tốc độ
+đọc toàn hệ thống khi có ít nhất hai mẫu hợp lệ ở mỗi phía, cách nhau tối đa
+ba giây. Không gán I/O cho game. Ẩn trung bình GPU của phiên khi không ghép
+được duy nhất một adapter hoặc dưới một nửa số mẫu có giá trị của chỉ số đó.
+Đây là quy tắc trình bày. Chi tiết từng mẫu vẫn có thể xem ở mốc tương ứng.
+
+Đã kiểm tra phiên game thật từ rc.4 trên laptop đồ họa lai. Kiểm tra được
+độ phủ, đồng hồ khung, thống kê và cách đọc lại phiên. Không có trace độc
+lập đồng thời để kết luận sai số từng khung hoặc chi phí tăng thêm. Chưa
+kiểm chứng nhiều cấu hình, nhiều API đồ họa hoặc phiên có tạo khung.
+
+## Theo dõi GL-F01 · 1.0.7-rc.4 · bản thử nội bộ
+
+Cài đặt → Ghi & dữ liệu → Gaming Lab · GPU Busy / Wait → Lưu & áp dụng.
+Mặc định tắt. Chỉ lần đo tiếp theo mới dùng tùy chọn này. Nhánh thường
+và nhánh UAC dùng cùng PresentMon 2.6.0. Nhánh chuyên sâu bỏ duy nhất
+`--no_track_gpu`, vẫn tắt thu đầu vào và chỉ nhận luồng đúng PID.
+
+Trong Phân tích & Giải pháp, chọn kênh GPU Busy / Wait. Biểu đồ dùng trung
+bình theo khoảng thời gian, còn mốc khựng được lưu có số đo riêng khi có
+nguồn. Không cộng các khoảng CPU và GPU chồng lấn. So sánh đoạn tụt FPS
+với ba khoảng liền trước chỉ khi có đủ cặp trên cùng luồng. Gợi ý kiểm
+chứng từng thay đổi ở cùng cảnh. Phiên cũ vẫn đọc được, không suy số cặp
+từ hai giá trị trung bình. Giữ cùng chế độ đo khi so sánh hai lượt.
+
+Đã phát lại gold-0.etl (dwm.exe) ở cả hai chế độ. Cùng 197 dòng và 196
+khoảng hợp lệ, FPS và P99 không đổi. Đối chiếu thêm ba CSV gold-0/1/2-v2
+tách theo PID và swap chain, 17 luồng có khoảng hợp lệ, 482 cặp. Chưa đo
+chi phí ETW, quyền UAC hay kết quả trong game thật trên bản này.
+
+### Đóng gói relay
+
+Từ thư mục gốc trong x64 Developer Command Prompt (MSVC 14.52.37025),
+tạo `artifacts\gaming-gpu-107` và dùng bản console, LICENSE.txt và
+THIRD_PARTY.txt của PresentMon 2.6.0 đã duyệt. Biên dịch relay riêng.
+
+```cmd
+cl /nologo /W4 /WX /std:c++17 /EHsc /O2 /MT /GS /guard:cf /utf-8 /DUNICODE /D_UNICODE /Fo:artifacts\gaming-gpu-107\relay.obj /Fe:artifacts\gaming-gpu-107\Nexalyt.GamingEtwRelay.exe src\Nexalyt.Desktop\GamingEtwRelay.cpp /link /Brepro /INCREMENTAL:NO /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /CETCOMPAT /guard:cf bcrypt.lib advapi32.lib ole32.lib shell32.lib user32.lib
+```
+
+SHA-256 relay của bản này là `06BDFD363CB924A3206DD2CE21B00CD20201DB9EEAFE168BCA0CD5AAD46C9863`.
+Truyền `-GamingSourceDirectory artifacts/gaming-gpu-107` khi đóng gói.
+Không dùng lại relay cũ hoặc bỏ qua kiểm tra hash.
+
+## Ghi nhận trước nâng cấp
+
 Ngày 12/12/2026. Người dùng đã chốt Chẩn đoán Windows trong phạm vi và giới hạn
 đã ghi, chuyển sang kiểm tra Gaming Lab; UI phải có mẫu trước khi triển khai.
 Mốc mã sản phẩm b848c45, bản cài rc.47 giữ nguyên. Lượt này chỉ đọc source,

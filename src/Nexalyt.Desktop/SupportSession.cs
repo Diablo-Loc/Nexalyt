@@ -4,6 +4,7 @@ namespace Nexalyt.Desktop;
 internal sealed record SupportEvent(DateTimeOffset Utc, string Code);
 internal sealed record SupportState(int Schema, string State, SupportEvent[] Events)
 {
+    public string? SessionVersion { get; init; }
     public SupportIncident[]? Incidents { get; init; }
     public SupportDelivery[]? Deliveries { get; init; }
     public DateTimeOffset[]? Attempts { get; init; }
@@ -23,13 +24,27 @@ internal sealed class SupportSession : IDisposable
     private readonly List<DateTimeOffset> _attempts = [];
     private DateTimeOffset? _retryAfter;
     private readonly object _gate = new();
-    private bool _faulted;
+    private bool _faulted, _closed;
     internal bool PreviousInterrupted { get; private set; }
     internal bool Available => _marker is not null;
     internal IReadOnlyList<SupportEvent> Events { get { lock (_gate) { return _events.ToArray(); } } }
     internal IReadOnlyList<SupportDelivery> Deliveries { get { lock (_gate) { return _deliveries.ToArray(); } } }
     internal IReadOnlyList<SupportIncident> Incidents { get { lock (_gate) { return _incidents.ToArray(); } } }
-    internal static void StartProduct() => Current = Start(AppPreferences.DirectoryPath);
+    internal string? StorageStatus { get; private set; }
+    internal static async Task StartProductAsync() => Current = await OpenWithRetryAsync(AppPreferences.DirectoryPath);
+
+    internal static async Task<SupportSession> OpenWithRetryAsync(string directory)
+    {
+        // A previous process or scanner can still hold the lease during a quick relaunch.
+        // Never retry a malformed journal, a denied path or a write with uncertain outcome.
+        for (var attempt = 0; ; attempt++)
+        {
+            var session = await Task.Run(() => Start(directory)).ConfigureAwait(false);
+            if (session.StorageStatus != "Busy" || attempt >= 3) { return session; }
+            session.Dispose();
+            await Task.Delay(80 << attempt).ConfigureAwait(false);
+        }
+    }
     internal static SupportSession Start(string directory)
     {
         var result = new SupportSession();
@@ -41,10 +56,11 @@ internal sealed class SupportSession : IDisposable
             var leasePath = Path.Combine(directory, "support-session-v1.lock"); LiveChartPreferences.RejectRedirectedPath(leasePath);
             result._marker = new FileStream(leasePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
             using var previousFile = File.Exists(path) ? File.OpenRead(path) : null;
+            SupportState? old = null;
             if (previousFile is not null)
             {
                 if (previousFile.Length is < 2 or > 65536) { throw new InvalidDataException("SupportJournalInvalid"); }
-                var old = JsonSerializer.Deserialize<SupportState>(previousFile);
+                old = JsonSerializer.Deserialize<SupportState>(previousFile);
                 // Never erase receipts, quotas or crash evidence by resetting an
                 // unreadable/newer/conflicting journal to an empty session.
                 if (!Valid(old)) { throw new InvalidDataException("SupportJournalInvalid"); }
@@ -60,11 +76,23 @@ internal sealed class SupportSession : IDisposable
             }
             previousFile?.Dispose();
             if (result.PreviousInterrupted && !result._incidents.Any(i => i.Category == "app-crash" && i.Disposition != "sent" && i.CanPrompt(SupportSourceState.Current)))
-            { result.AddIncident(SupportIncident.Create("previous-interrupted", null, DateTimeOffset.UtcNow)); }
+            {
+                // The new process can detect an absent close, not observe the previous process's sensors.
+                result.AddIncident(SupportIncident.Create("previous-interrupted", null, DateTimeOffset.UtcNow, old));
+            }
             result.Record("opened");
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or JsonException)
-        { result._marker?.Dispose(); result._marker = null; }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or JsonException or System.Security.SecurityException)
+        {
+            result.StorageStatus = error switch
+            {
+                IOException io when (io.HResult & 65535) is 32 or 33 => "Busy",
+                InvalidDataException or JsonException => "InvalidData",
+                UnauthorizedAccessException => "AccessDenied",
+                _ => "OpenFailed",
+            };
+            result._marker?.Dispose(); result._marker = null;
+        }
         return result;
     }
     internal void Record(string code)
@@ -73,9 +101,11 @@ internal sealed class SupportSession : IDisposable
         lock (_gate)
         {
             if (_marker is null) { return; }
+            if (code == "closed" && _closed) { return; }
+            _closed |= code == "closed";
             _faulted |= code == "unhandled";
             _events.Add(new(DateTimeOffset.UtcNow, code)); while (_events.Count > 32) { _events.RemoveAt(0); }
-            Persist(code == "closed" ? "closed" : "running");
+            Persist();
         }
     }
     internal void Capture(string category, Exception? error = null)
@@ -88,7 +118,7 @@ internal sealed class SupportSession : IDisposable
                 if (_marker is null) { return; }
                 _faulted |= category == "app-crash";
                 AddIncident(SupportIncident.Create(category, error, DateTimeOffset.UtcNow));
-                Persist("running");
+                Persist();
             }
             IncidentCaptured?.Invoke();
         }
@@ -111,11 +141,34 @@ internal sealed class SupportSession : IDisposable
                 SourcesAtFailure = value.Category == "startup-error" ? value.SourcesAtFailure : old.SourcesAtFailure,
             };
         }
-        else { if (_incidents.Count == 8) { _incidents.RemoveAt(0); } _incidents.Add(value); }
+        else
+        {
+            if (_incidents.Count == 8)
+            {
+                var marker = _incidents.FindIndex(i => i.Category == "previous-interrupted" && !i.PreviousFault);
+                if (marker < 0 && value.Category == "previous-interrupted" && !value.PreviousFault) { return; }
+                _incidents.RemoveAt(Math.Max(0, marker));
+            }
+            _incidents.Add(value);
+        }
     }
-    internal SupportIncident? PendingIncident(DateTimeOffset now, IReadOnlySet<string>? shown = null)
+    // Recoverable interruptions stay in Support, even when newer than a real crash.
+    internal SupportIncident? FatalPrompt(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            return _incidents.LastOrDefault(i => i.Version == ReleaseDistribution.CurrentVersion &&
+                (i.Category == "app-crash" || i.Category == "previous-interrupted" && i.PreviousFault &&
+                    i.PreviousVersion == ReleaseDistribution.CurrentVersion) &&
+                i.Disposition is "pending" or "deferred" && (i.RemindUtc is null || i.RemindUtc <= now) &&
+                i.CanPrompt(SupportSourceState.Current));
+        }
+    }
+
+    internal SupportIncident? PendingIncident(DateTimeOffset now, IReadOnlySet<string>? shown = null, bool automatic = false)
     {
         lock (_gate) { return _incidents.LastOrDefault(i => i.Disposition is "pending" or "deferred" &&
+            (!automatic || i.Category != "previous-interrupted" || i.PreviousFault) &&
             (i.RemindUtc is null || i.RemindUtc <= now) && shown?.Contains(i.Id) != true && i.CanPrompt(SupportSourceState.Current)); }
     }
     internal void SetDisposition(string id, string disposition)
@@ -126,7 +179,7 @@ internal sealed class SupportSession : IDisposable
             var index = _incidents.FindIndex(i => i.Id == id); if (index < 0) { return; }
             _incidents[index] = _incidents[index] with { Disposition = disposition,
                 RemindUtc = disposition == "deferred" ? DateTimeOffset.UtcNow.AddDays(1) : null };
-            Persist("running");
+            Persist();
         }
     }
     internal SupportDelivery? Delivery(string key)
@@ -144,7 +197,7 @@ internal sealed class SupportSession : IDisposable
             _attempts.Add(now); _deliveries.RemoveAll(d => d.Key == key);
             if (_deliveries.Count == 32) { _deliveries.RemoveAt(0); }
             _deliveries.Add(delivery);
-            return Persist("running") ? "Reserved" : "StorageUnavailable";
+            return Persist() ? "Reserved" : "StorageUnavailable";
         }
     }
     internal bool Complete(string key, string reportId, string state, DateTimeOffset now, TimeSpan? retry = null)
@@ -156,17 +209,19 @@ internal sealed class SupportSession : IDisposable
             if (index < 0 || !value.Valid) { return false; }
             _deliveries[index] = value;
             if (retry is { } delay) { _retryAfter = now + TimeSpan.FromSeconds(Math.Clamp(delay.TotalSeconds, 60, 86400)); }
-            return Persist("running");
+            return Persist();
         }
     }
-    private bool Persist(string state)
+    private bool Persist()
     {
         if (_marker is null) { return false; }
         try
         {
-            var bytes = JsonSerializer.SerializeToUtf8Bytes(new SupportState(2, _faulted ? "fault" : state, _events.ToArray())
-            { Incidents = _incidents.ToArray(), Deliveries = _deliveries.ToArray(), Attempts = _attempts.ToArray(), RetryAfterUtc = _retryAfter });
-            if (bytes.Length > 65536) { return false; }
+            // Late delivery receipts and reminder changes must not reopen a closed session.
+            var state = _faulted ? "fault" : _closed ? "closed" : "running";
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(new SupportState(2, state, _events.ToArray())
+            { SessionVersion = ReleaseDistribution.CurrentVersion, Incidents = _incidents.ToArray(), Deliveries = _deliveries.ToArray(), Attempts = _attempts.ToArray(), RetryAfterUtc = _retryAfter });
+            if (bytes.Length > 65536) { StorageStatus = "SizeLimit"; return false; }
             var pending = Path.Combine(Path.GetDirectoryName(_statePath!)!, Guid.NewGuid().ToString("N") + ".tmp");
             using (var stream = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             { stream.Write(bytes); stream.Flush(true); }
@@ -175,10 +230,14 @@ internal sealed class SupportSession : IDisposable
             if (check.Length != bytes.Length) { throw new InvalidDataException("SupportJournalVerificationFailed"); }
             var verified = new byte[bytes.Length]; check.ReadExactly(verified);
             if (!verified.AsSpan().SequenceEqual(bytes)) { throw new InvalidDataException("SupportJournalVerificationFailed"); }
+            StorageStatus = null;
             return true;
         }
-        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
-        { _marker.Dispose(); _marker = null; return false; }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            StorageStatus = error is UnauthorizedAccessException ? "AccessDenied" : "WriteFailed";
+            _marker.Dispose(); _marker = null; return false;
+        }
     }
     private static bool Valid(SupportState? state) => state is { Schema: 1 or 2, State: "running" or "closed" or "fault", Events.Length: <= 32 } &&
         state.Events.All(e => e is not null && Allowed(e.Code)) &&

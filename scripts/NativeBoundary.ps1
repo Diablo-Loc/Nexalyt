@@ -1,5 +1,7 @@
 #requires -Version 7.2
 # Compile-only exception, ADR0011; a matching hash is not human approval or runtime authority.
+# Product Live stability review: overview deadline, renderer and journal startup,
+# broker lease/child ownership and optional vendor isolation. No new native entry points.
 function Assert-NexalytNativeSource {
     param([Parameter(Mandatory)][string]$RelativePath, [Parameter(Mandatory)][string]$Content)
     # Owner10Dec/11Dec approved latency CODE/FIXTURE and deeper diagnosis only, ADR0017.
@@ -21,21 +23,37 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/HardwareGpu.cs' = 'D7AAB3F03AE163901F102C1A89E5642E486127A840972D5273FE7C1EFAAE8923'
         'src/Nexalyt.Desktop/HardwareTestSession.cs' = 'B8225CC11DF1A8D789D977024C4D3DF6C418C6153D5F4C25C4AC5E9611A26D23'
         'src/Nexalyt.Desktop/HardwareDiagnostics.cs' = '0C6456E869B6050860EFB9D5DA66B95466EBC2E79CA4CD87FAA598CBA53B7D46'
-        'src/Nexalyt.Desktop/App.xaml.cs' = '600C2C692CEF0B59B914D3E40D45091C2B585A2F33BB7ACDCA5E0EF08F5C94B4'
+        # rc.25 only exposes the manual, pinned Acer reader to a matching installed preview.
+        'src/Nexalyt.Desktop/App.xaml.cs' = 'B58039149DD27BE64DCC6DD3585940783F821212567623B49EE1D3C86E543237'
     }
     if ($diagnosticsDepthPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
         if ($actual -cne $diagnosticsDepthPins[$RelativePath]) { throw "Diagnostics workload/inspection drift: $RelativePath. Review consent, exact child identity, thermal/watchdog, ABI, files and cleanup before repinning." }
         return
     }
+    # rc.16 explicit one-benchmark mode only. See docs/plans/gaming-event-correlation.md.
+    # New GAME command on existing authenticated transport, DiskIO+Init on owned ETW.
+    # 300s / 1M events / 96KiB. UI reads foreground PID, local active SCM status
+    # and bounded task events. No elevation of the UI, injection or service control.
     $latencyPins = @{
+        'src/Nexalyt.Desktop/GamingObservation.cs' = '61686EA7B59A150354C3C46D08F908B04DBD74754730DFC440EE55384B8B137C'
         'src/Nexalyt.Desktop/WindowsDiagnosticEvents.cs' = '2BB6A3CF226217134A1A652D500A3AA64697B567375E6F058813E490D658F256'
         'src/Nexalyt.LatencyHost/LatencyCpuSampler.cs' = '396F2A02DC3A530BBB9E33CDD5CAD8FB5F94B5FE29F379C7355053E2FEFCEBCF'
-        'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '4BE24162AF93A17C44D8C9A2A153B6B43DB07E36280AE213CFB291E38A64062F'
-        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = '742B866B492B18008AED6430DE509D707CECFE7B65DB3105E4FBA0A4DAF072BA'
-        'src/Nexalyt.LatencyHost/Program.cs' = '1C427290C3B189E42177A79C5B89B8B887CF4656D5BE0D5AED4922884E83BE07'
+        'src/Nexalyt.LatencyHost/LatencySessionLease.cs' = '7E03009E9E683294965B264F2B0D54A3DF1B85286B8333E55D767976C128C8DA'
+        'src/Nexalyt.LatencyHost/KernelLatencyCollector.cs' = '65BA6180C145D0BF200392C1A832C99FF9F44BB4E1E3E635D7D38D2805C77C7D'
+        'src/Nexalyt.LatencyHost/Program.cs' = 'F80C7DCFC4375E3817D0731814E730B5A61AEC943774DC9E785081EFF21EA693'
         'src/Nexalyt.LatencyHost/LatencyTrust.cs' = 'A87798971891F8B7E1891B81F5708DD8082A2EB9EB6E20C873BE4AFAE49D7AEC'
-        'src/Nexalyt.Desktop/LatencyCapture.cs' = '8F82599E4A1B71A0EEC9A87CB81D12A919B22CFE297A57E6CDA0F24C137D0D8A'
+        'src/Nexalyt.Desktop/LatencyCapture.cs' = 'F3B25B58FDE00EE86FFCFD7363D45FB572D3ED6ED37945D4A03ED674E089CAB7'
+    }
+    # Aggregate and projection files also retain normal repository checks.
+    $correlationPins = @{
+        'src/Nexalyt.Desktop/GamingCorrelation.cs' = '9F34F8FABA2B3B14BD46D6880D6FB34B61142A44E8A6F6DD79DB2762B1FFC29E'
+        'src/Nexalyt.LatencyHost/LatencyAccumulator.cs' = 'E3A2A5A9B6AAD4D1637D2EEA47866BCAB0D72CCAF47874A949FCF51276F091E9'
+        'src/Nexalyt.Contracts/LatencyReport.cs' = '04683CEA64F6CDF25ACAF652EE0E23A2F226343D0EBEB2C907DFF1A505C7C2CD'
+    }
+    if ($correlationPins.ContainsKey($RelativePath)) {
+        $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
+        if ($actual -cne $correlationPins[$RelativePath]) { throw "Review attribution bounds, event ownership and privacy: $RelativePath" }
     }
     if ($latencyPins.ContainsKey($RelativePath)) {
         $actual = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
@@ -58,13 +76,19 @@ function Assert-NexalytNativeSource {
     # 1000-file/32MiB history bounds and no new imports. Full-selection backup
     # preflight retains4GiB/reserve limits. Helper preserves preview skip counts;
     # coordinator stops on cancellation/accounting mismatch, never widens targets.
+    # Gaming: stamp reception of existing SPD updates. DimmReadings changes only
+    # from private to internal to share the exact rejection of duplicate DIMM channels.
+    # rc.26 approved launch broker and isolated, RC-only board host. See phase-01-trusted-monitor.
     $portablePins = @{
-        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = '015F198B248637FE0DF0CAA96E6D3EEEB4DE309BA4BCF0D9BF063C5F07C82D8A'
-        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'B416AE45442C84A96B383640ED3DDBB05BF037AB97902E1D13B453C725D29408'
-        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = '5B9CB1E1EEF68F2DF63D905F206100813E696E08EE4E752D9F4CD0FF7F93F917'
-        'src/Nexalyt.Desktop/PortableSensorSession.cs' = 'E26907FE913E03D22F2F490C4676D01CC6BAF1D766BB25DE689B4D475EE21F51'
+        'src/Nexalyt.SensorHost/AcerBoardReader.cs' = '3C92B5BDDB2B15930045C1897CFACD87F3059894AD9DB6011B07F70C8BFB0402'
+        'src/Nexalyt.Desktop/MainViewModel.Sources.cs' = 'BF7C0BC950FE31FA1C05C6D4F1024B8E7C4F9A6E361697ED24990A0677FD33E2'
+        # Hardware Monitor. QPC sample identity, source loss, device labels and single-package attribution.
+        # Acquisition, native interfaces, privileges and freshness limits are unchanged.
+        'src/Nexalyt.Desktop/MainViewModel.PortableSensors.cs' = 'ACD3648BBF930F0D8FAB55868DF8F6D30CC01337397F0E0D34ADAAA99BEC4A72'
+        'src/Nexalyt.Desktop/SystemSensorLibraries.cs' = 'BF7A389BA954DD3590E0355297090EFE86A93F6968B8F8B67D6C5DFCCF1FE838'
+        'src/Nexalyt.Desktop/PortableSensorSession.cs' = '30C0B4C531822CAA54DECF48C9CD10B407AD579CDD0D10CB19A0C74F69DFD3DD'
         'src/Nexalyt.Desktop/SensorPrerequisite.cs' = '653159998B6DAB0B8905ECB8F0D16DC78FEBD274B9D7C32D9ABC4371E2D8F6B6'
-        'src/Nexalyt.SensorHost/Program.cs' = '64ACB742D34BC9EDF8999FF039C31A78E2B8622FDDD2C01DBE984CFB0C8C5332'
+        'src/Nexalyt.SensorHost/Program.cs' = '8A7BA85C573E6CBDE5F4A75384BA82CCD4BAA35350D955B0348103D410427E0F'
     }
     if ($portablePins.ContainsKey($RelativePath)) {
         $canonicalPortable = $Content.Replace("`r`n", "`n")
@@ -79,10 +103,12 @@ function Assert-NexalytNativeSource {
         if ($actual -cne '73F7CE759EB5E06B553B8B0B4A0481B8198CD69112DCB051E465DF69884B86BF') { throw 'Review signed update endpoints, bounds, opt-out and handoff.' }
         return
     }
+    # rc.3 review: malformed release notes and Gemini model pages rejected locally.
+    # No endpoint, authority, consent, request, signature or response limit changes.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/ReleaseDistribution.cs') {
         $canonicalRelease = $Content.Replace("`r`n", "`n")
         $releaseHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalRelease)))
-        if ($releaseHash -cne 'C2109AB46B0B0537E9822F6B0DEA077F437AB7022DBDCCC13931E93C0A83DF86') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
+        if ($releaseHash -cne '432B2031FAD65A99F07BD722FB91765A38154BD953F354720DE51A762E810E13') { throw 'Release transport drift: review fixed destination, data, timeout, bounds and external-link policy.' }
         return
     }
     # Phase07 owner-authorized, consented Sentry reporting. Public embedded official DSN,
@@ -157,7 +183,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/WinUtilLaunchTransport.cs' = 'F08501004489C24FF20E7B000AADCC4B927C7353D29886F7A87883B14D67CF00'
         'tests/Nexalyt.Tests/WinUtilEmbeddingTests.cs' = 'DB71133CD8A7F20771EE50813F61652329D4635E88F203D137609273AB3FBC65'
         'src/Nexalyt.Desktop/WinUtilEmbeddedView.cs' = '2BB85DFDA001085CB7EFD67A08CC9A5CF7BFDCE210B4AE494094CE9D744CE147'
-        'src/Nexalyt.Desktop/AdministrationSession.cs' = 'DF206837EC4151C762C5EDF6C0255E0A67057E686E9E39E88994EA5FAFE058F1'
+        'src/Nexalyt.Desktop/AdministrationSession.cs' = '7B765C61E3BC166EA685591EB960B6FD87718A9B3A26F7C441E12DF3F3F86D43'
         'src/Nexalyt.Desktop/StartupMachineHelper.cs' = '1A9EF21555DCB1C2796016252BBD24F2CCD3A6D5C5B3A2370AF96081BFC47BCF'
         'src/Nexalyt.Desktop/StartupCatalog.cs' = '5ED2A31B1E397DF74AD7814D8C0492D9B4757DC9CA2A51399574E51588DBF874'
         'tests/Nexalyt.Tests/ScheduledTasksTests.cs' = '09945878BC1E1C887DF4DACAB8FB861C587241DE23B0CD33A1B844BE65038B16'
@@ -215,18 +241,25 @@ function Assert-NexalytNativeSource {
         # Separate consent for NTFS scan and dirty-only chkntfs /c on Windows volume. No force restart, service stop,
         # arbitrary arguments, update store removal or ACL change. Recovery requires recent download failure, protected
         # system components and guarded Delivery Optimization. No new imports. Fixed source and fixture review only.
-        # RC.4 reviewed local evidence, retry selection, installed helper and read-only WMI. No new native imports.
-        'src/Nexalyt.Desktop/RefreshEvidence.cs' = '262A74C0758C5081055103BAE7B004040B26DD7A4C27C01E3E27D225DD478B07'
+        # 1.0.7: bounded servicing gates and fixed receipt codes. Read-only WMI and current-user
+        # actions stay separate from system writes. Restart only after explicit confirmation and
+        # successful drain, protected System32 shutdown.exe /r /t 0, no force, shell or elevation.
+        'src/Nexalyt.Desktop/RefreshEvidence.cs' = '5EF98A6ABFC239B1B8C1178D4AC1B678E6EFC00435D32515E7DAB6BA6C9C7D4C'
         'src/Nexalyt.Desktop/RefreshRetry.cs' = '25F3D30D9F311AB8B2A5ACB488143224C4CA40EA08972361C5D37630736F5859'
-        'src/Nexalyt.Desktop/RefreshBatch.cs' = '0C46BBFDF1E701F418A037EB7BF0074A66B561731A6A9A67738E37BF5AE8A6D1'
-        'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = '10429CCA884CB990AF5F3501A5265B35C088E89D40464BACABACCBFE8FBAA3CC'
-        'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '00271B9AE2BAC8F0BE7A9987E87B02B8ADAD5B9827F548E1FAA69BE7E46A8A33'
+        # rc.3: bounded counts for denied/locked cache and nonempty folders, verified receipts,
+        # journal uncertain tool outcomes. Same deletion, helper, scope and consent checks.
+        'src/Nexalyt.Desktop/RefreshBatch.cs' = '7EFF0762ACB64544433593916B7481B1C2B89A910944E0D6D45FF395C0F5E81B'
+        'src/Nexalyt.Desktop/WindowsRefreshPlan.cs' = 'A621C3D9CF71D6B4EB8943D580651080A841413ABF6539E490A5AA123AB4536C'
+        # 1.0.7-rc.2: optional missing roots still check ancestors. Standard-user UI opens only the
+        # held System32 WSReset.exe with the default open verb, no arguments or forced elevation.
+        # Windows handles manifest permissions. No shell input, reinstall, credential or retry path.
+        'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '0681A454AB5AB7710FEB98B036AF5516324362411A94429E858D4CF486CE71B3'
         'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = 'BFF50F2D7AC9A19C102FC02503680CC527FB78472E0189E8900D3FCBE2962DA6'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
         # RC request 246 returns after a fixed Nexalyt receipt, before servicing. Stable builds reject both endpoints.
         # Verified admin helper opens its own journal with admin role. UI remains standard, waits via broker.
-        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '827EAD3FA4F4B2E479CE7B5C9AFABAC905309024E242938823CB698249190C04'
-        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = 'AE6BE0DE9E81042D5544058827364542DBBAFB1E9FAEEAD30543F80721464863'
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '6B5C44732371AB5EB16BD6AF853D7FACCB0737DF13A3762901A194398097268A'
+        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = '6C503A04B932AFA563C1A7D74B6EA51B0209CC8AC999C3D868A190ED26366537'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
         # Revo-style selected residue workspace: immutable ordinal selection, per-batch revalidation/backups; no added native imports.
@@ -234,7 +267,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/UninstallRegistry.cs' = 'B4ABB98AFDD2B09CD9E963223F99243F4AA09370FE63711352F7F626D2F96958'
         # Store checkpoint audit: display labels ignored only; canonical identity/version/location unchanged.
         'src/Nexalyt.Desktop/UninstallAnalysis.cs' = 'A0CF98DD8629E07F7F6E460AAE7D5FCE683E21494D242CB1C605CD929399214A'
-        'src/Nexalyt.Desktop/WindowsRepair.cs' = 'BB6EBECD9901237551B907E79180DF40EC09C915F3B97AE0AADB2169B87AF993'
+        'src/Nexalyt.Desktop/WindowsRepair.cs' = '4A64D24E762A9788F2EF8888D770168765132E148729577949ACFA7B589CEA21'
         'src/Nexalyt.Desktop/StartupManager.cs' = 'C59B4EBF86689C9364B970A0801BCB86BE493D323518D464944B62712251D6D9'
         'tests/Nexalyt.Tests/RepairStartupTests.cs' = '261C5B1D19E7F5344233858D587D13D9689036B2672248D8C194A12A50C36D0F'
     }
@@ -303,7 +336,7 @@ function Assert-NexalytNativeSource {
         'src/Nexalyt.Desktop/MaintenanceJournal.cs' = 'E9F2AF60782048DC0A02B30769F7A72FFA3728C76F381AF7B2863BCC7FA6BCE8'
         'src/Nexalyt.Desktop/RecycleBinAccess.cs' = '6F84FDEA2476729EAD06966E3E391B9D1BDFC0D498263336D5304EEB0827517E'
         # Manual Temp only: batch intent hashes and outcome receipts. Held leaves and reviewed empty subfolders only, no recursive deletes.
-        'src/Nexalyt.Desktop/SafeCleaner.cs' = '44DB69CEFD8102613EA32E76E3E57063E30E7FE3F5B48625DED07D2BB3A9161F'
+        'src/Nexalyt.Desktop/SafeCleaner.cs' = '47AAB19976B0055B45D7CF3D2A334AD848E3BF3EDCAE6AB10004F689BC1FBD59'
     }
     if ($cleanerPins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace(([string][char]13 + [char]10), [string][char]10)
@@ -332,19 +365,20 @@ function Assert-NexalytNativeSource {
         if ($cpuHash -cne 'E8B3076C7145627C2599EDDCD7D26AA298CF9C072D6CFE2B52D439320B6E77F9') { throw 'CPU helper transport source drift: review elevation, trust and cleanup.' }
         return
     }
-    # Owner-approved fixed, one-shot Acer read with explicit UAC and owned local pipe.
+    # Owner-approved Acer packet checks. Elevation only via the launch broker.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/AcerSensorSnapshot.cs') {
         $canonicalAcer = $Content.Replace("`r`n","`n")
         $acerHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($canonicalAcer)))
-        if ($acerHash -cne '37478F8CE0C2B3E3A974A7693DF1E7BD90AAAE84980A0027D054DCE8DBE60BF1') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
+        if ($acerHash -cne 'F413AEB13196848A472CD81545CE79271CDB44CDFDF91CE80CEBA5B44E95C66C') { throw 'Acer snapshot source drift: review selectors, trust and cleanup.' }
         return
     }
-    # Fixed local read-only inventory: cached firmware (including type-2 board labels) only. No sensor or writer authority.
+    # Read-only overview. Explicit benchmark capture additionally reads DriverVersion
+    # beside DriverDesc under the same 32 validated local VIDEO entries. No write or device handle.
     $inventoryBoundary = 'src/Nexalyt.Desktop/WindowsOverviewInventory.cs'
     if ($RelativePath -ceq $inventoryBoundary) {
         $inventoryCanonical = $Content.Replace([string][char]13 + [char]10, [string][char]10)
         $inventoryHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($inventoryCanonical)))
-        if ($inventoryHash -cne 'D796E014AF21B1B0D24B80C8BB02B0511C16093878A4E8A0AA00567207C27135') {
+        if ($inventoryHash -cne 'E09C241C07081434C7505D75B5E96781662C4BDBEBE2D0C9C985252E0FC3476B') {
             throw 'System inventory source drift: review local read-only fields, bounds and exact hash.'
         }
     } elseif ($Content -match '\bRegistry(Key|Hive|View|ValueOptions)\b|Microsoft\.Win32\.Registry|\bRegistry\.(LocalMachine|CurrentUser|SetValue|GetValue)') {
@@ -360,16 +394,17 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs' -and $Content -match '\bCardEnvironmentReader\b') {
         throw "Card environment sensor activation outside the owned worker: $RelativePath"
     }
+    # rc.4: optional fixed gpu token only omits --no_track_gpu. Same PID, identity, input exclusion, pipe and stop checks.
     # Benchmark UAC relay: fixed executable, bounded input, authenticated local pipes and owned process cleanup.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingEtwRelay.cpp') {
         $relayHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
-        if ($relayHash -cne 'C8734C065A50B901F1ED548DCF307066B21AA3305DBAD869DC79AB425BE23CD8') { throw 'Gaming relay source drift: review launch, trust and cleanup.' }
+        if ($relayHash -cne '9B9EEA8035B97D66DF65AC324E8FE7DD3AE6D64A548876B8E006B46C2AAAFD7F') { throw 'Gaming relay source drift: review launch, trust and cleanup.' }
         return
     }
-    # Phase 02 signed, fixed-version console. Only reads one selected PID through bounded stdout.
+    # Phase 02 signed, fixed-version console. Same PID and arguments. Observe pipe faults and bound exit/drain waits.
     if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingCapture.cs') {
         $gamingSourceHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
-        if ($gamingSourceHash -cne 'EAA831F3B30289194E74BB94D5D03F9C2F945D36D18BE71D832458B9B91F079D') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
+        if ($gamingSourceHash -cne 'FCB13634FF5575DDCBAC3601EDDB7036E8183C898A236420A07864797FF8E5A6') { throw 'Gaming capture composition source drift: review binary, arguments, ownership and cleanup.' }
         return
     }
     $gamingDataSource = $RelativePath -cin @(
@@ -395,6 +430,12 @@ function Assert-NexalytNativeSource {
     # Owner11Dec: optional latency-specific instruction +24KiB projected evidence cap, same transport; ADR0017.
     # Optional Gaming Lab/Diagnostics query: fixed Google endpoint, explicit send, bounded selected evidence; no disk or process access.
     $gamingGeminiSource = $RelativePath -ceq 'src/Nexalyt.Desktop/GamingDiagnosis.cs'
+    if ($RelativePath -ceq 'src/Nexalyt.Desktop/GamingThermals.cs') {
+        # Optional hardware series share the same explicit Gaming send as the main projection.
+        # Outgoing labels are fixed keys or anonymous device ordinals, never source/device names.
+        $thermalHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n", "`n"))))
+        if ($thermalHash -cne 'C2FD99B892030232078F2589EC37CF8E31421DD6C05A09B9E86B274B39AD9A9D') { throw 'Review Gaming thermal projection, freshness, device identity and privacy.' }
+    }
     if ($gamingGeminiSource) {
         $geminiHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace([string][char]13 + [char]10, [string][char]10))))
         # Owner10Dec: same fixed Google host/headers/no redirects, 32KiB wire response and60s per request; administration schema4096tokens/16000chars only, existing chat defaults retained.
@@ -403,7 +444,16 @@ function Assert-NexalytNativeSource {
         # Approved analysis UI: current-event numeric focus, bounded before/inside/after windows and static local rule codes.
         # Transport class unchanged; no UI text, names, PIDs, paths, UTC, auto-send or collector added.
         # Review: artifacts/gaming-lab-fixes-20261212/analysis-source-review.json.
-        if ($geminiHash -cne '4BE72E8E3B9895CC75E9891037CCDEC9915536D7A986733AC4DDCD4EC0A4FED5') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # rc.12: explicit Gaming send only. Google v1beta streamGenerateContent SSE on the same allowlisted host.
+        # 24 KiB evidence (optional previewed chip IDs & driver versions), 8 turns, 128 KiB wire, 60s. One retry only
+        # for 500/502/503 before any answer, never quota, canceled, transport or partial response.
+        # Gaming chat review after rc.15: answer-first instruction, anonymous counts from the selected
+        # range, CPU window overlaps and per-adapter summaries. No process, service, path or adapter names.
+        # rc.16 anonymous times, categories and counts only. Checked against cc4d2e3
+        # from MaxQuestion to EOF: identical transport, limits and consent path.
+        # Post rc.18: numeric thermal observations, anonymous adapter phases and fixed advice codes.
+        # Transport from MaxQuestion through EOF unchanged. Existing 24 KiB gate and explicit Send retained.
+        if ($geminiHash -cne '777CC9E9736E4F14D8ADDEC737929D4DB2CD198EB7D1F7C5D4D06D9061DB7720') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or
@@ -441,11 +491,12 @@ function Assert-NexalytNativeSource {
     # Owner28Nov Live timeout fix: bounded request-correlated fixed phase codes on existing stderr; no raw stderr retained.
     # Integrated storage snapshot is admitted on second ordinary sample; no added read/retry or deadline; no new binding.
     # ADR0015: owned-child lifecycle and profile admission. Battery kinds require the integrated read-only profile.
+    # ADR0015: expose confirmed timeout retirement only. No change to process authority.
     $processBoundary = 'src/Nexalyt.Modules.Telemetry/IsolatedObservationProvider.cs'
     if ($RelativePath -ceq $processBoundary) {
         $processCanonical = $Content.Replace("`r`n", "`n")
         $processHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($processCanonical)))
-        if ($processHash -cne '7315DBACDE5F7D10B1E6FA0759AF84DBFB7A988D45735CCF9B687FC08F79A012') {
+        if ($processHash -cne '60A01FF92833D0072E49C2721843CD356B157202C43796182681A374C48F8E57') {
             throw 'Collector lifecycle source drift: review ADR0015, owned-child authority, tests and exact hash before changing this pin.'
         }
     } elseif ($RelativePath -cne 'src/Nexalyt.Modules.Telemetry/RecordingProcess.cs' -and $Content -match 'Process\.Start(?!Time\b)|\.Kill\s*\(') {
@@ -469,7 +520,7 @@ function Assert-NexalytNativeSource {
     if ($RelativePath -ceq $hostBoundary) {
         $hostCanonical = $Content.Replace("`r`n", "`n")
         $hostHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($hostCanonical)))
-        if ($hostHash -cne '28317AD37C985E8F2723DAC1D035B9A8CA49EB9EE456B3F3951D35E99E6531BD') {
+        if ($hostHash -cne '2DB9DBFB1BED534281F00A56B5711FFC3A1246A35F8617257E9654A4373FA021') {
             throw 'Collector host source drift: review ADR0015, static composition and startup/security tests before changing this pin.'
         }
     }
@@ -494,7 +545,7 @@ function Assert-NexalytNativeSource {
     $sensorBoundary = 'src/Nexalyt.Modules.Telemetry/NativeGpuReader.cs'
     if ($RelativePath -ceq $sensorBoundary) {
         $sensorHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Content.Replace("`r`n","`n"))))
-        if ($sensorHash -cne 'D6BBFF3E2D8D8B9491BC2E44A7483FB4D1EDD882EF9FE29CDC78EAFDADE4F71C') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
+        if ($sensorHash -cne '9D28C51D68C548233A5F8A16D99616DAEA0D20FF3EC223A22D49E5829ABCA309') { throw 'GPU source drift: review read-only ABI,bounds,cleanup,source trust and exact hash.' }
         return
     }
     if ($RelativePath -cne $hostBoundary -and $Content -match '\bWindowsNativeGpuApi\b') { throw "GPU sensor activation outside reviewed host: $RelativePath" }

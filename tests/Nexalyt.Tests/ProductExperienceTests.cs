@@ -130,6 +130,18 @@ public sealed class ProductExperienceTests
     // MSTest's STA await context does not pump that dispatcher across later tests.
     // Exercise the real continuation queue with a bounded frame instead of deadlocking
     // the fixture or extending the hang timeout.
+    // Product close normally persists window bounds to the signed-in user's profile.
+    // Nonparallel UI fixtures must opt out before enabling the product close handler.
+    internal sealed class TransientWindowPreferences : IDisposable
+    {
+        private readonly ProductPreferences _previous = AppPreferences.Current;
+        private static readonly System.Reflection.PropertyInfo Current = typeof(AppPreferences)
+            .GetProperty(nameof(AppPreferences.Current), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+
+        public TransientWindowPreferences() => Current.SetValue(null, _previous with { RememberWindow = false });
+        public void Dispose() => Current.SetValue(null, _previous);
+    }
+
     internal sealed class FixtureDispatcherContext : IDisposable
     {
         private readonly SynchronizationContext? _previous = SynchronizationContext.Current;
@@ -259,6 +271,7 @@ public sealed class ProductExperienceTests
     [DoNotParallelize]
     public void NestedLiveSelectionDoesNotScheduleWholeShellLocalization()
     {
+        using var preferences = new TransientWindowPreferences();
         using var context = new FixtureDispatcherContext();
         var model = new MainViewModel(new InactiveMeasurementProvider(TimeProvider.System));
         var window = new MainWindow(model);
@@ -361,11 +374,25 @@ public sealed class ProductExperienceTests
         var window = new MainWindow(model);
         try
         {
-            window.OpenHardwareMonitor();
             var page = (TabItem)window.FindName("HardwareTab");
+            Assert.IsNull(page.Content);
+            window.OpenHardwareMonitor();
+            var sensors = (HardwareMonitorView)page.Content;
+            Assert.IsTrue(sensors.Compact.IsChecked);
+            Assert.AreEqual(0, sensors.Readings.Items.Count);
+            Assert.AreEqual(System.Windows.Visibility.Visible, sensors.Empty.Visibility);
+            Assert.AreEqual(System.Windows.Visibility.Visible, sensors.Reset.Visibility);
+            sensors.Reset.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            Assert.IsTrue(sensors.All.IsChecked);
+            Assert.IsTrue(sensors.Readings.Items.Count > 0);
+            sensors.Search.Text = "cpu";
             window.OpenGeminiSettings();
+            Assert.AreEqual(0, sensors.Readings.Items.Count);
             Assert.IsTrue(((TabItem)window.FindName("SettingsTab")).IsSelected);
             window.ReturnFromSettings(); Assert.IsTrue(page.IsSelected);
+            Assert.AreSame(sensors, page.Content);
+            Assert.AreEqual("cpu", sensors.Search.Text);
+            Assert.IsTrue(sensors.Readings.Items.Count > 0);
             Assert.AreSame(page, window.FindName("HardwareTab")); Assert.AreEqual(0, model.MonitoringSamples);
         }
         finally

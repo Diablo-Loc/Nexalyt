@@ -1,5 +1,533 @@
 # Nexalyt — current progress
 
+## Product stability · local rc.28
+
+Installed rc.27 on one Windows x64 machine. Three launches closed normally. Real S3 sleep (29.27 s) retired both collectors and active Live resumed with fresh collectors. Pause, resume and close also retired their children. The second launch lost the optional board source. On the third launch PCH and the external sensor were both measured. The initial source error was not captured. The desktop could disable further attempts for the whole process after one error. rc.28 scopes a failed read to the current Hardware Monitor visit, retaining the exit, cooldown, identity and resource checks. No new source or privilege.
+
+## Product stability · local rc.27 (before installation)
+
+Ordinary Live reduces work before a bounded hardware-aware stop. A clean wake can start a fresh guarded session for previously running Live. Paused Live stays paused. A confirmed read timeout allows manual recovery in the same window. Unknown exits, integrity failures and unconfirmed cleanup do not qualify. Startup guidance, support journal lease conflicts, crash prompts, broker lifetime and optional libraries are separated from basic monitoring. Game setup observes Stop while connecting. Diagnostic startup has additional time for cold launch. Measurements, privileged commands and cleanup still require their original checks.
+
+ReleaseReview passed 2,073 ordinary and 3 scale recovery tests, 27 packaging cases and website checks. No real power plan mutation. Two short rc.26 resource traces replayed at six logical CPU counts and five RAM inputs completed all 60 combinations. The old policy stopped the two traces at 6.13 s and 20.30 s when normalized to two threads. These are policy simulations only. No physical sleep, elevated launch, hardware qualification, Windows maintenance or installation on rc.27. Verify real wake, sustained workload on small systems, mixed GPU drivers, consent expiry, journal writes on the previously affected account and USB DAC playback separately. No publication.
+
+## Hardware Monitor · local rc.26
+
+Reuse launch consent for verified sensors. The approved Acer preview reads only with Live and the visible monitor, at most every ten seconds. The two local companions remain outside distribution. Other machines retain ordinary sensors. The UI clears readings on stop, including a simulated power transition that left stale rows on rc.25. No public release or driver update.
+
+Build 16dc08a passed ReleaseReview (2,064 normal + 3 recovery tests, 27 packaging cases). The real power plan mutation is excluded by design. The local setup matched 532 payload files plus manifest. Both separately held PCH files retained their expected hashes. On the supported Acer the owner confirmed a single launch prompt, both temperatures and changing timestamps. Across 25 samples over 24.35 s the five processes averaged 0.257% machine CPU and 237.30 MiB private bytes combined, including 0.03% and 17.17 MiB for the board reader. Returning to Overview retired that process. The same four remaining processes averaged 0.192% and 237.02 MiB over 12.21 s, Live remained active. Short windows only. Absent consent and cancellation are fixture-tested. A real declined or expired session, long duration, USB DAC playback and other machines remain unqualified.
+
+## Hardware Monitor · private rc.25
+
+The owner approved the two previously qualified Acer files for local use only.
+The normal RC launch offers a manual reading on matching Compass_RTX hardware
+with both companions installed. The original snapshot boundary still validates
+the host, model, firmware, driver, PCI device and samples. It never runs on launch.
+Readings are timestamped, expire within five minutes and clear on Live stop.
+Firmware System, PCH, Acer external channel 2 and ACPI are distinct.
+The two private files are outside the installer and are not licensed for release
+by this change. No new driver, import or firmware command. The App.xaml.cs pin
+change covers only the RC availability guard.
+
+The optional first process scan waits during sensor discovery, up to sample
+12, except during game capture. Automatic Live remains the default and can
+be disabled for the next launch in General. Focused Release checks passed
+336/336 plus 27 packaging regressions. Real readings and the USB DAC playback
+symptom require separate observation. No audio recording or Windows change.
+
+## Hardware Monitor · private rc.24
+
+Device headers retain their icons. Nested headers and sensor values omit
+decorative icons. Compact places board readings after CPU and keeps distinct
+firmware zones, LPC, board, battery, CCD and GPU temperature channels. Real
+earlier Windows samples include ACPI _TZ.TZ01, which has no proven mapping
+to System or PCH. No change to acquisition, permissions or the disabled Acer
+snapshot. Release tests passed 333/333 plus 27 packaging checks.
+
+## Hardware Monitor · rc.22 review and private rc.23
+
+rc.22 installed and verified (532 entries plus manifest). Operator confirmed
+smooth group toggles, scrolling, switching tabs, compact reset and uninterrupted
+Live. Seconds 16–61, four processes on 20 logical CPUs, mean CPU 0.33% and
+peak private memory 249.3 MiB. This is a short observation, not frame timing.
+rc.23 removes per-reading expansion and the duplicate plot after operator
+review. Section expansion, inline statistics and pinning stay available.
+
+## Hardware Monitor · after private rc.21
+
+Compact now expands per device and returns to primary rows, including pins.
+Release HardwareMonitorTests covered 320/720/1100 px, independent expansion,
+search, reset and a 160-core fixture during updates. Reviewed WPF renders with
+supplied samples. Installed rc.21 does not contain these changes.
+
+Kept the existing table and filters. Removed the three remaining hover tips
+and the footer hint. Release HardwareMonitorTests passed 9/9 with supplied data,
+including accessible search and close controls. Source only, rc.21 unchanged.
+
+## Hardware Monitor · compact details after private rc.20
+
+rc.20 installed and verified 533/533 files. Four processes during the operator
+review of compact/full and CPU expansion. Over seconds 56–81, average CPU across
+20 logical processors was 0.486% and private memory averaged 248 MiB. These are
+process samples, not frame timing. The operator flagged hover clutter and missing
+primary readings. rc.21 moves details to explicit row selection and includes
+available power, clocks, cooling, distinct GPU temperatures, DIMMs and drive I/O.
+No new collection or change to the monitoring guard.
+
+## Hardware Monitor · compact default after private rc.19
+
+Private rc.19 (ac4d31b) upgraded in place with 533/533 files checked. The operator
+reported smooth scrolling and switching but too much information. Four processes
+were present before and after tab switches and exited on ordinary close. Local
+usage.csv windows (seconds from startup) on 20 logical CPUs, private memory sum:
+
+| Approximate activity | Seconds | Mean CPU | Mean MiB |
+| --- | --- | --- | --- |
+| Overview | 35–130 | 0.202% | 237.1 |
+| Monitor | 151–169 | 0.199% | 250.1 |
+| User interaction window | 173–199 | 0.233% | 252.6 |
+| Returned | 206–227 | 0.221% | 248.3 |
+
+Intervals are based on user confirmations, not input traces or frame timings.
+rc.20 defaults to primary readings and pinned rows. All exposes every channel,
+including CPU branches. A search in compact mode looks across all sensors.
+No new data sources, no release publication.
+
+## Hardware Monitor · grouped sensor table
+
+The selected first layout uses a fixed header, virtualized rows, session-only pins,
+device and temperature filters, accent-insensitive search and per-channel 60 s plots.
+Supplied WPF fixtures covered 308 readings at 320, 690 and 1024 DIP, scroll during
+updates and return from Settings. No new acquisition, install or on-device performance
+qualification. Existing rc.18 monitoring measurements predate this UI.
+
+## Gaming Lab · thermal evidence after rc.18
+
+Source and offline fixtures for archive, charts, A/B and anonymized Gemini context.
+The optional channels include GPU hotspot, memory junction, memory temperature,
+memory clock, fan, hottest CPU core, PCH, board, VRM, RAM, drives, ACPI and battery.
+Availability depends on existing validated providers. No new trace or API call.
+Test on a fresh installed benchmark before claiming hardware coverage. GPU and CPU
+thermal/power limit flags are not available from the current Gaming Lab sources.
+
+ReleaseReview passed 2,043 ordinary and 3 recovery tests, 27 packaging checks,
+zero build warnings/errors. Five new fixtures cover independent thermal channels,
+archive validation, capture gaps, per-device ordering and warm-window comparison.
+Read-only replay via the Release archive reader and the local Gemini projection
+preserved 60.36 FPS in all three existing BH3 sessions (34.81, 60.18 and 60.16 s).
+No hotspot or VRAM temperatures were inferred for those files. Live thermal
+coverage, UI rendering and Gemini responses remain unverified on this revision.
+
+## Hardware Monitor · private rc.18 verified · 29/12/2026
+
+Installed 1.0.7.88 from cea07a6, verified 533/533 payload files. ReleaseReview
+passed 2,038 ordinary and 3 recovery tests plus 27 packaging checks. Clean
+build. No UI, driver, guard or public release changes. See the Phase 01 plan
+for the NVIDIA ABI review and limits.
+
+Installed paired snapshot at 16:00:22 UTC matched nvidia-smi on temperature
+(50.32 °C), graphics clock (1,335 MHz), active VRAM (0 MiB) and total VRAM
+(8,188 MiB). 232 MiB were reserved. Power was 16.248 vs 20.87 W in the same
+query interval. The two readers sample independently. Exact power parity is
+open. Operator stop and close completed, 26 samples, worker and UI exit 0.
+
+Ordinary Live ran for 1,037.9 s with four stable process IDs. No forced GC
+in the app. Owner requested ending observation while the app stayed open.
+Combined CPU normalized over 20 logical processors, combined private MiB.
+Windows exclude transitions. Local artifacts/hw-live-ordinary-02/usage.csv.
+
+| View | Seconds | CPU | Mean MiB |
+| --- | --- | --- | --- |
+| Overview | 240–315 | 0.132% | 237.71 |
+| Hardware Monitor | 390–517 | 0.384% | 263.65 |
+| Overview | 560–668 | 0.177% | 269.99 |
+| Monitor after repeated switches | 770–920 | 0.461% | 272.64 |
+| Final Overview | 960–1037 | 0.193% | 271.40 |
+
+Peak observed 285.64 MiB from seconds 20–1037. Memory dropped during the
+second visible interval and ended above the initial baseline. Separate
+supplied-data view-model harness released 34,800/34,800 weak targets across
+600 visibility cycles after explicit GC in that harness only. This does not
+rule out long-term WPF retention. Other GPU vendors, full-load accuracy and
+physical sleep/resume remain separate qualification items.
+
+## Hardware Monitor · Live cost and visibility after e35f9d1 · 29/12/2026
+
+Hardware Monitor now retains its rolling summaries only while visible.
+Unchanged layouts reuse row bindings, stopped sensors avoid redundant
+notifications and logical processor names are formatted on demand.
+Shared Live sources remain available to other consumers. No layout,
+runtime permissions, source API, driver, guard or installer changes.
+
+The storage binding test now uses one WPF dispatcher with a separate
+stage-aware timeout. The former dispatcher timer could not observe
+hangs on its own thread. The original blocked call is unknown. The
+fixture passed in 73 ms in the full suite. ReleaseReview built with
+zero warnings/errors, passed 2,036 ordinary tests, 3 recovery tests
+and 27 packaging checks. The safe scope excludes real power plan
+mutation and does not run lint. Power transitions were simulated.
+
+Installed rc.17 recorded 0.30%, 0.37%, 0.15% combined CPU before,
+during and after the tab visit. All four processes exited. Private
+bytes were still above the starting level on return. These observations
+predate the code changes. See docs/plans/phase-01-trusted-monitor.md
+for paired readings, algorithm measurements, the NVIDIA discrepancies,
+denied independent NVMe check and remaining hardware qualification.
+No new build installed or published.
+
+## Hardware Monitor · backend after 6b1a7fc · 29/12/2026
+
+Windows 11 x64. Extended grouped PDH processor detail to 128 logical
+processors, 16 physical disks and 16 thermal zones with bounded channel
+fallback. Kept adapter readings independent of process overflow, joined
+GPU sources only by unique LUID, expired stale Intel measurements and
+hardened portable package selection. No new APIs, driver, collector, UI
+layout or runtime guard changes. No installer update or publication.
+
+Final ReleaseReview passed 2,033 ordinary and 3 recovery tests, 27 packaging
+checks, build with zero warnings and errors. Safe scope excludes real power
+plan mutation and skips lint. Intel worker fixtures now run isolated with
+stricter terminal assertions. One earlier 45 s inactivity abort with the
+hidden NVMe binding test active remains unexplained. It passed in 130 ms
+on the final unchanged rerun. See docs/plans/phase-01-trusted-monitor.md
+for the evidence, synthetic cost comparison and open real-device matrix.
+
+## Hardware Monitor · display corrections after rc.17 · 29/12/2026
+
+The table drops disconnected readings, counts a portable sample once across
+refreshes and reconnects, resets advanced statistics on reentry and identifies
+multiple CPU packages and DIMMs. The subtitle explains the statistics window.
+No new collectors or privileges. Three regressions reproduced before the fix.
+ReleaseReview passed with 2,015 ordinary tests, 3 recovery tests, 27 packaging
+checks and a clean Release build. The safe suite excludes the real power plan
+mutation and skips lint. No new installation or hardware measurement.
+See docs/plans/phase-01-trusted-monitor.md for hardware qualification limits.
+
+## Gaming Lab · rc.17 accepted for the tested scope · 29/12/2026
+
+The owner closed Gaming Lab after two timed runs and one manual stop on
+the installed 8fdfa3f build. The owner also confirmed normal launch without
+the previous interruption prompt. Reopening the three recordings and
+recomputing average FPS, 1% low and P99 covered 9,317 frame intervals.
+See docs/plans/gaming-event-correlation.md for results and open limits.
+Hardware Monitor is the next review. No publication or tag change.
+
+## 1.0.7-rc.17 · Startup support journal · private build 87
+
+An observed rc.16 startup dialog reported a missing prior close with no
+recorded exception. The cause of the missing close is unknown. Such markers
+remain in Support without interrupting startup. Keep recorded faults, crashes
+and Live failures eligible for prompts. Track the prior build when known,
+separate detection time from fault evidence and preserve clean exits across
+late delivery callbacks. The only App.xaml.cs change records a clean exit
+before journal disposal. Removing that line reproduces the prior source pin.
+No change to collector permissions, benchmark behavior or support transport.
+Private ReleaseReview passed 2,012 regular cases, 3 recovery-scale cases,
+27 packaging checks and website checks. Excludes power-plan mutation and
+lint. Replayed isolated journal fixtures against installed rc.16 and the
+rc.17 Release assembly. Normal interactive launch remains a user check.
+
+## 1.0.7-rc.16 · Gaming Lab investigation · private build 86
+
+Enable Truy vết lượt tới in the duration popup, then start the benchmark.
+Off by default and reset on use. The optional authenticated latency helper
+starts before frame capture and may require a separate UAC approval. Its
+300-second budget includes startup. Frame measurement remains independent
+of missing or interrupted trace evidence. No Windows configuration, service
+or anti-cheat changes. No new startup task. See docs/plans/gaming-event-correlation.md.
+
+The local drill-down covers retained request durations, hard faults, DPC/ISR
+peaks, foreground samples, SCM associations, nearby scheduled task events
+and sampled CPU windows. Names are local to the app and saved benchmark.
+Only bounded numerical and categorical projections accompany a chat request.
+Replayed six old recordings, 100 A/B projections and a synthetic overlay
+offline. Old recordings have no retroactive trace events. Real-game adapter
+coverage, privilege prompts, stop/close and cost of simultaneous capture
+remain open on the installed build. No live model evaluation of new fields.
+ReleaseReview passed 2,010 standard and 3 recovery-scale tests, 27 packaging
+regressions and website checks. Excludes explicit power-plan mutation and lint.
+
+## Gaming Lab chat review after rc.15 · source only
+
+Gaming chat now prioritizes the player's question and whole-scope recurrence
+over the default selected event. Removed mandatory external-tool advice.
+Derive long-frame counts from complete measured intervals, including selected
+ranges. Keep CPU windows crossing the event separate from in-frame samples.
+Summarize adapters independently by anonymous ID and align window boundaries.
+No new sensors, background work, raw identifiers, logs or transport changes.
+
+Offline review covered 115 Gaming Lab tests and 100 projections across six
+saved recordings, including A/B and optional configuration. Largest tested
+evidence was 13,379 bytes against 24 KiB. The native boundary source pin was
+reviewed against 7d93094. The safe Release review passed 2,008 tests before
+the final prompt refinements. The 115 Gaming Lab tests passed again afterward.
+
+Owner-approved checks used the Gaming Lab API with an anonymous session
+summary and the player's question, without chat history or machine details.
+Early replies over-attributed the stall and confused seconds with minutes.
+Added checks for those errors. The last reply correctly distinguished one
+long interruption from six shorter frames and avoided attributing a cause.
+It still predicted future stutters too strongly. A single session cannot
+predict recurrence or identify per-process disk activity. No installer or release.
+
+## 1.0.7-rc.15 · Gaming Lab file selection and comparison · private build 85
+
+Both Gaming Lab tabs share a file picker for A and B. Opening or reloading
+one side preserves the other. A failed read leaves the previous pair intact.
+Swapping sides keeps each stream and range with its session. File imports
+retain the four-session limit and the existing consent for unsaved eviction.
+
+Signed changes describe A minus B. Green favors A and red favors B on key
+performance readings. Lower P99 and fewer stutters are improvements. Show
+rates for unequal periods and keep the stricter ranking eligibility check.
+Avoid overlapping labels while retaining all plotted stutter markers.
+
+Offline WPF review used saved recordings including the full and manual-stop
+pair. Verified both directions, file reload, range changes and folder refresh.
+Different durations and a menu or window switch preclude a driver verdict.
+No new capture, external chat request or public release.
+
+## 1.0.7-rc.14 · Gaming Lab session review · private build 84
+
+Session, stream and range changes publish one coherent comparison. Clear the
+reference with the primary session. Rebind a value-equal spike to the active
+recording. Cache the KPI rows until the pair or range changes and materialize
+the expanded table only while it is open. Group hardware by scope and adapter.
+Emphasize key readings only for eligible comparisons. Removed unused analysis
+properties. Capture, driver access and Google transport remain unchanged.
+
+Offline checks used three existing recordings. Recalculating FPS, 1% Low, P99
+and stutter counts from 14,022 retained intervals matched the displayed metrics.
+Checked selection, range reset, chat focus and the comparison layout in inactive
+WPF at widths 685 and 1190. The reference switch probe observed one pair update
+instead of six and one KPI table update instead of four. Thread allocations
+fell from about 801 to 398 KiB per switch in that probe. This does not measure
+display refresh, in-game overhead or long-session behavior. Prior online Gemini
+and controlled cross-driver qualification items remain open. No public release.
+
+## 1.0.7-rc.13 · Gaming Lab capture profile · private build 83
+
+New game captures reuse the Overview inventory and read display driver versions
+once at start. Benchmarks retain that snapshot on save and reopen. Older files
+keep their historical labels. A model match alone cannot identify the renderer.
+The optional chat attachment previews selected configuration fields for one send.
+
+Checked two saved sessions, both driver versions from a read-only host inventory
+and an in-memory archive round trip. A real anonymous A/B answer reversed the
+1% Low winner. Local calculations now supply direction for each comparable KPI.
+Offline replay detected that contradiction. The approved follow-up returned busy.
+A simulated pair of 503s showed the local comparison after one automatic retry.
+Online answer quality after the change and a controlled game test across driver
+versions remain unverified. No public release.
+
+## 1.0.7-rc.12 · Gaming Lab comparison and chat · private build 82
+
+Gaming chat streams replies on an explicit send. The same message can retry once
+for HTTP 500/502/503 before an answer, respecting cancellation and the shared
+deadline. No automatic retry after quota, timeout, disconnect or an interrupted
+answer. Simplified composer, settings and in-thread evidence. The single-frame
+projection distinguishes elapsed CPU time from utilization, system I/O from game
+I/O and sample coverage from continuous observation.
+
+Analysis now compares A (viewed) and B (reference) separately for FPS and pacing.
+Expand the readings for scoped frame statistics, mean bucket times, hardware,
+process samples and per-model GPU context. No new collector. Different capture
+modes remain descriptive. Driver versions are optional numeric user labels,
+persisted on explicit save as a new archive. Never infer a past driver from
+the current PC. Numeric A/B summaries accompany an explicit question on a
+valid pair. Local names, paths, version labels and Windows log detail stay out
+of the automatic projection. User-entered questions can contain personal text.
+
+Checked saved-session replay, split scopes, thread switching, two settings widths,
+HTTP error fixtures, cancellation, label round-trip and one consented live Gemini
+chat on anonymous measurements. Replayed that response after correcting a false
+warning on an explicitly negated CPU-overload claim. The A/B projection was
+verified offline. Safe Release review passed 1,999 regular and 3 recovery-scale
+cases plus 27 packaging checks. No driver changes, physical refresh-rate proof
+or public release.
+
+## 1.0.7-rc.11 · Gaming Lab chat · private build 81
+
+Widen the floating analysis thread, prioritize selectable answers and keep
+the composer visible. Opening and coarse wheel motion are short and respect
+Windows animation preferences. No idle rendering loop. Enter sends, Shift+Enter
+inserts a line break. Preserve drafts and isolate history by selected scope.
+
+Remove the fixed answer outline, word target and forced minimal thinking
+for gaming. The selected evidence includes before/during/after summaries
+of complete frame intervals, temperature, disk throughput and anonymous
+CPU windows. No background sends. On explicit submission, up to eight
+complete prior exchanges (24 Ki characters) in the same scope accompany
+the question and the bounded 24 KiB evidence. Keep other assistants separate.
+Show conflicting timing claims with a measured correction and exclude those
+replies from follow-up prompts.
+
+Release build and 137 focused tests passed. Two authorized live Gemini
+calls on one saved event reproduced a suppressed answer and then an
+overconfident diagnosis. The final local comparison and instruction
+refinements were checked offline using the retained measurements and
+response, including two WPF sizes and chat context switching. No 120 Hz
+hardware qualification or guarantee of model accuracy. Private build only.
+
+## 1.0.7-rc.10 · Gaming Lab · private build 80
+
+Show descriptive differences for same-game sessions with different GPU
+timing settings. Keep overlays and performance verdicts off in that case.
+Use stutters per minute when usable durations differ by over 10%.
+Serialize WPF fixtures loading the same shared BAML resource across
+STA threads after reproducing a PackagePart stream race in the tests.
+Preserve reference spikes when reducing charts, separate GPU series and
+exclude the measured game from background rows, including older archives.
+Keep eight recent chat contexts. Reuse the same spike projection for the
+selected evidence and the session statistics.
+
+Release build and 134 focused tests passed. Replayed two local archives,
+40 retained event selections, range changes, two widths, chat switching
+and 56 process snapshots. Tested the configured Gemini model with user
+consent and anonymized evidence from one session. An early reply overstated
+causality and another misquoted CPU Busy. Show measured timings locally,
+reject conflicting labelled timings and keep rejected replies out of the
+next prompt. The final response matched the selected frame and suggested
+a same-scene replay. Generated advice still needs human review. No
+comparison archive, chat transcripts or personal files committed.
+Private test only. No public release.
+
+## 1.0.7-rc.9 · Gaming Lab · private build 79
+
+Reproduced an empty WPF selection with 20 retained events when switching
+recordings in installed rc.8. Synchronize the list with its current item,
+reuse the event list within an analysis scope and hide empty cards for
+quiet ranges. Keep assistant drafts bound to their session, stream and
+event. The optional selected evidence uses numeric readings at the
+nearest sensor instant, without device names or keys. No Google call.
+
+Release build and repository checks passed, 128 focused tests passed.
+Replayed two game archives through the WPF control in memory and checked
+all 40 event selections against local evidence, advice, verification
+and assistant scope. Exercised session switches, a five-event range,
+a quiet range and reset. Rendered the result panels at two widths.
+No changes to the measurement tab, capture, or public release.
+
+## 1.0.7-rc.8 · Gaming Lab · private build 78
+
+Verified two real one-minute game recordings from installed rc.7. GPU
+timing on captured 3,449 pairs. Off captured none. Both devices reported
+load at 56/56 and 55/56 instants. Capture helpers exited after each run.
+Keep device values separate in the summary, event windows and details.
+Count each measured instant once for coverage, including local Gemini
+context. No capture, default setting, measurement UI or network changes.
+
+ReleaseReview passed 1,983 safe tests, 3 recovery tests and 27 packaging
+checks. After the last per-event wording fix, reran repository checks,
+Release build, 126 focused tests, both archives and 40 retained events.
+See [Gaming Lab](docs/GAMING-LAB-AUDIT.md) for resource measurements and
+limits. No external AI call, public release or general FPS impact claim.
+
+## 1.0.7-rc.7 · Gaming Lab · private offline candidate · build 77
+
+Keep per-device samples when multiple 3D adapters are verified. Prevent
+mixed means, sparse-window thermal correlations and cross-event chat history.
+Bound reader shutdown, reject out-of-range archive time, use half-open
+selections and refine percentiles from complete retained intervals. Show
+0.1% Low only with at least 10,000 retained intervals.
+
+ReleaseReview passed 1,982 safe tests, three recovery scale tests and 27
+packaging checks. Replayed one previously saved game and the reference
+files locally. See [Gaming Lab](docs/GAMING-LAB-AUDIT.md) for measured
+costs and limitations. No live capture, install, external AI request or
+public release. Hybrid coverage on a new capture and in-game A/B are open.
+
+## 1.0.7-rc.6 · private Gaming Lab candidate · build 76
+
+Retain overlapping long stalls in the selected range and show the effective
+interval. Align relative imports with frame starts. Reject copy-only and
+ambiguous GPU mappings. Do not compare incompatible tracking modes. Keep
+unsaved sessions protected during admission, exit and maintenance restart.
+
+ReleaseReview passed 1,969 safe tests, three recovery scale tests and
+27 packaging checks. Release built with zero warnings or errors.
+The focused suite passed 217 tests. A read-only replay of the archived game
+run retained all 10,411 timing pairs. An interior selection picked the
+4.4-second interruption. The subsequent range excluded it from local and
+outgoing evidence. No network request, driver changes or new capture.
+See [Gaming Lab](docs/GAMING-LAB-AUDIT.md) for limits and follow-up.
+
+## 1.0.7-rc.5 · private Gaming Lab candidate · build 75
+
+New and pre-option profiles request GPU timing only on benchmark start.
+Explicit light mode is preserved. Hybrid GPU summaries suppress sparse or
+mixed adapter means. Multi-second stalls keep their full statistical weight
+and get separate advice and system read context, including in the bounded
+local Gemini payload. Mismatched capture modes cannot rank or overlay runs.
+
+Replayed a user-initiated game session from build 74 locally, without a new
+capture or external transmission. All intervals matched their frame timeline
+and the selected range excluded the earlier long stall. The archive retains
+aggregate coverage and up to 20 detailed spikes, not independent raw GPU
+truth. Additional devices and paired performance trials are still open.
+ReleaseReview passed 1,961 safe tests, three recovery scale tests and
+27 packaging checks. No public release.
+
+## 1.0.7-rc.4 · private Gaming Lab candidate · build 74
+
+Optional PresentMon GPU tracking is off by default. The benchmark layout
+is unchanged. Analysis now plots GPU Busy and Wait alongside frametime,
+retains paired sample coverage and separates single-frame observations
+from sustained drops. Mixed tracking modes prompt a matched rerun. See
+[Gaming Lab](docs/GAMING-LAB-AUDIT.md) for relay build and trial steps.
+
+ReleaseReview passed 1,959 safe tests, three recovery scale tests and
+27 packaging checks. Offline replay matched 196 intervals with identical
+FPS/P99 in both modes. Checked 482 paired timings over 17 reference streams.
+Live game compatibility, UAC and overhead still need a user-initiated run.
+No public release.
+
+Installed build 74 from 7565105 locally. All 532 files and recovery setup
+verified. Two window fixtures now opt out of saving bounds to the user
+profile. The fixture change is test-only. All 99 focused tests passed with
+installed assemblies. All four checked preference files matched the original
+digests after restoring the default field written during the first run.
+
+## 1.0.7-rc.3 · private stability candidate · build 73
+
+Manual Windows tools report timeout without replay. Independent read-only
+cleanup eligibility checks can continue after a failed source, but cancellation,
+pending recovery and restart still stop the queue. Temp and cache retention
+reports distinguish observed locks, denied access and nonempty folders.
+No new cleanup target or authority. Late Live helper retirement can clear
+a wait deadline, never an unconfirmed exit. Preserve the rolling resource
+limits. Reject malformed Gemini catalogs and release notes before UI use.
+
+ReleaseReview passed 1,953 safe cases, 3 recovery-scale cases and 27 packaging
+checks. Patched the test-only YAML dependency (ADR0009). No real cleanup,
+Windows repair, new network consent, rollback fault injection or publication.
+Eight-hour guard inputs are supplied samples. Real endurance, sleep/wake,
+multi-machine and supported OS qualification remain open. No retroactive
+attribution of retained files from older receipts.
+
+## 1.0.7-rc.2 · local Windows Refresh follow-up · build 72
+
+Installed rc.1 matched all 532 files. The selected run on Windows 11 completed
+DISM/SFC, WMI, DNS and policy reporting. No cleanup action was blocked.
+WSReset failed to start with Win32 740. The user phase continued. A missing
+WER archive was incorrectly counted as an incomplete scan. rc.2 delegates the
+fixed WSReset launch to Windows from the same standard UI and distinguishes
+missing optional roots from unreadable ones. No automatic rerun or restart.
+
+## 1.0.7-rc.1 · local Windows Refresh fix · build 71
+
+The 1.0.6 report showed successful integrity checks, DNS and a policy read.
+Store was deferred for servicing. Six cleanup entries were blocked again
+on retry. The old journal did not identify the worker. No process identity
+can be inferred from that run.
+
+The local candidate separates per-user actions from component servicing,
+rechecks protected work with a shared bounded grace period and keeps fixed
+hold codes in its receipts. WMI verification is read-only. The restart action
+is offered only for a fresh terminal result. It requires explicit confirmation
+and successful application shutdown preparation. The fixed local command
+does not force-close applications. No reboot, real file deletion or servicing
+operation is part of the fixture qualification. Public 1.0.6 remains unchanged.
+
 ## 1.0.6 · private release candidate · build 70
 
 The installed rc.5 (build 69) completed a default Windows Refresh on one Windows 11

@@ -13,7 +13,7 @@ internal static class WindowsOptionalRepairs
         new(WindowsRepairTask.FlushDns, "DNS · Làm mới cache tra cứu", true,
             "Dùng khi website phân giải sai địa chỉ. Xóa cache DNS hiện có, cần UAC; không đổi IP, DNS server hoặc VPN. Lần truy cập tiếp theo cần tra cứu lại. Không chứng minh kết nối đã hết lỗi."),
         new(WindowsRepairTask.ResetStoreCache, "Microsoft Store · Xử lý cache", true,
-            "Chạy wsreset.exe cho tài khoản đang mở Nexalyt, không dùng UAC. Microsoft Store có thể mở và dùng Internet. Không dùng -i, không gỡ/cài lại ứng dụng. Cần thử lại mở Store hoặc tải ứng dụng để xác minh."),
+            "Chạy wsreset.exe từ tài khoản đang mở Nexalyt. Windows có thể yêu cầu xác nhận quyền. Microsoft Store có thể mở và dùng Internet. Không dùng -i, không gỡ/cài lại ứng dụng. Cần thử lại mở Store hoặc tải ứng dụng để xác minh."),
         new(WindowsRepairTask.UserPolicyReport, "Chính sách · Xem kết quả áp dụng", false,
             "Chỉ đọc báo cáo chính sách của tài khoản hiện tại trên máy này. Có thể chứa tên tài khoản, miền và nhóm quyền; chỉ hiển thị trong phiên app, không lưu nội dung vào nhật ký hoặc tự gửi. Không gpupdate, không xóa/đổi chính sách.")
     ];
@@ -59,7 +59,9 @@ internal static class WindowsOptionalRepairs
         var operation = Guid.NewGuid();
         using var journal = new MaintenanceJournal(MaintenanceJournal.DefaultRoot, operation, "Windows Repair · " + task,
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(FormattableString.Invariant($"OptionalRepair/v1|{operation:N}|{task}")))));
-        journal.Append("Authorized", "Explicit selected standard-user Windows tool; no elevation, policy application, reinstall or automatic retry.");
+        journal.Append("Authorized", task == WindowsRepairTask.ResetStoreCache
+            ? "Selected Store cache reset from current account. Windows handles its own permission prompt. No reinstall or automatic retry."
+            : "Explicit selected standard-user Windows tool; no elevation, policy application, reinstall or automatic retry.");
         journal.Append("Started", task.ToString());
         try
         {
@@ -69,7 +71,8 @@ internal static class WindowsOptionalRepairs
                 JournalEvidence(result));
             return result;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+            or TimeoutException or InvalidDataException or InvalidOperationException or NotSupportedException or OperationCanceledException or System.Security.SecurityException)
         { journal.Append("RecoveryRequired", "Selected tool result is unverified. No automatic retry. " + error.GetType().Name); throw; }
     }
 }

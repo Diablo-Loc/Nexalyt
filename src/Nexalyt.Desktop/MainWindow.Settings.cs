@@ -66,7 +66,11 @@ public partial class MainWindow
         if (!_loaded && p.RememberWindow)
         { Width = Math.Clamp(p.Width, MinWidth, Math.Max(MinWidth, SystemParameters.WorkArea.Width - 24)); Height = Math.Clamp(p.Height, MinHeight, Math.Max(MinHeight, SystemParameters.WorkArea.Height - 24)); }
     }
-    private void OnExperienceWindowStateChanged(object? sender, EventArgs args) => _viewModel.SetLiveTrendVisible(LiveTab.IsSelected && WindowState != WindowState.Minimized);
+    private void OnExperienceWindowStateChanged(object? sender, EventArgs args)
+    {
+        _viewModel.SetLiveTrendVisible(LiveTab.IsSelected && WindowState != WindowState.Minimized);
+        TickAcerSnapshot();
+    }
     private bool PresentNow()
     {
         if (_viewModel.IsMinimized) { return false; }
@@ -84,7 +88,7 @@ public partial class MainWindow
         if (!_experienceEnabled) { return true; }
         if (AppPreferences.Current.MinimizeOnClose && !_explicitExit) { SystemCommands.MinimizeWindow(this); return false; }
         if (!_maintenanceCloseQueued && (_maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
-            (AppPreferences.Current.ConfirmUnsaved && _viewModel.HasUnsavedSystemRecordings)))
+            (AppPreferences.Current.ConfirmUnsaved && HasUnsavedRecordings)))
         {
             if (ProductMessage.ChooseClose(this) is not { } choice) { return false; }
             stopTasks = choice == ProductCloseChoice.StopAndClose;
@@ -106,10 +110,10 @@ public partial class MainWindow
     private void OnSupportIncidentCaptured() => Dispatcher.BeginInvoke(() => { if (!_closing) { TickSupportPrompt(); } });
     private void TickSupportPrompt()
     {
-        if (!_experienceEnabled || !_loaded || _closing || _supportPromptOpen || _supportPromptsShown.Count >= 3 || !IsActive || !IsEnabled ||
+        if (!_experienceEnabled || !_loaded || _closing || _supportPromptOpen || _supportPromptsShown.Count != 0 || !IsActive || !IsEnabled ||
             WindowState == WindowState.Minimized || _maintenance.IsWorking || HasActiveBenchmark || _viewModel.CanStopRecording ||
             SupportSession.Current is not { } session) { return; }
-        var incident = session.PendingIncident(DateTimeOffset.UtcNow, _supportPromptsShown);
+        var incident = session.FatalPrompt(DateTimeOffset.UtcNow);
         if (incident is null) { return; }
         _supportPromptOpen = true; _supportPromptsShown.Add(incident.Id);
         try

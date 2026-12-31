@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
@@ -15,6 +16,13 @@ internal static class Program
 {
     private static async Task<int> Main(string[] args)
     {
+        var board = args is [_, _, "--acer-board"];
+        if (board)
+        {
+            var version = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (version?.Contains("-rc.", StringComparison.Ordinal) != true) { return 2; }
+            args = args[..2];
+        }
         if (args is not [var pipeName, var parentText] || !pipeName.StartsWith("Nexalyt-Sensors-", StringComparison.Ordinal) ||
             !Guid.TryParseExact(pipeName[16..], "N", out _) || !int.TryParse(parentText, CultureInfo.InvariantCulture, out var parentId) || parentId <= 0)
         { return 2; }
@@ -33,6 +41,7 @@ internal static class Program
             using var output = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true };
             using var identity = WindowsIdentity.GetCurrent();
             var elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+            if (board) { return elevated ? await AcerBoardReader.RunAsync(parent, pipe, output).ConfigureAwait(false) : 3; }
             // No controller, network or PSU polling; never expose or call sensor Control setters.
             // Only explicitly elevated runs may open motherboard/SMBus access through installed PawnIO.
             var computer = new Computer();

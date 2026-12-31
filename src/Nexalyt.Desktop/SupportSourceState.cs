@@ -14,9 +14,13 @@ internal sealed record SupportGuardFailure(string Code, int LogicalProcessors, d
     int RequiredHighCpuIntervals, long PrivateLimitBytes, SupportGuardPoint[] Points)
 {
     internal bool Valid => Code is "PrivateMemoryBudgetExceeded" or "CpuBudgetExceeded" or "InvalidResourceSample" or "ResourcePointBoundExceeded" &&
-        LogicalProcessors is > 0 and <= 4096 && CpuLimitPercent == DevelopmentLab.ResourceBudget.MaximumCpuPercent &&
+        LogicalProcessors is > 0 and <= 4096 && (CpuLimitPercent == DevelopmentLab.ResourceBudget.MaximumCpuPercent ||
+            CpuLimitPercent == DevelopmentLab.ResourceBudget.ProductCpuLimit(LogicalProcessors)) &&
         RequiredHighCpuIntervals == DevelopmentLab.ResourceBudget.MaximumHighCpuIntervals && HighCpuIntervals is >= 0 and <= 3 &&
-        PrivateLimitBytes == DevelopmentLab.ResourceBudget.MaximumPrivateBytes && Points is { Length: <= 4 } && Points.All(p => p is not null && p.Valid);
+        (PrivateLimitBytes == DevelopmentLab.ResourceBudget.MaximumPrivateBytes ||
+            PrivateLimitBytes == DevelopmentLab.ResourceBudget.ProductPrivateLimit(8L << 30) ||
+            PrivateLimitBytes == DevelopmentLab.ResourceBudget.ProductPrivateLimit(16L << 30)) &&
+        Points is { Length: <= 4 } && Points.All(p => p is not null && p.Valid);
 }
 
 // No paths, usernames, serials, raw exceptions, process IDs or credentials.

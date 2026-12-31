@@ -490,6 +490,7 @@ internal sealed partial class MaintenanceViewModel
         var scope = CleanupGroups.Where(g => g.Selected && g.NeedsAnalysis).ToArray(); if (scope.Length == 0) { return; }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token); _scan = stop; CleanupQueueActive = true; SetBusy(true);
         CleanupFeedbackChanged("Đang phân tích các nhóm đã chọn…", "Đang phân tích");
+        var incomplete = new List<string>();
         try
         {
             foreach (var row in scope)
@@ -500,11 +501,25 @@ internal sealed partial class MaintenanceViewModel
                 var progress = new MaintenanceOperationProgress(text => { row.Details = text; row.Refresh(); }, () => accepting);
                 RepairResult result;
                 try { var work = run(AnalysisTask(row.Kind), progress); _active = work; result = await work; }
+                catch (Exception error) when (error is TimeoutException or InvalidDataException or IOException or
+                    System.ComponentModel.Win32Exception or UnauthorizedAccessException or NotSupportedException)
+                {
+                    // Eligibility reads are independent. Never admit a failed group to execution.
+                    var message = error is TimeoutException
+                        ? WindowsRefreshViewModel.Text("Hết thời gian chờ. Kiểm tra trước khi thử lại.", "Timed out. Check before retrying.")
+                        : WindowsRefreshViewModel.Text("Không đọc được kết quả phân tích.", "Analysis result unavailable.");
+                    result = new RepairResult("Unverified", message, -1, false, "");
+                }
                 finally { accepting = false; }
                 ApplyCleanupAnalysis(row, result);
                 row.Details = result.Summary + "\n" + result.NextStep + "\n" + result.Output; row.At = DateTimeOffset.UtcNow; row.Refresh();
-                CleanupFeedbackChanged(result.Summary, "Đã phân tích", result.State is "Cancelled" or "Failed" or "Unverified" or "Blocked"); if (result.State is "Cancelled" or "Failed" or "Unverified") { break; }
+                if (result.State is "Failed" or "Unverified" or "Blocked") { incomplete.Add(row.Name); }
+                if (result.State is "Cancelled" or "RecoveryRequired" || result.Restart || stop.IsCancellationRequested)
+                { incomplete.Clear(); CleanupFeedbackChanged(result.Summary, "Đã dừng", true); break; }
+                CleanupFeedbackChanged(result.Summary, "Đã phân tích", incomplete.Count > 0);
             }
+            if (incomplete.Count > 0 && !stop.IsCancellationRequested)
+            { CleanupFeedbackChanged("Chưa xác minh · " + string.Join(", ", incomplete), "Xem từng nhóm", true); }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception or System.Security.Cryptography.CryptographicException or OperationCanceledException)
         { CleanupFeedbackChanged("Phân tích chưa hoàn tất. Xem Trạng thái.", "Chưa hoàn tất", true); }
@@ -632,7 +647,12 @@ internal sealed partial class MaintenanceViewModel
             });
             Status = "Đã dừng trước lô tiếp theo. Quét lại toàn bộ để xem trước và xác nhận phần còn lại.";
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException or System.Security.Cryptography.CryptographicException)
+        catch (TimeoutException)
+        {
+            Status = WindowsRefreshViewModel.Text("Hết thời gian chờ. Kiểm tra lịch sử trước khi chạy lại.", "Timed out. Check history before retrying.");
+            report.Interrupted(Status);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException or OperationCanceledException or System.Security.Cryptography.CryptographicException or System.Security.SecurityException or NotSupportedException)
         { Status = "Chưa hoàn tất/xác minh lượt dọn. Không tự thử lại; xem lịch sử trước khi tiếp tục."; report.Interrupted(Status + "\n" + e.GetType().Name + ": " + e.Message + "\n" + latestProgress); }
         finally
         {
