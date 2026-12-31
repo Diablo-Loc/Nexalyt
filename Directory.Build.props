@@ -17,8 +17,8 @@
     <IsPackable>false</IsPackable>
     <Version>1.0.8</Version>
     <!-- File build revision stays monotonic so Setup can upgrade every RC safely. -->
-    <FileVersion>1.0.8.71</FileVersion>
-    <InformationalVersion>1.0.8-rc.1</InformationalVersion>
+    <FileVersion>1.0.8.99</FileVersion>
+    <InformationalVersion>1.0.8</InformationalVersion>
     <Product>Nexalyt (System Performance Suite)</Product>
   </PropertyGroup>
 </Project>
