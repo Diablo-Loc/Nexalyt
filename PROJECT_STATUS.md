@@ -1,6 +1,10 @@
 # Nexalyt — current progress
 
-## Product stability · local rc.27
+## Product stability · local rc.28
+
+Installed rc.27 on one Windows x64 machine. Three launches closed normally. Real S3 sleep (29.27 s) retired both collectors and active Live resumed with fresh collectors. Pause, resume and close also retired their children. The second launch lost the optional board source. On the third launch PCH and the external sensor were both measured. The initial source error was not captured. The desktop could disable further attempts for the whole process after one error. rc.28 scopes a failed read to the current Hardware Monitor visit, retaining the exit, cooldown, identity and resource checks. No new source or privilege.
+
+## Product stability · local rc.27 (before installation)
 
 Ordinary Live reduces work before a bounded hardware-aware stop. A clean wake can start a fresh guarded session for previously running Live. Paused Live stays paused. A confirmed read timeout allows manual recovery in the same window. Unknown exits, integrity failures and unconfirmed cleanup do not qualify. Startup guidance, support journal lease conflicts, crash prompts, broker lifetime and optional libraries are separated from basic monitoring. Game setup observes Stop while connecting. Diagnostic startup has additional time for cold launch. Measurements, privileged commands and cleanup still require their original checks.
 

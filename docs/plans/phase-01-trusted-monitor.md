@@ -3233,6 +3233,12 @@ The owner requested adaptive resource limits, bounded Live recovery, fewer modal
 
 Recovery creates a fresh read-only session only after confirmed retirement. No restart of recording, benchmark, hardware load, maintenance or elevated UI. Suspend fences reads first. Declining elevation leaves basic Live. Existing privileged commands, same-account requirement and driver restrictions remain. Preserve reports locally. Only a current fatal event can interrupt the user. Qualify using supplied observations, synthetic lifecycle transitions and ReleaseReview. No publication or real sleep, load, repair or driver installation.
 
+### rc.28 board recovery after the rc.27 trial
+
+On one installed rc.27 system, real sleep and wake preserved the UI and broker, retired both collectors and resumed active Live with fresh collectors. The resource samples under artifacts/stability-rc27 are short observations. The initial 128 s stable window averaged 0.229% of machine CPU and 231.8 MiB private memory. A separate 75.9 s window with the board reader averaged 0.170% and 250.9 MiB. Different runs cannot isolate marginal cost. The optional reader disappeared during the second launch and delivered measured PCH and external temperatures on the third. Its original exit cause is unknown.
+
+Keep the failure reason for the current visit even when the measurement ages out. Only leaving and revisiting the page clears the failure. A pending, cancelled, failed or unconfirmed owner still blocks replacement. The ten-second minimum since confirmed retirement applies across visits. No change to native paths, checks, read frequency, consent or other collectors. Test the gate with supplied task states. No forced hardware error on the machine.
+
 ### rc.27 recovery and compatibility
 
 The product guard checks combined process cost. CPU pressure at 1.5% slows presentation, with recovery below 1%. Memory enters conservation at five sixths of the cap and exits below three quarters. Optional process scans and the board reader yield first. The ordinary interval can move from one to two seconds. Recording and game capture retain their sampling cadence. Unknown RAM keeps the 350 MiB limit. A high CPU interval still counts toward a hard stop even with partial helper coverage. A missing helper never contributes a fabricated reading.

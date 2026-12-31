@@ -7,6 +7,26 @@ namespace Nexalyt.Tests;
 public sealed class AcerSensorSnapshotTests
 {
     [TestMethod]
+    public void BoardFailureNeedsNewVisitConfirmedExitAndFullCooldown()
+    {
+        var visit = new MainWindow.BoardVisit();
+        var exited = Task.FromResult(true);
+        var ready = TimeSpan.FromSeconds(10);
+        Assert.IsTrue(visit.CanStart(true, null, null));
+        visit.Fail("Unavailable");
+        Assert.IsFalse(visit.CanStart(true, exited, TimeSpan.FromHours(1)));
+        Assert.AreEqual("Unavailable", visit.Failure);
+        Assert.IsFalse(visit.CanStart(false, exited, ready));
+        Assert.IsNull(visit.Failure);
+        Assert.IsFalse(visit.CanStart(true, new TaskCompletionSource<bool>().Task, ready));
+        Assert.IsFalse(visit.CanStart(true, Task.FromCanceled<bool>(new CancellationToken(true)), ready));
+        Assert.IsFalse(visit.CanStart(true, Task.FromResult(false), ready));
+        Assert.IsFalse(visit.CanStart(true, exited, null));
+        Assert.IsFalse(visit.CanStart(true, exited, ready - TimeSpan.FromTicks(1)));
+        Assert.IsTrue(visit.CanStart(true, exited, ready));
+    }
+
+    [TestMethod]
     public void AutomaticReadNeedsVisibleIdleLiveAndMonotonicBoundedFrames()
     {
         Assert.IsTrue(MainWindow.BoardVisible(true, true, false, false));

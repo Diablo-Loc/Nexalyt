@@ -1031,7 +1031,23 @@ public partial class MainWindow : Window
     internal static bool CanSampleProcesses(bool gaming, int samples, bool sensorsRunning, string? status) =>
         gaming || !sensorsRunning || samples >= 12 || status is not (null or "Starting");
 
-    private bool _acerCompanions, _acerUnavailable;
+    private bool _acerCompanions;
+    private readonly BoardVisit _boardVisit = new();
+
+    // A failed sample blocks this visit. Neither pressure changes nor timer ticks
+    // may retry it. Child ownership and the cooldown survive navigation.
+    internal sealed class BoardVisit
+    {
+        internal string? Failure { get; private set; }
+        internal void Fail(string reason) => Failure = reason;
+        internal bool CanStart(bool selected, Task<bool>? previous, TimeSpan? sinceExit)
+        {
+            if (!selected) { Failure = null; return false; }
+            return Failure is null && (previous is null ||
+                previous.IsCompletedSuccessfully && previous.Result &&
+                sinceExit is { } elapsed && elapsed >= TimeSpan.FromSeconds(10));
+        }
+    }
     private long? _lastBoardExit;
     private long _retiredBoardCpu;
     private DevelopmentLab.ProcessResources? _boardResource;
@@ -1049,16 +1065,18 @@ public partial class MainWindow : Window
         var wanted = WantsBoard;
         if (!wanted) { _acerStop?.Cancel(); }
         _viewModel.ExpireAcerSnapshot(wanted);
-        if (wanted && !_acerUnavailable && AdministrationSession.Ready && !_portableSensorExitUnconfirmed &&
-            _portableSensorResource is { Elevated: true, Status: "Ready" or "Partial" } &&
-            (_acerTask is null || _acerTask.IsCompletedSuccessfully && _acerTask.Result) &&
-            (_lastBoardExit is null || _labTime.GetElapsedTime(_lastBoardExit.Value) >= TimeSpan.FromSeconds(10)))
+        var allowed = _boardVisit.CanStart(HardwareTab.IsSelected, _acerTask,
+            _lastBoardExit is { } exit ? _labTime.GetElapsedTime(exit) : null);
+        if (wanted && allowed && AdministrationSession.Ready && !_portableSensorExitUnconfirmed &&
+            _portableSensorResource is { Elevated: true, Status: "Ready" or "Partial" })
         {
             _acerStop?.Dispose();
             _acerStop = CancellationTokenSource.CreateLinkedTokenSource(_windowLifetime.Token);
             _acerTask = ReadAcerSnapshotAsync(_acerStop.Token);
         }
-        var notice = _viewModel.AcerNotice;
+        var notice = !wanted ? null : _acerTask is { IsCompletedSuccessfully: true } task && !task.Result
+            ? "Chưa xác nhận bộ đọc bo mạch đã thoát. Đã ngừng đọc để tránh chạy trùng."
+            : _boardVisit.Failure ?? _viewModel.AcerNotice;
         monitor.AcerNotice.Text = notice ?? string.Empty;
         monitor.AcerNotice.Visibility = notice is null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -1079,8 +1097,11 @@ public partial class MainWindow : Window
                 {
                     Captured = DateTimeOffset.UtcNow - System.Diagnostics.Stopwatch.GetElapsedTime(packet.SourceQpc),
                 });
-                _acerUnavailable = snapshot.PchStatus != "Measured";
-                if (_acerUnavailable) { _acerStop?.Cancel(); }
+                if (snapshot.PchStatus != "Measured")
+                {
+                    _boardVisit.Fail(_viewModel.AcerNotice ?? "Không đọc được cảm biến PCH.");
+                    _acerStop?.Cancel();
+                }
             }).Task, token), token);
         }
         catch (Exception error) when (SensorReadFailure(error) || error is ArgumentException)
@@ -1088,9 +1109,11 @@ public partial class MainWindow : Window
             var uncertain = error is System.IO.IOException { Message: "SensorHelperExitUnconfirmed" or "AdminLaunchUnverified" };
             if (uncertain || !token.IsCancellationRequested)
             {
-                if (!_closing && WantsBoard && !_acerUnavailable)
-                { _viewModel.SetAcerSnapshot(null, "Không đọc được cảm biến Acer/PCH."); }
-                _acerUnavailable = true;
+                if (!_closing && HardwareTab.IsSelected && _boardVisit.Failure is null)
+                {
+                    _viewModel.SetAcerSnapshot(null);
+                    _boardVisit.Fail("Không đọc được cảm biến Acer/PCH. Mở lại tab để thử lại.");
+                }
             }
             return !uncertain;
         }
