@@ -1,5 +1,38 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Final 1.0.9 source review after rc.2
+
+The last fixes use supplied inputs. They are newer than the installed rc.2.
+The helper now preserves a restart discovered between tools, including after a
+failed check. If an inconclusive localized DISM result coincides with a busy
+installer or unreadable servicing state before SFC, the receipt records both
+outcomes. Selected DNS and policy reads can continue. The hold cannot enable
+a repair or component cleanup. A missing or inaccessible component report is
+recorded without fabricating an exit code. The existing single retry for a busy
+read-only check also works with a lone update coordinator. No new retry for
+writes, lost authority, cancellation or missing journals was introduced.
+
+The Services advisor puts projected data in a user message and keeps the
+instruction separate. Preview and submission share the prepared request.
+The default page still contains at most 12 items. Full scope and continuation
+need explicit consent. Repeated notes share an index and absent fields are
+omitted. Dependency counts remain exact when long name lists are shortened.
+Unreachable tasks have no invented enabled state or successful exit. The
+client assembles changes from validated rows, checks the current inventory
+and rejects unsupported performance claims and unsafe instructions.
+
+Windows recorded a quota-related InvalidDataException from the Services
+send handler on 1.0.8. A full-suite regression test also caught a missing
+stale-data notice in the revised Task Scheduler error path. Both selectors
+now explain when old rows are view-only. The eligibility checks remain intact.
+
+With a fixed synthetic set of 520 items, the offline transport interrupted
+request 16 with HTTP 429. It retained 180 results and resumed 340 items with
+fresh consent. The 44 completed request bodies totaled 468,833 bytes against
+933,685 on the installed rc.2. This measures serialized request sizes only.
+No additional Google calls, Windows servicing or new installed build were
+used to validate these edits. Commercial packaging and hosted CI are separate.
+
 ## Windows refresh and Services advisor · 1.0.9 local trial
 
 The helper distinguishes an isolated update coordinator from a busy installer.

@@ -49,6 +49,89 @@ public sealed class AdministrationGeminiTests
         Assert.AreEqual("CalendarTrigger", data.GetProperty("items")[1].GetProperty("taskTriggers").GetString());
     }
     [TestMethod]
+    public void ServicePayloadIsCompactAndPreservesDependencyDirectionAndMultiplicity()
+    {
+        var data = Snapshot(520) with { Needs = "Có dịch vụ nào nên giữ để sao lưu không?" };
+        var first = AdministrationGemini.Batch(data, 0);
+        var bytes = System.Text.Encoding.UTF8.GetByteCount(first.Payload);
+        var total = Enumerable.Range(0, first.Pages).Sum(i => System.Text.Encoding.UTF8.GetByteCount(AdministrationGemini.Batch(data, i).Payload));
+        Console.WriteLine($"UTF-8 evidence bytes: first={bytes}, all={total}, instructions={System.Text.Encoding.UTF8.GetByteCount(AdministrationGemini.Instruction)}");
+        Assert.DoesNotContain("\n", first.Payload);
+        Assert.IsTrue(bytes < 6000);
+        using var doc = JsonDocument.Parse(first.Payload);
+        var row = doc.RootElement.GetProperty("items")[0];
+        Assert.AreEqual(1, row.GetProperty("dependencies").GetInt32());
+        Assert.AreEqual("OwnedDependency", row.GetProperty("dependencyNamesFirst16")[0].GetString());
+        Assert.AreEqual(0, row.GetProperty("dependents").GetInt32());
+        Assert.IsFalse(row.TryGetProperty("lastTaskResult", out _));
+    }
+
+    [TestMethod]
+    public void UnreadableSchedulerRowsAreNotDisabledOrSuccessfulTasks()
+    {
+        var gap = TaskItem with { CanToggle = false, Definition = "", State = 0, Enabled = false, LastResult = 0 };
+        var snapshot = Snapshot() with { Complete = false,
+            Targets = [new("t0", gap.Name, null, gap, gap.Advice), new("t1", TaskItem.Name, null, TaskItem, TaskItem.Advice)] };
+        var batch = AdministrationGemini.Batch(snapshot, 0);
+        using var json = JsonDocument.Parse(batch.Payload);
+        var items = json.RootElement.GetProperty("items");
+        Assert.AreEqual("Chưa đọc được", items[0].GetProperty("status").GetString());
+        Assert.IsFalse(items[0].TryGetProperty("lastTaskResult", out _));
+        Assert.AreEqual(0, items[1].GetProperty("lastTaskResult").GetInt32());
+        var observation = AdministrationGemini.LocalObservation(batch.Targets);
+        Assert.Contains("1 tác vụ theo lịch", observation);
+        Assert.Contains("1 nguồn chưa đọc được", observation);
+    }
+
+    [TestMethod]
+    public void LongDependencyListsKeepCountsAndEveryIdWithoutAddingARequest()
+    {
+        var snapshot = Snapshot(12);
+        var names = string.Join("; ", Enumerable.Range(0, 20).Select(i => "Dependency" + i + new string('a', 150)));
+        var targets = snapshot.Targets.Select(item => item with { Service = item.Service! with { Dependencies = names, Dependents = names } }).ToArray();
+        var batch = AdministrationGemini.Batch(snapshot with { Targets = targets }, 0);
+        Assert.AreEqual(1, batch.Pages);
+        Assert.IsTrue(System.Text.Encoding.UTF8.GetByteCount(batch.Payload) <= 24 * 1024);
+        using var json = JsonDocument.Parse(batch.Payload);
+        var root = json.RootElement;
+        Assert.IsTrue(root.GetProperty("namesPerListLimit").GetInt32() < 16);
+        Assert.AreEqual(12, root.GetProperty("items").GetArrayLength());
+        foreach (var item in root.GetProperty("items").EnumerateArray())
+        {
+            Assert.AreEqual(20, item.GetProperty("dependencies").GetInt32());
+            Assert.AreEqual(20, item.GetProperty("dependents").GetInt32());
+        }
+    }
+
+    [TestMethod]
+    public void ServiceReplyCannotOverrideProtectionOrContradictKeep()
+    {
+        var service = Service("Protection") with { Publisher = "Microsoft Corporation" };
+        var batch = AdministrationGemini.Batch(Snapshot() with { Targets = [new("s0", "Protection", service, null, service.Advice)] }, 0);
+        var raw = Answer(batch).Replace("Tôi cần biết tính năng bạn đang dùng trước khi đề xuất.",
+            "Hãy tắt Protection để tăng 50 FPS.", StringComparison.Ordinal);
+        var response = AdministrationGemini.Parse(raw, batch);
+        Assert.AreEqual("keep", response[0].Decision);
+        Assert.DoesNotContain("tắt Protection", AdministrationGemini.Summary(response));
+        Assert.DoesNotContain("50 FPS", AdministrationGemini.Summary(response));
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void InventoryFailuresCannotEscapeTheAsyncServiceOrTaskSelector()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel();
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicePageCoreAsync((_, _) => throw new InvalidDataException("row"), true));
+        Assert.IsFalse(model.ServicesFresh);
+        ProductExperienceTests.PumpFixtureTask(model.ReadTaskPageCoreAsync((_, _) => throw new System.ComponentModel.Win32Exception(5), true));
+        Assert.IsFalse(model.TasksFresh);
+        ProductExperienceTests.PumpFixtureTask(model.ReadTaskPageCoreAsync((_, _) => throw new System.Xml.XmlException("invalid"), true));
+        Assert.IsFalse(model.TasksFresh);
+        Assert.IsFalse(model.AdministrationInventoryComplete);
+    }
+
+    [TestMethod]
     public void AllLoadedItemsHaveStableNonoverlappingBatchesAndExplicitPartialCoverage()
     {
         var snapshot = Snapshot(31) with { Complete = false }; var ids = new List<string>();
@@ -330,6 +413,15 @@ public sealed class AdministrationGeminiTests
             var send = composer.Children.OfType<System.Windows.Controls.WrapPanel>().Single().Children.OfType<System.Windows.Controls.Button>().First();
             var bounds = send.TransformToAncestor(frame).TransformBounds(new System.Windows.Rect(send.RenderSize));
             Assert.IsTrue(bounds.Bottom <= frame.ActualHeight && bounds.Top >= 0, "Send must stay visible without scrolling.");
+            var review = footer.Children.OfType<System.Windows.Controls.Expander>().Single();
+            review.IsExpanded = true;
+            frame.Measure(new(frame.Width, frame.Height)); frame.Arrange(new(0, 0, frame.Width, frame.Height)); frame.UpdateLayout();
+            var previewScroll = (System.Windows.Controls.ScrollViewer)review.Content;
+            Assert.IsTrue(previewScroll.ViewportHeight >= 40);
+            var expanded = send.TransformToAncestor(frame).TransformBounds(new System.Windows.Rect(send.RenderSize));
+            Assert.IsTrue(expanded.Bottom <= frame.ActualHeight && expanded.Top >= 0);
+            review.IsExpanded = false;
+            frame.Measure(new(frame.Width, frame.Height)); frame.Arrange(new(0, 0, frame.Width, frame.Height)); frame.UpdateLayout();
             foreach (var scale in new[] { 1d, 1.5, 2d })
             {
                 var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Math.Ceiling(frame.Width * scale), (int)Math.Ceiling(frame.Height * scale), 96 * scale, 96 * scale, System.Windows.Media.PixelFormats.Pbgra32);
@@ -389,6 +481,101 @@ public sealed class AdministrationGeminiTests
     }
 
     [TestMethod]
+    [DataRow("cancel")]
+    [DataRow("disconnect")]
+    [DataRow("truncated")]
+    [DataRow("malformed")]
+    [DataRow("bad-envelope")]
+    public async Task InterruptedClientStopsBeforeNextPageAndRetainsValidatedRows(string interruption)
+    {
+        var batch = AdministrationGemini.Batch(Snapshot(25), 0);
+        using var cancel = new CancellationTokenSource();
+        var sent = 0;
+        using var handler = new Handler((_, token) =>
+        {
+            sent++;
+            if (sent == 2)
+            {
+                if (interruption == "cancel") { cancel.Cancel(); token.ThrowIfCancellationRequested(); }
+                if (interruption == "disconnect") { throw new HttpRequestException("offline"); }
+            }
+            var answer = sent == 1 ? Answer(batch) : Answer(AdministrationGemini.Batch(batch.Snapshot, 1));
+            var reason = sent == 2 && interruption == "truncated" ? "MAX_TOKENS" : "STOP";
+            if (sent == 2 && interruption == "malformed") { answer = "{"; }
+            var response = sent == 2 && interruption == "bad-envelope" ? "[]" : JsonSerializer.Serialize(
+                new { candidates = new[] { new { finishReason = reason, content = new { parts = new[] { new { text = answer } } } } } });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(response) });
+        });
+        using var client = new GamingGemini(handler, TimeSpan.FromSeconds(5));
+        var partial = await Assert.ThrowsExactlyAsync<AdministrationAiPartialException>(() =>
+            AdministrationGemini.AnalyzeScopeAsync(batch, true, true, "gemini-test", "fixture-key",
+                client.AskAdministrationAsync, null, cancel.Token));
+        Assert.AreEqual(2, sent);
+        CollectionAssert.AreEqual(batch.Targets, partial.Rows.Select(r => r.Target).ToArray());
+        Assert.IsTrue(AdministrationGemini.IsRequestFailure(partial.InnerException!));
+        if (interruption == "truncated") { Assert.IsInstanceOfType<GeminiIncompleteException>(partial.InnerException); }
+        if (interruption == "cancel") { Assert.IsInstanceOfType<OperationCanceledException>(partial.InnerException); }
+    }
+
+    [TestMethod]
+    public void QuestionPreviewMatchesPayloadWithOnlyMostRecentCompleteContext()
+    {
+        var page = AdministrationGemini.Batch(Snapshot(18), 1);
+        var question = new string('x', 600) + " Cần VPN.";
+        string[] history = ["older turn " + new string('a', 180), "latest " + new string('b', 180)];
+        var prepared = AdministrationGemini.ForQuestion(page, question, history, null);
+        Assert.AreNotEqual(page.Snapshot.Review, prepared.Snapshot.Review);
+        CollectionAssert.AreEqual(page.Targets, prepared.Targets);
+        using var sent = JsonDocument.Parse(prepared.Payload);
+        using var preview = JsonDocument.Parse(AdministrationGemini.Preview(prepared));
+        Assert.IsTrue(JsonElement.DeepEquals(sent.RootElement, preview.RootElement));
+        var needs = sent.RootElement.GetProperty("needs").GetString()!;
+        StringAssert.Contains(needs, question);
+        StringAssert.Contains(needs, "latest");
+        Assert.DoesNotContain("older turn", needs);
+        Assert.AreEqual("ok", AdministrationGemini.LimitText("ok🎮", 3));
+        Assert.Throws<IOException>(() => AdministrationGemini.ForQuestion(page, new('a', 1001), [], null));
+    }
+
+    [STATestMethod]
+    [DoNotParallelize]
+    public void FullConsentDoesNotSurviveAChangedInventoryRow()
+    {
+        using var dispatcher = new ProductExperienceTests.FixtureDispatcherContext();
+        using var model = new MaintenanceViewModel();
+        var services = Enumerable.Range(0, 20).Select(i => Service("Fixture" + i)).ToArray();
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => services));
+        var before = model.CaptureAdministrationAi(false, false, false);
+        Assert.AreEqual(20, before.Targets.Length);
+        Assert.IsTrue(model.AdministrationAiScopeCurrent(before.Targets));
+        // The view sorts names alphabetically. Change the last reviewed row,
+        // not the last enumeration result (Fixture19 can be on page 1).
+        var after = before.Targets.Select(t => t.Service!).ToArray();
+        after[^1] = after[^1] with { Start = 4 };
+        ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => after));
+        Assert.IsFalse(model.AdministrationAiScopeCurrent(before.Targets));
+        Assert.IsTrue(model.AdministrationAiScopeCurrent(before.Targets.Take(12).ToArray()));
+        Assert.IsFalse(model.AdministrationAiScopeCurrent(before.Targets.Skip(12).ToArray()));
+    }
+
+    [TestMethod]
+    public void AdviceShowsReviewedTargetAndImpactAndRejectsInventedPerformanceBenefits()
+    {
+        var batch = AdministrationGemini.Batch(Snapshot(), 0);
+        var raw = Answer(batch, "manual", "low").Replace("Tôi cần biết tính năng bạn đang dùng trước khi đề xuất.",
+            "Đảm bảo tăng 60 FPS và tiết kiệm 3 GB RAM.", StringComparison.Ordinal);
+        var answer = AdministrationGemini.Summary(AdministrationGemini.Parse(raw, batch));
+        Assert.DoesNotContain("60 FPS", answer);
+        StringAssert.Contains(answer, "Owned0");
+        StringAssert.Contains(answer, "Có thể ảnh hưởng tính năng ứng dụng.");
+        var conflict = Answer(batch).Replace("Có thể ảnh hưởng tính năng ứng dụng.", "Hãy tắt Owned0 để tối ưu.", StringComparison.Ordinal);
+        Assert.DoesNotContain("tắt Owned0", AdministrationGemini.Parse(conflict, batch).Single().Impact);
+        var guarantee = Answer(batch).Replace("Tôi cần biết tính năng bạn đang dùng trước khi đề xuất.",
+            "Guaranteed 60 FPS gain.", StringComparison.Ordinal);
+        Assert.DoesNotContain("60 FPS", AdministrationGemini.Summary(AdministrationGemini.Parse(guarantee, batch)));
+    }
+
+    [TestMethod]
     public async Task StructuredTransportKeepsFixedEndpointHeaderKeyNoToolsAndExactReviewedEvidence()
     {
         var batch = AdministrationGemini.Batch(Snapshot(), 0);
@@ -399,7 +586,13 @@ public sealed class AdministrationGeminiTests
             var body = await request.Content!.ReadAsStringAsync(token); Assert.IsFalse(body.Contains("fixture-key", StringComparison.Ordinal));
             using var json = JsonDocument.Parse(body);
             var instruction = json.RootElement.GetProperty("systemInstruction").GetProperty("parts")[0].GetProperty("text").GetString()!;
-            StringAssert.Contains(instruction, batch.Payload); StringAssert.Contains(instruction, "trợ lý quản trị Dịch vụ");
+            Assert.IsFalse(instruction.Contains(batch.Payload, StringComparison.Ordinal));
+            StringAssert.Contains(instruction, "trợ lý quản trị Dịch vụ");
+            var user = json.RootElement.GetProperty("contents")[0];
+            Assert.AreEqual("user", user.GetProperty("role").GetString());
+            var parts = user.GetProperty("parts");
+            Assert.AreEqual(2, parts.GetArrayLength());
+            Assert.AreEqual(batch.Payload, parts[1].GetProperty("text").GetString());
             Assert.AreEqual("application/json", json.RootElement.GetProperty("generationConfig").GetProperty("responseMimeType").GetString());
             Assert.IsFalse(json.RootElement.TryGetProperty("tools", out _)); Assert.AreEqual(1, json.RootElement.GetProperty("contents").GetArrayLength());
             return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { candidates = new[] { new { finishReason = "STOP", content = new { parts = new[] { new { text = Answer(batch) } } } } } })) };

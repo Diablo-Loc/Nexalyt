@@ -1,5 +1,4 @@
 using System.IO;
-using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -61,7 +60,7 @@ public partial class GeminiSettingsView : UserControl
             GeminiPreferences.Save(key, GeminiPreferences.Model);
             KeyInput.Clear(); return true;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or ArgumentException)
+        catch (Exception error) when (GeminiPreferences.IsStorageFailure(error))
         { SettingsStatus.Text = UiText.Translate("Không lưu được cấu hình có bảo vệ. Key không được lưu dạng văn bản; kiểm tra quyền thư mục cục bộ."); return false; }
     }
     private void SaveKey(object sender, RoutedEventArgs args) => LoadModels(sender, args);
@@ -81,7 +80,7 @@ public partial class GeminiSettingsView : UserControl
             SettingsStatus.Text = UiText.Translate($"Đã tải {models.Count} mô hình. Bạn có thể chọn trong khung chat.");
         }
         catch (OperationCanceledException) { if (!lifetime.IsCancellationRequested) { SettingsStatus.Text = UiText.Translate("Kết nối quá thời gian. Bạn có thể thử lại."); } }
-        catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or System.Text.Json.JsonException or InvalidDataException or ArgumentException or InvalidOperationException or TimeoutException or CryptographicException or UnauthorizedAccessException)
+        catch (Exception error) when (GamingGemini.IsRequestFailure(error))
         { if (!lifetime.IsCancellationRequested) { SettingsStatus.Text = UiText.Translate(error is InvalidDataException or ArgumentException ? error.Message : "Chưa kết nối được Google. Kiểm tra mạng rồi thử lại."); } }
         finally { _loading = null; KeyInput.IsEnabled = LoadModelsButton.IsEnabled = SaveKeyButton.IsEnabled = true; }
     }

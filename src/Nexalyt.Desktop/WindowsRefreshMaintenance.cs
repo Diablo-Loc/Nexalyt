@@ -41,7 +41,7 @@ internal static class WindowsRefreshMaintenance
     {
         RefreshResult? current = null;
         var attempted = false;
-        RefreshResult Finish(string overall, string state, string detail, bool restart = false, int? exit = null)
+        RefreshResult Finish(string overall, string state, string detail, bool restart = false, int? exit = null, WindowsRepairTask? unavailable = null)
         {
             current ??= new(operation, overall, restart, false, Enumerable.Range(0, 4).Select(index =>
                 new RefreshProgress(index, index == 0 ? restart ? "RestartRequired" : "Partial" : "Skipped", index == 0 ? detail : "")).ToArray()) { VerificationOnly = verifyOnly };
@@ -49,7 +49,9 @@ internal static class WindowsRefreshMaintenance
             if (exit.HasValue) { detail += FormattableString.Invariant($" Exit={exit}."); }
             if (steps[1].State == "Completed" && steps[2].State == "Completed")
             { steps[3] = new(3, state == "Verified" || state == "NotNeeded" ? "Completed" : restart ? "RestartRequired" : "Partial", detail,
-                exit.HasValue ? steps[3].Task : null); }
+                exit.HasValue ? steps[3].Task : unavailable); }
+            else if (restart && steps[3].State == "Skipped" && !steps.Any(s => s.State == "RestartRequired"))
+            { steps[3] = new(3, "RestartRequired", "Windows requires a restart before maintenance."); }
             var final = current with { State = overall, RestartRequired = restart, RecoverySuggested = !restart && overall is "Partial" or "Failed" && current.RecoverySuggested,
                 Steps = steps, Maintenance = new(state, detail, attempted) };
             persist(final); foreach (var step in final.Steps) { progress.Report(step); } return final;
@@ -109,7 +111,7 @@ internal static class WindowsRefreshMaintenance
             var index = task == WindowsRepairTask.ScanHealth ? 1 : 2;
             if (onWaiting is not null) { await onWaiting(index); }
             await (delay ?? Task.Delay)(TimeSpan.FromSeconds(2), token);
-            var status = await WaitForIdleAsync(servicing, canContinue, token,
+            var status = await WaitForIdleAsync(ForChecks, canContinue, token,
                 onWaiting is null ? null : () => onWaiting(index), delay);
             if (status.RestartRequired) { return first with { Restart = true }; }
             if (status.ActiveTask) { waitExpired = true; return first; }
@@ -120,7 +122,7 @@ internal static class WindowsRefreshMaintenance
             progress.Report(retry);
             token.ThrowIfCancellationRequested();
             if (!canContinue()) { throw new OperationCanceledException(); }
-            status = WindowsServicingState.Observe(servicing);
+            status = WindowsServicingState.Observe(ForChecks);
             if (status.RestartRequired) { return first with { Restart = true }; }
             if (status.ActiveTask) { return first; }
             return await run(task);
@@ -152,6 +154,12 @@ internal static class WindowsRefreshMaintenance
             current = core;
             if (core.State != "Completed")
             {
+                if (core is { UnparsedCheck: WindowsRepairTask.ScanHealth, Steps: [_, _, { State: "Skipped" }, _] })
+                {
+                    // The fallback already exhausted its wait. A blocked check
+                    // permits only the existing independently guarded hand-off.
+                    return Finish("Partial", "Blocked", core.Steps[2].Detail);
+                }
                 if (!verifyOnly && !core.RestartRequired && waitForWorkers &&
                     (core.UnparsedCheck is not null || core.State is "Failed" or "Partial" && core.Steps.Any(s => s.State is "Partial" or "Failed")))
                 {
@@ -174,7 +182,14 @@ internal static class WindowsRefreshMaintenance
             if (!chainAnalysis && waitForWorkers && preflight.ActiveTask && !preflight.RestartRequired) { preflight = await CheckReadiness(); }
             if (preflight.RestartRequired) { return Finish("RestartRequired", "Skipped", "Windows requires a restart before component maintenance.", true); }
             if (preflight.ActiveTask && !chainAnalysis) { return Finish("Partial", "Blocked", "Windows integrity passed; another servicing task prevents component maintenance."); }
-            var analysis = await Invoke(WindowsRepairTask.AnalyzeComponents, "Analyzing replaced Windows components.");
+            RepairResult analysis;
+            try { analysis = await Invoke(WindowsRepairTask.AnalyzeComponents, "Analyzing replaced Windows components."); }
+            catch (WindowsRefresh.CheckUnavailableException error) when (!verifyOnly)
+            {
+                // The report executable was unavailable, not a failed journal or an
+                // unconfirmed cleanup. Do not invent an exit or run a cleanup.
+                return Finish("Partial", "Unverified", error.Detail, unavailable: WindowsRepairTask.AnalyzeComponents);
+            }
             if (analysis.Restart) { return Finish("RestartRequired", "RestartRequired", "Windows requires a restart before component verification.", true); }
             if (analysis.ExitCode == 0 && analysis.State == "NotNeeded")
             { return await CompleteAsync("NotNeeded", "Windows integrity passed; component cleanup is not recommended."); }

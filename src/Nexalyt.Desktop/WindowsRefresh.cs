@@ -278,6 +278,10 @@ internal static class WindowsRefresh
         }
         RefreshResult Finish(string state, bool restart = false, WindowsRepairTask? unparsed = null)
         {
+            // A restart discovered by a readiness check has no tool exit of its own.
+            // Preserve the original failed/partial step and record the actual hold.
+            if (restart && steps[3].State == "Pending" && !steps.Any(step => step.State == "RestartRequired"))
+            { steps[3] = new(3, "RestartRequired", "Windows requires a restart before maintenance."); }
             for (var index = 0; index < steps.Length; index++)
             {
                 if (steps[index].State == "Pending") { steps[index] = steps[index] with { State = "Skipped" }; progress.Report(steps[index]); }
@@ -326,7 +330,14 @@ internal static class WindowsRefresh
             {
                 var availability = await beforeFallback();
                 if (availability.RestartRequired) { return Finish("RestartRequired", true); }
-                if (availability.ActiveTask) { return Finish(attempted ? "Partial" : state); }
+                if (availability.ActiveTask || availability.Unreadable)
+                {
+                    Update(2, "Skipped", availability.Unreadable ? "Servicing status unavailable." : $"ServicingBusy:{availability.HoldCode}");
+                    // DISM has exited. Retain its inconclusive receipt even when
+                    // servicing prevents the independent SFC verification.
+                    return Finish(attempted ? "Partial" : state,
+                        unparsed: !attempted && failure is not null && UnknownOutput(failure) ? WindowsRepairTask.ScanHealth : null);
+                }
             }
             var check = await Invoke(2, WindowsRepairTask.VerifyFiles);
             if (check.Restart || check.State == "Cancelled") { return Stop(2, check, WindowsRepairTask.VerifyFiles); }
@@ -762,7 +773,7 @@ internal static class WindowsRefresh
                             moving => active is null ? Task.CompletedTask : Send(new("RefreshProgress", "",
                                 Progress: active with { Detail = moving ? "WorkerActive" : "WorkerWaiting" })));
                 }
-                catch (Exception error) when (task is WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles &&
+                catch (Exception error) when (task is WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles or WindowsRepairTask.AnalyzeComponents &&
                     error is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or
                     System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 or 5 or 740 })
                 { throw new CheckUnavailableException(error); }

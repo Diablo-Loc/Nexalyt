@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Net.Http;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -101,7 +100,7 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
     {
         if (_refreshingModels || _request is not null || !GeminiPreferences.HasKey || Models.SelectedItem is not GeminiModelOption model) { return; }
         try { GeminiPreferences.Save(GeminiPreferences.Key, model.Id); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        catch (Exception error) when (GeminiPreferences.IsStorageFailure(error))
         { Status.Text = "Chọn được model cho lượt này, nhưng chưa lưu được lựa chọn trên máy."; }
     }
     private void NewConversation(object sender, RoutedEventArgs args)
@@ -127,7 +126,7 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
             { GeminiPreferences.SetModels(models); Models.SelectedIndex = Math.Max(0, models.ToList().FindIndex(m => m.Id == GeminiPreferences.Model)); Status.Text = ""; }
         }
         catch (OperationCanceledException) { if (!_disposed) { Status.Text = "Đã dừng hoặc hết thời gian tải model. Có thể thử lại."; } }
-        catch (Exception error) when (error is ArgumentException or InvalidDataException or HttpRequestException or IOException or JsonException or InvalidOperationException)
+        catch (Exception error) when (GamingGemini.IsRequestFailure(error))
         { if (!_disposed) { Status.Text = ErrorMessage(error); } }
         finally { _request = null; if (!_disposed) { SetBusy(false); } }
     }
@@ -161,7 +160,7 @@ public partial class DiagnosticsChatView : UserControl, IDisposable
         { if (!_disposed) { conversation.Add(new("TRẠNG THÁI", "Đã dừng hoặc quá 60 giây. Câu hỏi được giữ lại. Google có thể đã xử lý yêu cầu; Nexalyt không tự gửi lại.")); } }
         catch (GeminiIncompleteException error)
         { if (!_disposed) { if (error.PartialText.Length > 0) { conversation.Add(new("GEMINI · CHƯA ĐẦY ĐỦ", error.PartialText)); } conversation.Add(new("TRẠNG THÁI", error.Message)); } }
-        catch (Exception error) when (error is ArgumentException or InvalidDataException or HttpRequestException or IOException or JsonException or InvalidOperationException)
+        catch (Exception error) when (GamingGemini.IsRequestFailure(error))
         { if (!_disposed) { conversation.Add(new("TRẠNG THÁI", ErrorMessage(error))); } }
         finally
         {

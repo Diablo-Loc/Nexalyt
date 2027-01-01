@@ -35,6 +35,10 @@ internal static class GeminiPreferences
         Changed?.Invoke();
     }
 
+    internal static bool IsStorageFailure(Exception error) =>
+        error is IOException or InvalidDataException or UnauthorizedAccessException or System.Security.SecurityException
+            or CryptographicException or JsonException or ArgumentException or NotSupportedException;
+
     internal static Saved? Read(string directory)
     {
         try
@@ -52,7 +56,7 @@ internal static class GeminiPreferences
             }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or CryptographicException or JsonException or ArgumentException) { return null; }
+        catch (Exception error) when (IsStorageFailure(error) || error is InvalidOperationException) { return null; }
     }
 
     internal static void Write(string directory, Saved value)

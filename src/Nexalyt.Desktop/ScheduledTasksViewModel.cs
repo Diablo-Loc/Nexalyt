@@ -53,7 +53,8 @@ internal sealed partial class MaintenanceViewModel
             _taskSelected = ScheduledRows.FirstOrDefault(t => t.Path == selected?.Path && t.Definition == selected.Definition);
             Changed(nameof(ScheduledRows)); ScheduledStatus = $"{_tasks.Count(t => t.Definition.Length > 0)} tác vụ · {_tasks.Count(t => t.Definition.Length == 0)} nguồn chưa đọc đủ. " + (page.Complete ? "Đã hết danh sách kiểm kê." : "Còn nguồn chưa đọc · có thể quét tiếp.") + " Không đổi Windows.";
         }
-        catch (Exception e) when (e is IOException or COMException or UnauthorizedAccessException or OperationCanceledException or System.Text.Json.JsonException) { ScheduledStatus = AdministrationFailure(e) + "; dữ liệu cũ chỉ để xem; tải lại trước khi thay đổi."; }
+        catch (Exception e) when (e is OperationCanceledException || InventoryReadFailure(e))
+        { ScheduledStatus = InventoryReadStatus(e, "Task Scheduler"); }
         finally { _active = null; _scan = null; SetBusy(false); TaskNotify(); }
     }
     internal static ScheduledItem[] MergeTaskPage(IEnumerable<ScheduledItem> before, IEnumerable<ScheduledItem> page) => before.Concat(page).GroupBy(t => (t.Path.ToUpperInvariant(), t.Definition.Length == 0 ? t.Note : "")).Select(g => g.Last()).OrderBy(t => t.Path, StringComparer.OrdinalIgnoreCase).ToArray();

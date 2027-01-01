@@ -3,7 +3,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
@@ -611,7 +610,7 @@ public partial class GamingLabView : UserControl
             if (pair is { Readings.Length: > 0 }) { Unavailable("Phản hồi Gemini bị ngắt."); }
             else { answer.Update("Gemini", error.PartialText, "Phản hồi bị ngắt trước khi hoàn tất.", retry: true); }
         }
-        catch (Exception error) when (error is ArgumentException or InvalidDataException or HttpRequestException or IOException or JsonException or InvalidOperationException)
+        catch (Exception error) when (GamingGemini.IsRequestFailure(error))
         {
             var message = error is ArgumentException or InvalidDataException ? error.Message
                 : error is HttpRequestException ? "Không kết nối được Google. Kiểm tra mạng rồi thử lại."
@@ -662,7 +661,7 @@ public partial class GamingLabView : UserControl
     {
         if (_updatingGeminiModels || GeminiModel.SelectedItem is not GeminiModelOption model || !GeminiPreferences.HasKey) { return; }
         try { GeminiPreferences.Save(GeminiPreferences.Key, model.Id); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        catch (Exception error) when (GeminiPreferences.IsStorageFailure(error))
         { GeminiAnswer.Text = "Model đã chọn dùng cho lượt gửi này; chưa lưu được lựa chọn trên máy."; }
     }
     private bool _loadedTargets;
