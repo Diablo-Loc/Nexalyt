@@ -49,7 +49,10 @@ internal static class AdministrationGemini
         Không hứa giảm CPU/RAM, tăng FPS, máy mượt hoặc an toàn tuyệt đối khi không có số đo.
         Mục tiêu là giảm chạy nền không cần thiết, tiết kiệm CPU/RAM và tránh gián đoạn chơi game.
         Phân biệt tiềm năng tiết kiệm với mức đã đo. Không coi tắt càng nhiều là càng tốt; ưu tiên thủ công khi phù hợp.
-        Mỗi đề xuất phải nêu bước kiểm chứng trước/sau và cách khôi phục trong Nexalyt, không đưa lệnh ngoài app.
+        Với đề xuất thay đổi, nêu cách kiểm chứng trước/sau và khi nào cần hoàn tác. Nexalyt tự hiện hướng dẫn khôi phục.
+        Không hướng dẫn bấm nút, menu, đường dẫn giao diện hoặc lệnh. Khi nên giữ nguyên, đừng yêu cầu thay đổi để thử.
+        dependencyNamesFirst16 là các dịch vụ mà mục này cần. dependentNamesFirst16 là những dịch vụ cần mục này.
+        Nếu A có dependent B thì B phụ thuộc vào A. Không đảo chiều quan hệ và không suy tác dụng chỉ từ tên.
         Dịch vụ Windows/bảo mật/driver, mục không đủ dữ liệu hoặc eligible=false: keep hoặc unknown.
         Ưu tiên keep/unknown khi không biết nhu cầu; không khuyên disable bộ cập nhật chỉ để tối ưu.
         Nếu cần biết nhu cầu mới đánh giá được, đặt đúng một câu hỏi cụ thể trong question, tối đa 160 ký tự.
@@ -113,8 +116,12 @@ internal static class AdministrationGemini
     internal static string Summary(AdministrationAiAdvice[] rows)
     {
         if (rows.Length == 0) { return "Chưa nhận được kết quả."; }
+        const string recovery = "Nếu mất tính năng hoặc không cải thiện, mở Khôi phục và xem trước thay đổi đã lưu.";
         if (rows.Length <= BatchSize && rows.All(r => r.Reply == rows[0].Reply) && rows[0].Reply.Length > 0)
-        { return rows[0].Reply; }
+        {
+            return rows.Any(r => r.Target.Eligible && r.Decision is "manual" or "disable" or "enable")
+                ? rows[0].Reply + "\n\n" + recovery : rows[0].Reply;
+        }
 
         // Each response only sees one page. Combine validated decisions from all pages locally.
         var choices = rows.Where(r => r.Target.Eligible && r.Decision is "manual" or "disable" or "enable")
@@ -133,8 +140,56 @@ internal static class AdministrationGemini
         if (questions.Length > 0 && rows.Length > 1)
         { summary.Append("\n\n").Append(questions[0].Name).Append(" · ").Append(questions[0].Question); }
         if (choices.Length > 0)
-        { summary.Append("\n\nThử từng mục và so CPU, RAM ở cùng tác vụ. Khôi phục nếu mất tính năng hoặc không cải thiện."); }
+        { summary.Append("\n\nThử từng mục và so CPU, RAM ở cùng tác vụ. ").Append(recovery); }
+        else if (rows.FirstOrDefault(r => r.Target.Service is { Dependents.Length: > 0 }) is { } linked)
+        {
+            var dependent = linked.Target.Service!.Dependents.Split("; ", StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (dependent is not null)
+            { summary.Append("\n\n").Append(Text(dependent)).Append(" phụ thuộc vào ").Append(Text(linked.Name)).Append(". Thay đổi kiểu khởi động có thể ảnh hưởng đến cả hai."); }
+        }
+        else if (rows.Length == 1) { summary.Append("\n\n").Append(rows[0].Reason); }
         return summary.ToString();
+    }
+
+    // UI navigation is provided by Nexalyt. Never turn model-invented button names into instructions.
+    private static bool GivesUiSteps(string value) =>
+        value.Replace("nút thắt", "", StringComparison.OrdinalIgnoreCase).Contains("nút ", StringComparison.OrdinalIgnoreCase) ||
+        value.Contains("bấm ", StringComparison.OrdinalIgnoreCase) ||
+        value.Contains("nhấn ", StringComparison.OrdinalIgnoreCase) ||
+        value.Contains("click ", StringComparison.OrdinalIgnoreCase);
+
+    private static string WithoutUiSteps(string reply)
+    {
+        if (!GivesUiSteps(reply)) { return reply; }
+        // Retain complete explanatory sentences before an invented instruction.
+        var start = 0;
+        while (start < reply.Length)
+        {
+            var end = reply.IndexOf(". ", start, StringComparison.Ordinal);
+            if (end < 0 || GivesUiSteps(reply[start..end])) { break; }
+            start = end + 2;
+        }
+        return reply[..start].TrimEnd();
+    }
+
+    internal static string LocalObservation(AdministrationAiTarget[] targets)
+    {
+        if (targets.Length == 0) { return ""; }
+        var active = targets.Count(t => t.Service is { Type: not 0, State: 4 });
+        var services = targets.Count(t => t.Service is { Type: not 0 });
+        var tasks = targets.Count(t => t.Task is not null);
+        var linked = targets.Count(t => t.Service is { Type: not 0, Dependents.Length: > 0 });
+        var text = new StringBuilder("Đối chiếu tại máy · ");
+        if (services > 0)
+        {
+            text.Append(active).Append('/').Append(services).Append(" dịch vụ đang chạy. ");
+            if (linked > 0) { text.Append(linked).Append(" dịch vụ có mục khác phụ thuộc. "); }
+        }
+        if (tasks > 0)
+        { text.Append(tasks).Append(" tác vụ theo lịch. Lịch được bật không có nghĩa tác vụ đang chạy. "); }
+        if (targets.Length > services + tasks)
+        { text.Append(targets.Length - services - tasks).Append(" nguồn chưa đọc được. "); }
+        return text.Append("Giữ nguyên trước khi xác định mục thực sự tốn tài nguyên lúc máy chậm.").ToString();
     }
 
     internal static AdministrationAiBatch Batch(AdministrationAiSnapshot snapshot, int page)
@@ -187,7 +242,7 @@ internal static class AdministrationGemini
             !root.TryGetProperty("items", out var rows) || rows.ValueKind != JsonValueKind.Array || rows.GetArrayLength() != batch.Targets.Length)
         { throw new InvalidDataException("AI trả sai phạm vi hoặc thiếu mục; chưa sử dụng kết quả."); }
         Shape(root, ["review", "reply", "items"]);
-        var reply = Field(root, "reply", 1000, allowLines: true);
+        var reply = WithoutUiSteps(Field(root, "reply", 1000, allowLines: true));
         var result = new Dictionary<string, AdministrationAiAdvice>(StringComparer.Ordinal);
         foreach (var row in rows.EnumerateArray())
         {
@@ -205,15 +260,20 @@ internal static class AdministrationGemini
             var alreadyDisabled = decision == "disable" && (target.Service is { Start: 4 } || target.Task is { Enabled: false });
             var invalidChange = (decision is "manual" or "disable" && target.Service is { Dependents.Length: > 0 }) ||
                 decision == "manual" && target.Service is { Start: 3 };
-            if (!target.Eligible || manualUnsupported || alreadyEnabled || alreadyDisabled || invalidChange)
+            var inventedSteps = GivesUiSteps(reason) || GivesUiSteps(impact) || GivesUiSteps(question);
+            if (!target.Eligible || manualUnsupported || alreadyEnabled || alreadyDisabled || invalidChange || inventedSteps)
             {
                 if (decision is "manual" or "disable" or "enable") { reply = ""; }
                 decision = target.Eligible ? "unknown" : "keep"; risk = "unknown";
-                reason = "Đề xuất AI không phù hợp phạm vi/trạng thái được app xác minh. Giữ nguyên; xem lời khuyên cục bộ.";
+                reason = target.Eligible ? "Giữ nguyên và đối chiếu trạng thái tại máy trước khi thay đổi." : "Mục chỉ xem. Nexalyt giữ nguyên cấu hình.";
                 impact = target.Local.Reason[..Math.Min(target.Local.Reason.Length, 220)];
                 question = "";
             }
-            if (question.Length > 0) { decision = "unknown"; risk = "unknown"; }
+            if (question.Length > 0)
+            {
+                if (decision is "manual" or "disable" or "enable") { reply = ""; }
+                decision = "unknown"; risk = "unknown";
+            }
             result.Add(id, new(target, decision, risk, reason, impact, question, reply));
         }
         // A rejected suggestion may also occur in the free-form reply. Never display it unfiltered.
@@ -280,7 +340,8 @@ internal sealed partial class MaintenanceViewModel
             ? (selectedOnly ? ScheduledSelected is { } t ? new[] { t } : [] : ScheduledRows).Select((t, i) => new AdministrationAiTarget("t" + i, t.Name, null, t, t.Advice)).ToArray()
             : (selectedOnly ? ServiceSelected is { } s ? new[] { s } : [] : Services).Select((s, i) => new AdministrationAiTarget("s" + i, s.Display, s, null, ServiceCatalog.Recommend(s, _administrationNeeds))).ToArray();
         if (targets.Length > AdministrationGemini.MaximumTargets) { throw new IOException("Phạm vi vượt 10.000 mục; chọn mục hoặc lọc nhóm nhỏ hơn trước khi gửi."); }
-        return new(Guid.NewGuid().ToString("N"), targets, all ? _tasksComplete && _serviceComplete : tasks ? _tasksComplete : _serviceComplete,
+        return new(Guid.NewGuid().ToString("N"), targets, all && _tasksComplete && _serviceComplete &&
+            targets.All(t => t.Service is not { Type: 0 } && t.Service is not { Limit.Length: > 0 } && t.Task is not { Definition.Length: 0 }),
             machine ? $"Windows {Environment.OSVersion.Version}; {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}; {Environment.ProcessorCount} bộ xử lý logic. Không có số đo CPU/RAM theo từng mục." : "Không gửi thông tin máy.", needs);
     }
     internal bool AdministrationAiTargetCurrent(AdministrationAiTarget target) =>

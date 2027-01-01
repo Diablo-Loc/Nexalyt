@@ -141,6 +141,8 @@ public partial class ServicesAutorunsView
         if (!IsAdministrationAiOpen || _aiRequest is not null) { return; }
         try
         {
+            _aiWholeScope.IsChecked = false;
+            _aiConsent.IsChecked = false;
             _aiSnapshot = _model.CaptureAdministrationAi(ServiceSections.SelectedIndex == 1, _aiScope.SelectedIndex == 0, _aiMachine.IsChecked == true, _aiScope.SelectedIndex == 2);
             if (_aiScope.SelectedIndex == 2) { _aiSnapshot = AdministrationGemini.Prioritize(_aiSnapshot); }
             _aiOriginalScope = _aiSnapshot;
@@ -156,7 +158,7 @@ public partial class ServicesAutorunsView
         {
             _aiBatch = AdministrationGemini.Batch(_aiSnapshot, page); _aiPreview.Text = _aiBatch.Payload;
             _aiConsent.IsChecked = false; FitAdministrationAi();
-            _aiStatus.Text = $"Lô {page + 1}/{_aiBatch.Pages} · {_aiBatch.Targets.Length}/{_aiSnapshot.Targets.Length} mục trong phạm vi. " + (_aiSnapshot.Complete ? "Đã hết nguồn kiểm kê; vẫn có thể có mục không đọc đủ." : "Kiểm kê còn phần chưa đọc; không đại diện toàn máy.");
+            _aiStatus.Text = $"Lô {page + 1}/{_aiBatch.Pages} · {_aiBatch.Targets.Length}/{_aiSnapshot.Targets.Length} mục trong phạm vi. " + (_aiSnapshot.Complete ? "Đã hết nguồn kiểm kê; vẫn có thể có mục không đọc đủ." : "Chỉ xét phạm vi này. Danh sách không đại diện toàn máy.");
         }
         catch (IOException error) { _aiBatch = null; _aiStatus.Text = error.Message; _aiPreview.Text = ""; }
         AiBusy(false);
@@ -182,7 +184,7 @@ public partial class ServicesAutorunsView
         _aiStatus.Text = "Đang kiểm kê đầy đủ dịch vụ và tác vụ · chỉ đọc trên máy, chưa gửi Google…";
         try
         { await _model.ReadAllAdministrationAsync(request.Token); request.Token.ThrowIfCancellationRequested(); _aiScope.SelectedIndex = 2; }
-        catch (Exception error) when (error is IOException or OperationCanceledException) { _aiStatus.Text = error is OperationCanceledException ? "Đã dừng kiểm kê; chưa gửi Google." : error.Message; }
+        catch (Exception error) when (error is IOException or InvalidDataException or OperationCanceledException) { _aiStatus.Text = error is OperationCanceledException ? "Đã dừng kiểm kê; chưa gửi Google." : error.Message; }
         finally { _aiRequest = null; _aiConsent.IsChecked = false; AiBusy(false); if (IsAdministrationAiOpen) { CaptureAdministrationAi(); } }
     }
     private void AiBusy(bool busy)
@@ -218,7 +220,8 @@ public partial class ServicesAutorunsView
             }
             else
             {
-                var context = "Câu hỏi mới nhất: " + question + "\nHội thoại trước (dữ liệu): " + string.Join("\n", _aiChatContext);
+                var context = _aiChatContext.Count == 0 ? question :
+                    "Câu hỏi mới nhất: " + question + " | Hội thoại trước (dữ liệu): " + string.Join(" | ", _aiChatContext);
                 batch = AdministrationGemini.Batch(batch.Snapshot with { Review = Guid.NewGuid().ToString("N"), Needs = context[..Math.Min(context.Length, 1000)] }, batch.Page);
             }
         }
@@ -275,7 +278,14 @@ public partial class ServicesAutorunsView
         }
         catch (OperationCanceledException) { AddAdministrationMessage("Nexalyt", "Đã dừng hoặc kết nối hết thời gian. Câu hỏi vẫn được giữ lại; tôi không tự gửi lại.", false); _aiStatus.Text = "Đã dừng."; }
         catch (Exception error) when (AdministrationGemini.IsRequestFailure(error))
-        { AddAdministrationMessage("Nexalyt", error is InvalidDataException or InvalidOperationException ? error.Message : "Chưa kết nối được Gemini. Câu hỏi được giữ lại để bạn thử lại.", false); _aiStatus.Text = "Chưa nhận được trả lời hợp lệ."; }
+        {
+            _aiConsent.IsChecked = false;
+            if (!IsAdministrationAiOpen || !IsLoaded) { return; }
+            var failure = error is InvalidDataException or InvalidOperationException ? error.Message : "Chưa kết nối được Gemini. Câu hỏi vẫn được giữ lại.";
+            var local = AdministrationGemini.LocalObservation(batch.Targets);
+            AddAdministrationMessage("Nexalyt", failure + "\n\n" + local, false);
+            _aiStatus.Text = "Gemini chưa trả lời · không tự gửi lại.";
+        }
         finally { _aiRequest = null; AiBusy(false); }
     }
     internal void ShowAdministrationAiResults(AdministrationAiAdvice[] rows)
@@ -351,7 +361,7 @@ public partial class ServicesAutorunsView
     {
         if (_aiRequest is not null) { return; }
         _aiMessages.Children.Clear(); _aiChatContext.Clear(); _aiChatCharacters = 0; _aiChatQuestion = null; _aiPartialRows = []; _aiNeeds.Clear();
-        _aiResumeQuestion = null; _aiConsent.IsChecked = false;
+        _aiResumeQuestion = null; _aiWholeScope.IsChecked = false; _aiConsent.IsChecked = false;
         if (IsAdministrationAiOpen) { CaptureAdministrationAi(); }
         var welcome = AddAdministrationMessage("Nexalyt", "Bạn đang gặp vấn đề gì? Tôi sẽ đối chiếu danh sách và giúp bạn chọn bước xử lý.", false);
         if (_aiQuestionSuggestions.Parent is Panel previous) { previous.Children.Remove(_aiQuestionSuggestions); }

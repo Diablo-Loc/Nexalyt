@@ -1,5 +1,12 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Maintenance regression reference for 1.0.9
+
+The [private maintenance trial](maintenance-in-app-20261203.md) observed both
+Live collector processes during refresh and their exit on app shutdown. This
+does not qualify new sensors, establish long-run resource use or change the
+hardware acceptance status.
+
 ## Grouped sensor table · compact follow-up
 
 Keep the existing physical device boundaries. Compact mode prioritizes a measured

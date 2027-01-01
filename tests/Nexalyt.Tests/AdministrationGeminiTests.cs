@@ -163,6 +163,52 @@ public sealed class AdministrationGeminiTests
     }
 
     [TestMethod]
+    public void ServiceAdviceKeepsTheAnswerButNavigationAndProtectionComeFromNexalyt()
+    {
+        var photo = Service("Photo") with { Dependents = "Backup" };
+        var protectedService = Service("Security") with { Publisher = "Microsoft Corporation" };
+        var batch = AdministrationGemini.Batch(Snapshot() with
+        {
+            Targets = [new("s0", "Photo", photo, null, photo.Advice), new("s1", "Security", protectedService, null, protectedService.Advice)]
+        }, 0);
+        const string fact = "Nên giữ Photo. Không có số đo cho thấy dịch vụ là nút thắt gây giảm FPS.";
+        var answer = Answer(batch).Replace("Tôi cần biết tính năng bạn đang dùng trước khi đề xuất.",
+            fact + " Nếu cần hãy dùng nút bật lại trong Nexalyt.", StringComparison.Ordinal);
+        var rows = AdministrationGemini.Parse(answer, batch);
+        Assert.AreEqual(fact, AdministrationGemini.Summary(rows));
+        Assert.AreEqual("keep", rows[1].Decision);
+        StringAssert.Contains(rows[1].Reason, "chỉ xem");
+        Assert.DoesNotContain("không phù hợp", rows[1].Reason);
+        var noReply = answer.Replace(fact + " ", "", StringComparison.Ordinal);
+        var local = AdministrationGemini.Summary(AdministrationGemini.Parse(noReply, batch));
+        StringAssert.Contains(local, "Backup phụ thuộc vào Photo");
+        Assert.DoesNotContain("nút bật lại", local);
+        var eligible = AdministrationGemini.Batch(Snapshot(), 0);
+        var change = AdministrationGemini.Parse(Answer(eligible, "manual", "low"), eligible);
+        StringAssert.Contains(AdministrationGemini.Summary(change), "Khôi phục");
+    }
+
+    [TestMethod]
+    public void LocalObservationUsesOnlyTheCurrentPageAndNeverLabelsAServiceAsTheCause()
+    {
+        var stopped = Service("Stopped") with { State = 1, Start = 3 };
+        var active = Service("Active") with { Dependents = "SensitiveDependency" };
+        var task = TaskItem;
+        var text = AdministrationGemini.LocalObservation([
+            new("s0", stopped.Display, stopped, null, stopped.Advice),
+            new("s1", active.Display, active, null, active.Advice),
+            new("t0", task.Name, null, task, task.Advice),
+            new("s2", "Unreadable", stopped with { Type = 0 }, null, LocalAdministrationAdvice.Unknown)]);
+        StringAssert.Contains(text, "1 nguồn chưa đọc được");
+        StringAssert.Contains(text, "1/2 dịch vụ đang chạy");
+        StringAssert.Contains(text, "1 dịch vụ có mục khác phụ thuộc");
+        StringAssert.Contains(text, "1 tác vụ theo lịch");
+        Assert.DoesNotContain("SensitiveDependency", text);
+        Assert.DoesNotContain("PrivateAccount", text);
+        Assert.DoesNotContain("FPS", text);
+    }
+
+    [TestMethod]
     public void ModelCannotUnlockProtectedRowsOrMapUnsupportedActions()
     {
         var protectedService = Service() with { Publisher = "Microsoft Corporation" };
@@ -234,6 +280,10 @@ public sealed class AdministrationGeminiTests
         Assert.IsTrue(snapshot.Complete); Assert.AreEqual(4, snapshot.Targets.Length);
         var target = snapshot.Targets.Single(t => t.Service == service);
         Assert.IsTrue(model.SelectAdministrationAiTarget(target)); Assert.AreEqual(service.Start, model.ServiceMode.Value); Assert.IsFalse(model.CanServiceChange);
+        var selection = model.CaptureAdministrationAi(false, true, false);
+        using var json = JsonDocument.Parse(AdministrationGemini.Batch(selection, 0).Payload);
+        Assert.AreEqual(1, selection.Targets.Length);
+        Assert.IsFalse(json.RootElement.GetProperty("entireInventoryInRequest").GetBoolean());
         ProductExperienceTests.PumpFixtureTask(model.ReadServicesCoreAsync(_ => [service with { Start = 4 }]));
         Assert.IsFalse(model.AdministrationAiTargetCurrent(target)); Assert.IsFalse(model.SelectAdministrationAiTarget(target));
         var snapshot2 = model.CaptureAdministrationAi(false, false, false); Assert.AreEqual(1, snapshot2.Targets.Length);
@@ -316,11 +366,15 @@ public sealed class AdministrationGeminiTests
         Assert.AreEqual(24, messages.Children.Count);
     }
     [TestMethod]
-    public async Task RealClientQuotaResponseStopsAfterOneAttemptAndReportsRetryAfter()
+    [DataRow(HttpStatusCode.TooManyRequests)]
+    [DataRow(HttpStatusCode.ServiceUnavailable)]
+    [DataRow(HttpStatusCode.BadGateway)]
+    [DataRow(HttpStatusCode.InternalServerError)]
+    public async Task RealClientQuotaOrBusyResponseStopsAfterOneAttemptAndReportsRetryAfter(HttpStatusCode status)
     {
         using var handler = new Handler((_, _) =>
         {
-            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            var response = new HttpResponseMessage(status);
             response.Headers.RetryAfter = new(TimeSpan.FromSeconds(36));
             return Task.FromResult(response);
         });

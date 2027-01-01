@@ -419,11 +419,11 @@ function Assert-NexalytNativeSource {
     # 12 rows/24KiB per batch, explicit full-scope send, no retry/tools/apply binding.
     # Strict JSON mapping, bounded RAM chat, paragraph reply, clarification scoped to one row, stale-row refusal.
     # 1.0.9: one previewed page by default, opt-in whole scope, partial resume with new consent.
-    # Same fixed transport, 12 items, 24 KiB, no automatic retry. Aggregate validated rows locally.
+    # Same fixed transport, 12 items, 24 KiB, no automatic retry. Aggregate validated rows locally. Offline counts and recovery guidance come from Nexalyt.
     $administrationAdvicePins = @{
-        'src/Nexalyt.Desktop/AdministrationGemini.cs' = 'D3635E5388CFE634EE691F063172A617500492392FCC0F2D1BF6B60D80CB763E'
-        'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = '8E2E6A5321CF7EFF18936B8CCBB6B63D751E1BA932D3D14F99002F141FCE2C6B'
-        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '2E5322954AABB37896E747E1CCE6D3994422E57185E3470DE724B1BB6E8B7410'
+        'src/Nexalyt.Desktop/AdministrationGemini.cs' = '1E1DDAD14E743C19202168A835A926BCFD7BC28920DB508B3B0F9013B62582A3'
+        'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = 'E45F410755C6ECB7EA1FD35A14EC92328D19DDFD4CC162866407AA3AED9D22E0'
+        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = 'B3102DA23935E13467603F0C70FF78E2B15FE463A81B057516D6E937B28B1F13'
     }
     if ($administrationAdvicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
