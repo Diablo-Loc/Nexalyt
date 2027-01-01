@@ -1,5 +1,14 @@
 # Nexalyt — current progress
 
+## 1.0.9 Windows x64 release build
+
+The stable build is 1.0.9.99 from 6329acb. The release package contains 543
+verified entries. The local ReleaseReview passed 2,116 regular tests, 3
+recovery scale cases and 27 packaging checks. The signed update ticket binds
+the installer, manifest, version and length. Setup has no Authenticode signature.
+See [the release](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.9)
+for the download and upgrade instructions.
+
 ## 1.0.9 source verification after the private trial
 
 The changes after rc.2 retain independent checks across servicing conflicts
@@ -10,8 +19,7 @@ and the source build were compared through an offline HTTP handler using
 520 synthetic records. See [scope and evidence](docs/plans/maintenance-in-app-20261203.md).
 The final local ReleaseReview passed 2,116 regular tests, 3 recovery scale
 tests and 27 packaging regression checks. The real power plan mutation was
-excluded. The installed build is unchanged. No public release has been made
-for 1.0.9.
+excluded. This check preceded stable packaging and used the installed rc.2 as a reference.
 
 ## 1.0.9 private maintenance and service advisor trial
 
