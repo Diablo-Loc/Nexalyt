@@ -165,6 +165,14 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         var tools = result.Followthrough?.Tools ?? [];
         if (effects.Any(r => r.State is "Failed" or "RecoveryRequired") || tools.Any(t => t.State == "Failed"))
         { return Text("Windows đạt · công cụ lỗi", "Windows passed · tool failed"); }
+        // WSReset exiting successfully does not prove Store downloads work. A retained
+        // Temp item must stay visible even when the Store also needs a user check.
+        if (result.Followthrough is { WindowsState: "Completed", Reason: "" } &&
+            result.Steps.Any(s => s.Step == 3 && s.State == "Completed") &&
+            tools.Any(t => t is { Task: WindowsRepairTask.ResetStoreCache, State: "NeedsCheck", ExitCode: 0 }) &&
+            tools.All(t => t.State is "Read" or "Completed" || t is { Task: WindowsRepairTask.ResetStoreCache, State: "NeedsCheck", ExitCode: 0 }) &&
+            effects.All(r => r.Passed || r.KeptOnly))
+        { return Text("DISM và SFC đạt · thử lại Store", "DISM and SFC passed · check Store"); }
         if (effects.Any(r => r.KeptOnly || r.State == "Skipped") && effects.All(r => r.Passed || r.KeptOnly || r.State == "Skipped") &&
             tools.All(t => t.State is "Read" or "Completed"))
         { return Text("Hoàn tất, có mục bỏ qua", "Finished with skips"); }
@@ -182,7 +190,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
             {
                 "Failed" => Text("lỗi", "failed"),
                 "Skipped" => Text("bỏ qua", "skipped"),
-                "NeedsCheck" => Text("đã chạy, mở để kiểm tra", "ran, open to check"),
+                "NeedsCheck" => Text("đã chạy WSReset", "ran WSReset"),
                 _ => Text("chưa xác minh", "unverified")
             }));
         }
@@ -202,7 +210,7 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
         { return RefreshEffect.Label(held.Action) + " · " + held.HoldText; }
         if (issues.Count == 1 && results.FirstOrDefault(r => r.State == "Blocked") is { Reason.Length: > 0 and <= 65 } blocked)
         { return blocked.Reason; }
-        if (issues.Count == 0 && results.Any(r => r.KeptOnly))
+        if (results.Any(r => r.KeptOnly))
         {
             var kept = results.Where(r => r.KeptOnly).ToArray();
             var denied = kept.Sum(r => r.TempCounts?.Denied ?? r.CacheDenied);
@@ -210,10 +218,10 @@ internal sealed class WindowsRefreshViewModel : INotifyPropertyChanged, IDisposa
             if (denied > 0)
             {
                 var name = kept.Length == 1 ? RefreshEffect.Label(kept[0].Action) + " · " : "";
-                return name + Text($"Thiếu quyền ở {denied:N0} mục/nhánh", $"Access denied for {denied:N0} entries/branches");
+                issues.Add(name + Text($"Windows từ chối truy cập {denied:N0} mục/nhánh", $"Windows denied access to {denied:N0} entries/branches"));
             }
-            if (locked > 0) { return Text($"Đang dùng · giữ {locked:N0} mục", $"In use · kept {locked:N0} items"); }
-            return Text("Có mục được bảo vệ hoặc bị bỏ qua", "Protected or skipped items");
+            if (locked > 0) { issues.Add(Text($"Đang dùng · giữ {locked:N0} mục", $"In use · kept {locked:N0} items")); }
+            if (denied == 0 && locked == 0) { issues.Add(Text("Có mục được bảo vệ hoặc bị bỏ qua", "Protected or skipped items")); }
         }
         return string.Join(" · ", issues.Take(2)) + (issues.Count > 2 ? $" (+{issues.Count - 2})" : "");
     }
@@ -868,6 +876,10 @@ internal sealed class WindowsRefreshStep(int index) : INotifyPropertyChanged
         "Selected tool finished; functional results are separate." => WindowsRefreshViewModel.Text("Công cụ đã kết thúc · xem kết quả riêng", "Tool finished · review its result"),
         "Windows requires a restart before maintenance." => WindowsRefreshViewModel.Text("Windows còn công việc cần khởi động lại", "Windows has pending restart work"),
         "Servicing status unavailable." => WindowsRefreshViewModel.Text("Không đọc được trạng thái bảo trì", "Servicing status unavailable"),
+        var reason when reason.StartsWith("ServicingBusy:", StringComparison.Ordinal) =>
+            WindowsRefreshViewModel.Text($"Đang bận · {reason[14..]} · tiếp tục các mục độc lập", $"Busy · {reason[14..]} · continuing independent tasks"),
+        var reason when reason.StartsWith("RepairDeferred:", StringComparison.Ordinal) =>
+            WindowsRefreshViewModel.Text($"Phát hiện lỗi · chưa sửa do {reason[15..]}", $"Issue detected · repair deferred ({reason[15..]})"),
         "Another Windows servicing or installation task is active." => WindowsRefreshViewModel.Text("Có cập nhật hoặc cài đặt khác đang chạy", "Another update or installation is running"),
         "Component cleanup and subsequent Windows integrity checks passed." => WindowsRefreshViewModel.Text("Đã dọn và kiểm tra lại Windows", "Cleanup and Windows rechecks passed"),
         "Windows integrity passed; component cleanup is not recommended." => WindowsRefreshViewModel.Text("Không cần dọn thành phần", "Component cleanup is not needed"),

@@ -262,7 +262,7 @@ internal static class WindowsRefresh
     internal static async Task<RefreshResult> RunCoreAsync(Guid operation,
         Func<WindowsRepairTask, Task<RepairResult>> run, Action<RefreshResult> persist,
         IProgress<RefreshProgress> progress, Func<bool> canContinue, bool verifyOnly, CancellationToken token,
-        bool continueReadOnlyChecks = false, Func<Task<WindowsServicingState>>? beforeFallback = null)
+        bool continueReadOnlyChecks = false, Func<Task<WindowsServicingState>>? beforeFallback = null, Func<Task<WindowsServicingState>>? beforeRepair = null)
     {
         var steps = Enumerable.Range(0, 4).Select(index => new RefreshProgress(index, "Pending", "")).ToArray();
         var attempted = false;
@@ -278,6 +278,10 @@ internal static class WindowsRefresh
         }
         RefreshResult Finish(string state, bool restart = false, WindowsRepairTask? unparsed = null)
         {
+            // A restart discovered by a readiness check has no tool exit of its own.
+            // Preserve the original failed/partial step and record the actual hold.
+            if (restart && steps[3].State == "Pending" && !steps.Any(step => step.State == "RestartRequired"))
+            { steps[3] = new(3, "RestartRequired", "Windows requires a restart before maintenance."); }
             for (var index = 0; index < steps.Length; index++)
             {
                 if (steps[index].State == "Pending") { steps[index] = steps[index] with { State = "Skipped" }; progress.Report(steps[index]); }
@@ -326,7 +330,14 @@ internal static class WindowsRefresh
             {
                 var availability = await beforeFallback();
                 if (availability.RestartRequired) { return Finish("RestartRequired", true); }
-                if (availability.ActiveTask) { return Finish(attempted ? "Partial" : state); }
+                if (availability.ActiveTask || availability.Unreadable)
+                {
+                    Update(2, "Skipped", availability.Unreadable ? "Servicing status unavailable." : $"ServicingBusy:{availability.HoldCode}");
+                    // DISM has exited. Retain its inconclusive receipt even when
+                    // servicing prevents the independent SFC verification.
+                    return Finish(attempted ? "Partial" : state,
+                        unparsed: !attempted && failure is not null && UnknownOutput(failure) ? WindowsRepairTask.ScanHealth : null);
+                }
             }
             var check = await Invoke(2, WindowsRepairTask.VerifyFiles);
             if (check.Restart || check.State == "Cancelled") { return Stop(2, check, WindowsRepairTask.VerifyFiles); }
@@ -366,9 +377,26 @@ internal static class WindowsRefresh
                 Update(3, remaining ? "Partial" : "Completed", remaining ? "Verification found remaining Windows corruption." : "Windows integrity verification passed; no repair performed.");
                 return Finish(remaining ? "Partial" : "Completed");
             }
+            async Task<RefreshResult?> DeferredRepair(int index, WindowsRepairTask check)
+            {
+                if (beforeRepair is null) { return null; }
+                var state = await beforeRepair();
+                if (!state.ActiveTask && !state.RestartRequired && !state.Unreadable) { return null; }
+                Update(index, "Partial", $"RepairDeferred:{state.HoldCode}", check);
+                if (state.RestartRequired) { return Finish("RestartRequired", true); }
+                if (index == 1 && state.CoordinatorOnly)
+                {
+                    var other = await Invoke(2, WindowsRepairTask.VerifyFiles);
+                    if (other.Restart || other.State == "Cancelled") { return Stop(2, other, WindowsRepairTask.VerifyFiles); }
+                    Update(2, other is { State: "Completed", ExitCode: 0, Evidence: RepairEvidence.Healthy } ? "Completed" : "Partial",
+                        Evidence(other), WindowsRepairTask.VerifyFiles);
+                }
+                return Finish("Partial");
+            }
             var repairedStore = false;
             if (store.State == "Partial" && store.ExitCode == 0 && store.Evidence == RepairEvidence.Repairable)
             {
+                if (await DeferredRepair(1, WindowsRepairTask.ScanHealth) is { } deferred) { return deferred; }
                 var repaired = await Invoke(1, WindowsRepairTask.RestoreHealth);
                 if (repaired.Restart || repaired.State is not ("Completed" or "Partial")) { return await AfterStoreFailure(repaired, WindowsRepairTask.RestoreHealth); }
                 var verifiedStore = await Invoke(1, WindowsRepairTask.ScanHealth);
@@ -387,6 +415,7 @@ internal static class WindowsRefresh
             }
             if (files.State == "Partial" && files.ExitCode == 0 && files.Evidence == RepairEvidence.Violations)
             {
+                if (await DeferredRepair(2, WindowsRepairTask.VerifyFiles) is { } deferred) { return deferred; }
                 var repaired = await Invoke(2, WindowsRepairTask.RepairFiles);
                 if (repaired.Restart)
                 {
@@ -744,7 +773,7 @@ internal static class WindowsRefresh
                             moving => active is null ? Task.CompletedTask : Send(new("RefreshProgress", "",
                                 Progress: active with { Detail = moving ? "WorkerActive" : "WorkerWaiting" })));
                 }
-                catch (Exception error) when (task is WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles &&
+                catch (Exception error) when (task is WindowsRepairTask.ScanHealth or WindowsRepairTask.VerifyFiles or WindowsRepairTask.AnalyzeComponents &&
                     error is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or
                     System.ComponentModel.Win32Exception { NativeErrorCode: 2 or 3 or 5 or 740 })
                 { throw new CheckUnavailableException(error); }

@@ -254,12 +254,16 @@ function Assert-NexalytNativeSource {
         # held System32 WSReset.exe with the default open verb, no arguments or forced elevation.
         # Windows handles manifest permissions. No shell input, reinstall, credential or retry path.
         'src/Nexalyt.Desktop/WindowsOptionalRepairs.cs' = '0681A454AB5AB7710FEB98B036AF5516324362411A94429E858D4CF486CE71B3'
-        'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = 'BFF50F2D7AC9A19C102FC02503680CC527FB78472E0189E8900D3FCBE2962DA6'
+        # 1.0.9: read-only checks tolerate only a lone update coordinator. Recheck servicing before repair.
+        # Same fixed commands, consent, journals, cancellation, restart and cleanup guards.
+        # Final review: retain restart or blocked-fallback receipts and isolate missing read-only reports.
+        # One bounded retry remains limited to the read-only integrity checks. Mutations still require idle.
+        'src/Nexalyt.Desktop/WindowsRefreshMaintenance.cs' = '91250ACDF4C33D2E942DE405E9DB13B1B38B9F37B94D4C28670109C1A372F666'
         'src/Nexalyt.Desktop/WindowsRepairSource.cs' = 'D64E9410134914A3102070CC79BB75F1273DA7D09B099675F20F167EBE5A0F85'
         # RC request 246 returns after a fixed Nexalyt receipt, before servicing. Stable builds reject both endpoints.
         # Verified admin helper opens its own journal with admin role. UI remains standard, waits via broker.
-        'src/Nexalyt.Desktop/WindowsRefresh.cs' = '6B5C44732371AB5EB16BD6AF853D7FACCB0737DF13A3762901A194398097268A'
-        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = '6C503A04B932AFA563C1A7D74B6EA51B0209CC8AC999C3D868A190ED26366537'
+        'src/Nexalyt.Desktop/WindowsRefresh.cs' = 'DB1C1151EF82C5994AD53D00C6401D48C449818024A3CD49E7B5E7D31B5EA627'
+        'src/Nexalyt.Desktop/WindowsCleanupTasks.cs' = '05BA5E0281E9D7C0A973012EA31D5B9416E92535523486A2169B2CD337B825AD'
         'src/Nexalyt.Desktop/RegistryMaintenanceHelper.cs' = '5D49C11F90C712146736B86084FCC6A4036DA0905DE71C88BE99660E4BC987BD'
         'src/Nexalyt.Desktop/DeepRegistry.cs' = '00F28538B2379BCEC32EDC42C79330051BBD438C7B0FEDCB4790A87F4FE7ECE8'
         # Revo-style selected residue workspace: immutable ordinal selection, per-batch revalidation/backups; no added native imports.
@@ -416,11 +420,14 @@ function Assert-NexalytNativeSource {
     # exact reviewed: local read-only inventory, optional needs/basic machine data,
     # 12 rows/24KiB per batch, explicit full-scope send, no retry/tools/apply binding.
     # Strict JSON mapping, bounded RAM chat, paragraph reply, clarification scoped to one row, stale-row refusal.
-    # Existing Google transport only; no actual key/data request was exercised.
+    # 1.0.9: one previewed page by default, opt-in whole scope, partial resume with new consent.
+    # Same fixed transport, 12 items, 24 KiB, no automatic retry. Aggregate validated rows locally. Offline counts and recovery guidance come from Nexalyt.
+    # Final review: compact allowlisted fields, distinct unreadable rows, current-scope and preview checks.
+    # No model command execution. Consent is per request scope, including partial continuation.
     $administrationAdvicePins = @{
-        'src/Nexalyt.Desktop/AdministrationGemini.cs' = '1C4CFADB5FCD9B1BE4D65182910980BF19F39D6E2D8B17F58AA03FB1A7445B5B'
-        'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = '68DF6CDE10A74C2BF3C75774B6F4CCD621211016E211DB0D31D88FA8871BCDF0'
-        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '8A19977D6678494B10E46FC04C0A118B49FC28EC800E605E3C3EB09753100F5C'
+        'src/Nexalyt.Desktop/AdministrationGemini.cs' = '8C23FBC08183B86E13699789DDC7E8142ACFFE88BD767EF64F861D326D33669A'
+        'src/Nexalyt.Desktop/ServicesAutorunsView.Ai.cs' = '18FC3CA2E6FC14A3718DF3DA26A861BD44333D43046A2D585AFBD9B63D46E869'
+        'tests/Nexalyt.Tests/AdministrationGeminiTests.cs' = '748676B369CE02B05882474F2C103CE996D27CCC6514DE2283AFA4F6A0203A73'
     }
     if ($administrationAdvicePins.ContainsKey($RelativePath)) {
         $canonical = $Content.Replace("`r`n", "`n")
@@ -453,7 +460,9 @@ function Assert-NexalytNativeSource {
         # from MaxQuestion to EOF: identical transport, limits and consent path.
         # Post rc.18: numeric thermal observations, anonymous adapter phases and fixed advice codes.
         # Transport from MaxQuestion through EOF unchanged. Existing 24 KiB gate and explicit Send retained.
-        if ($geminiHash -cne '777CC9E9736E4F14D8ADDEC737929D4DB2CD198EB7D1F7C5D4D06D9061DB7720') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
+        # 1.0.9 Services only: reviewed inventory moved to its own user part. The system prompt stays fixed.
+        # Same header key, endpoint, quotas, response bounds and send controls. Offline transport tests.
+        if ($geminiHash -cne 'A55364FCF4C3F1B6E88FB548976BDAD9609F792B0AEBA9B84410812631AAA8D2') { throw 'Gaming Gemini source drift: review explicit consent, outgoing data, endpoint and bounds.' }
     }
     if ((!$gamingGeminiSource -and $Content -match 'HttpClient') -or $Content -match 'LibreHardwareMonitor|ManagementObject' -or
         (!$gamingDataSource -and !$gamingGeminiSource -and $Content -match 'PresentMon') -or

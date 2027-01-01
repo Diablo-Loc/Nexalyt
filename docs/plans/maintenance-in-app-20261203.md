@@ -1,5 +1,89 @@
 # In-app maintenance implementation · 2026-12-03
 
+## Final 1.0.9 source review after rc.2
+
+The last fixes use supplied inputs. They are newer than the installed rc.2.
+The helper now preserves a restart discovered between tools, including after a
+failed check. If an inconclusive localized DISM result coincides with a busy
+installer or unreadable servicing state before SFC, the receipt records both
+outcomes. Selected DNS and policy reads can continue. The hold cannot enable
+a repair or component cleanup. A missing or inaccessible component report is
+recorded without fabricating an exit code. The existing single retry for a busy
+read-only check also works with a lone update coordinator. No new retry for
+writes, lost authority, cancellation or missing journals was introduced.
+
+The Services advisor puts projected data in a user message and keeps the
+instruction separate. Preview and submission share the prepared request.
+The default page still contains at most 12 items. Full scope and continuation
+need explicit consent. Repeated notes share an index and absent fields are
+omitted. Dependency counts remain exact when long name lists are shortened.
+Unreachable tasks have no invented enabled state or successful exit. The
+client assembles changes from validated rows, checks the current inventory
+and rejects unsupported performance claims and unsafe instructions.
+
+Windows recorded a quota-related InvalidDataException from the Services
+send handler on 1.0.8. A full-suite regression test also caught a missing
+stale-data notice in the revised Task Scheduler error path. Both selectors
+now explain when old rows are view-only. The eligibility checks remain intact.
+
+With a fixed synthetic set of 520 items, the offline transport interrupted
+request 16 with HTTP 429. It retained 180 results and resumed 340 items with
+fresh consent. The 44 completed request bodies totaled 468,833 bytes against
+933,685 on the installed rc.2. This measures serialized request sizes only.
+No additional Google calls, Windows servicing or new installed build were
+used to validate these edits. Commercial packaging and hosted CI are separate.
+
+## Windows refresh and Services advisor · 1.0.9 local trial
+
+The helper distinguishes an isolated update coordinator from a busy installer.
+Read-only scans may proceed with that coordinator alone. Before attempting a
+repair the helper checks again for servicing activity, pending restart and access
+failure. Each independent action keeps its own prerequisites. The app does not
+stop Windows workers or repeat ambiguous writes.
+
+### Observed on one Windows 11 x64 installation
+
+The owner launched one run on installed 1.0.9-rc.1. Receipts, process lifetimes
+and servicing logs covered about 318 seconds. An existing TiWorker exited
+after about 36 seconds. The read-only scan started within the next second.
+The later servicing worker took about 122 seconds to exit after analysis.
+
+| Tool | Observed result |
+| --- | --- |
+| DISM /ScanHealth | Exit 0, store passed the scan |
+| SFC /verifyonly | Exit 0, protected files passed |
+| DISM /AnalyzeComponentStore | Exit 0, no cleanup recommended |
+| ipconfig /flushdns | Exit 0, cache flush completed |
+| WSReset | Exit 0 and a Store process opened. A Store download remains untested |
+| gpresult /scope user /r | Exit 0 with output. No policy changes or export of its contents |
+
+No corruption or cleanup recommendation triggered a repair or component removal.
+Both old-Temp groups ran. They removed zero entries, retained one item, skipped
+three access-denied entries or branches and excluded 710 recent files plus one
+older file of another type. These are distinct counters, not a combined file
+total. The settings file matched its pre-trial hash after restoration. Full Temp,
+Recycle Bin, network resets, policy changes, other high-impact options and
+reboot were outside the live scope.
+
+### Advisor evidence and follow-up
+
+Two owner-approved API requests used artificial service records. One received
+a temporary availability error. The second recommended preserving sync with
+a dependent backup service and avoided attributing FPS loss to an inventory.
+It also invented a recovery button. rc.2 gives recovery instructions locally,
+keeps the verified status of protected items and labels local observations when
+the API is unavailable. Changes after those two calls were checked offline.
+
+In a local HTTP simulation the sixteenth request returned 429. The first
+180 results remained available. Explicit continuation processed 340 unique
+remaining items. Cancellation and absent consent issued no request. Default
+review covers one page of up to 12 items. Whole inventory review is opt-in.
+Advice cannot apply changes. No actual 520-item inventory was sent.
+
+Reopening the original receipt through the rc.2 view model kept the follow-up
+partial, displayed the Store recheck and access count and offered no retry for
+successful steps. This was a replay. No second servicing run was requested.
+
 ## Full Temp and Windows directory rules · 2026-12-13
 
 - In an owner-initiated full run on installed rc.5, 12 terminal batch

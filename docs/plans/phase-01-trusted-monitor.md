@@ -1,5 +1,16 @@
 # Phase01 - Trusted Hardware Monitor delivery
 
+## Maintenance regression reference for 1.0.9
+
+The [private maintenance trial](maintenance-in-app-20261203.md) observed both
+Live collector processes during refresh and their exit on app shutdown. This
+does not qualify new sensors, establish long-run resource use or change the
+hardware acceptance status.
+
+The post-rc.2 review exercised Windows refresh and assistant error handling
+offline. It changed no collector, sampling interval, resource budget or Live
+recovery policy. The installed rc.2 recorded a normal close on 2027-01-01.
+
 ## Grouped sensor table · compact follow-up
 
 Keep the existing physical device boundaries. Compact mode prioritizes a measured

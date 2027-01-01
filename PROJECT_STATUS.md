@@ -1,5 +1,42 @@
 # Nexalyt — current progress
 
+## 1.0.9 Windows x64 release build
+
+The stable build is 1.0.9.99 from 6329acb. The release package contains 543
+verified entries. The local ReleaseReview passed 2,116 regular tests, 3
+recovery scale cases and 27 packaging checks. The signed update ticket binds
+the installer, manifest, version and length. Setup has no Authenticode signature.
+See [the release](https://github.com/Diablo-Loc/Nexalyt-Releases/releases/tag/v1.0.9)
+for the download and upgrade instructions.
+
+## 1.0.9 source verification after the private trial
+
+The changes after rc.2 retain independent checks across servicing conflicts
+and isolate Services advisor failures. The focused Release suite passed 289
+cases, including localized status, restart handoff, exact consent, quota,
+cancellation, stale inventory, invalid replies and in-memory WPF layouts. The installed rc.2
+and the source build were compared through an offline HTTP handler using
+520 synthetic records. See [scope and evidence](docs/plans/maintenance-in-app-20261203.md).
+The final local ReleaseReview passed 2,116 regular tests, 3 recovery scale
+tests and 27 packaging regression checks. The real power plan mutation was
+excluded. This check preceded stable packaging and used the installed rc.2 as a reference.
+
+## 1.0.9 private maintenance and service advisor trial
+
+On one Windows 11 x64 installation, the in-place rc.1 upgrade matched all 543
+payload entries. One user-started refresh completed its six fixed tools. Both
+integrity checks passed, component cleanup was unnecessary and WSReset opened
+Store. The cleanup record distinguishes access failures from exclusions.
+The initial settings were restored byte for byte. No reboot or public release.
+
+rc.2 changes how the results are explained and how the service advisor handles
+unavailable responses. The Windows command paths are unchanged from rc.1.
+The rc.2 view model reopened the real receipt, retained the Store check and
+reported the three access exclusions. An offline replay of quota exhaustion
+after 15 of 44 batches retained 180 reviewed rows and resumed the remaining
+340 only with consent. See [maintenance evidence](docs/plans/maintenance-in-app-20261203.md)
+for the live scope, offline replay and outstanding checks.
+
 ## Product stability · local rc.28
 
 Installed rc.27 on one Windows x64 machine. Three launches closed normally. Real S3 sleep (29.27 s) retired both collectors and active Live resumed with fresh collectors. Pause, resume and close also retired their children. The second launch lost the optional board source. On the third launch PCH and the external sensor were both measured. The initial source error was not captured. The desktop could disable further attempts for the whole process after one error. rc.28 scopes a failed read to the current Hardware Monitor visit, retaining the exit, cooldown, identity and resource checks. No new source or privilege.

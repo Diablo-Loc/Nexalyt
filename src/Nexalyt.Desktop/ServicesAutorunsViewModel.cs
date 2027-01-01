@@ -104,8 +104,8 @@ internal sealed partial class MaintenanceViewModel
             if (_serviceSelected is { } current) { _serviceMode = ServiceModes.FirstOrDefault(m => m.Value == current.Start && (current.Start != 2 || m.Delayed == current.Delayed)) ?? _serviceMode; Changed(nameof(ServiceMode)); }
             Changed(nameof(Services)); ServiceStatus = $"{_services.Count(s => s.Type != 0)} dịch vụ · {_services.Count(s => s.Limit.Length > 0)} nguồn chưa đọc đủ. " + (page.Complete ? "Đã hết danh sách kiểm kê." : "Còn nguồn chưa đọc · có thể quét tiếp.") + " Không đổi Windows.";
         }
-        catch (OperationCanceledException) { ServiceStatus = "Đã hủy kiểm kê; dữ liệu cũ chỉ để xem. Tải lại trước khi thay đổi."; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or System.Security.SecurityException) { ServiceStatus = "Không đọc được SCM/nguồn; dữ liệu cũ chỉ để xem. Tải lại trước khi thay đổi."; }
+        catch (Exception e) when (e is OperationCanceledException || InventoryReadFailure(e))
+        { ServiceStatus = InventoryReadStatus(e, "dịch vụ"); }
         finally { _active = null; _scan = null; SetBusy(false); ServiceNotify(); }
     }
     internal static ServiceItem[] MergeServicePage(IEnumerable<ServiceItem> before, IEnumerable<ServiceItem> page) => before.Concat(page).GroupBy(s => s.Name, StringComparer.OrdinalIgnoreCase).Select(g => g.Last()).OrderBy(s => s.Display, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -203,6 +203,29 @@ internal sealed partial class MaintenanceViewModel
         { ServiceStatus = "Chưa tải lại được đúng dịch vụ sau thao tác; dữ liệu cũ chỉ để xem. Tải lại trước khi tiếp tục. " + AdministrationFailure(e); }
         finally { _active = null; _scan = null; SetBusy(false); ServiceNotify(); }
     }
+    // Both the manual inventory and the advisor share these read-only sources.
+    // An unavailable provider must leave its rows stale and release the busy flag.
+    private static string InventoryReadStatus(Exception error, string source)
+    {
+        var reason = error switch
+        {
+            OperationCanceledException => "Đã hủy kiểm kê",
+            UnauthorizedAccessException or System.Security.SecurityException or
+                System.ComponentModel.Win32Exception { NativeErrorCode: 5 } => "Windows từ chối quyền đọc " + source,
+            System.Runtime.InteropServices.COMException com when (com.HResult & 0xffff) == 5 => "Windows từ chối quyền đọc " + source,
+            TimeoutException => "Hết thời gian đọc " + source,
+            _ => "Không đọc được " + source
+        };
+        return reason + ", dữ liệu cũ chỉ để xem. Tải lại trước khi thay đổi.";
+    }
+
+    internal static bool InventoryReadFailure(Exception error) =>
+        error is IOException or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
+            or System.Security.SecurityException or System.Runtime.InteropServices.COMException or System.Xml.XmlException
+            or System.Text.Json.JsonException or ArgumentException or InvalidOperationException or NotSupportedException
+            or FormatException or OverflowException or TimeoutException or System.Runtime.InteropServices.InvalidComObjectException
+            or System.Runtime.InteropServices.InvalidOleVariantTypeException or InvalidCastException;
+
     internal static string AdministrationFailure(Exception error)
     {
         var code = error is System.ComponentModel.Win32Exception w ? w.NativeErrorCode : error is System.Runtime.InteropServices.COMException c ? c.HResult & 0xFFFF : 0;

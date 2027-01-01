@@ -459,6 +459,39 @@ public sealed class WindowsRefreshViewTests
     }
 
     [TestMethod]
+    public void StoreAndRetainedTempRemainVisibleTogetherWithoutHidingFailures()
+    {
+        using var model = new WindowsRefreshViewModel(() => null, (_, _) => Task.FromResult(Healthy()));
+        var core = Healthy();
+        var follow = new RefreshFollowthrough(new(true, true, true), core.Operation, "Completed",
+            [new(WindowsRepairTask.FlushDns, "Completed", 0), new(WindowsRepairTask.ResetStoreCache, "NeedsCheck", 0),
+             new(WindowsRepairTask.UserPolicyReport, "Read", 0)]);
+        var result = core with
+        {
+            State = "Partial", Maintenance = new("NotNeeded", "", false), Followthrough = follow,
+            Steps = core.Steps.Take(3).Append(new RefreshProgress(3, "Completed", "")).ToArray(),
+            Batch = new([new(RefreshAction.Account, "Partial", Held: 1)
+                { KeptOnly = true, TempCounts = new(false, 45, 0, 1) { Denied = 1, Protected = 1 } },
+                new(RefreshAction.SystemTemp, "Partial")
+                { KeptOnly = true, TempCounts = new(false, 665, 1, 2) { Denied = 2 } }])
+        };
+        model.AcceptLatest(result);
+        var storeHint = WindowsRefreshViewModel.Text("DISM và SFC đạt · thử lại Store", "DISM and SFC passed · check Store");
+        Assert.AreEqual(storeHint, model.Headline);
+        var extra = model.DisplaySteps.Last();
+        Assert.AreEqual("Partial", extra.State);
+        StringAssert.Contains(extra.Description, "WSReset");
+        StringAssert.Contains(extra.Description, WindowsRefreshViewModel.Text("3 mục/nhánh", "3 entries/branches"));
+        Assert.IsFalse(model.CanRetry);
+        model.AcceptLatest(result with { Followthrough = follow with { Tools = [new(WindowsRepairTask.ResetStoreCache, "Failed", 1)] } });
+        Assert.AreEqual(WindowsRefreshViewModel.Text("Windows đạt · công cụ lỗi", "Windows passed · tool failed"), model.Headline);
+        model.AcceptLatest(result with { BatchJournalFailed = true });
+        Assert.AreNotEqual(storeHint, model.Headline);
+        model.AcceptLatest(result with { Batch = new([new(RefreshAction.SystemTemp, "Blocked")]) });
+        Assert.AreNotEqual(storeHint, model.Headline);
+    }
+
+    [TestMethod]
     public void RestoringInterruptedReceiptDoesNotShowRunningOrVerifiedSuccess()
     {
         using var model = new WindowsRefreshViewModel(() => null, (_, _) => Task.FromResult(Healthy()));
